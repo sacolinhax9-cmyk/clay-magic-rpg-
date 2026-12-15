@@ -1,5 +1,5 @@
-import { NEXUS_SKILLS } from './nexus.js?v=026';
-import { COGUMELA_SKILLS } from './enxerto.js?v=027';
+import { NEXUS_SKILLS } from './nexus.js';
+import { COGUMELA_SKILLS } from './enxerto.js?v=028';
 
 export const KEY_MAP = { melee: 'J', spell: 'Q', dash: 'E', exile: 'R', ultimate: 'F' };
 
@@ -24,7 +24,7 @@ export const HEROES = {
   cogumela: {
     name: 'Cogumela',
     type: 'Enxerto de movimento',
-    bio: 'Roube o impulso dos inimigos e guarde até cinco cargas. Use a força deles para avançar ou devolva o impacto.',
+    bio: 'Roube impulso com Enxerto para avançar com Rebote. Lance o fungo do Repasse para virar inimigos contra o próprio grupo.',
     skills: COGUMELA_SKILLS,
   },
 };
@@ -184,6 +184,8 @@ export function createActionBar() {
       let extra = '';
       if (id === 'dash' && !isCogumela && !singular && !cd) extra = mage.dashCharges + '/5';
       if (id === 'melee' && !isCogumela && !singular && mage.combo) extra = mage.combo + '/3';
+      if (id === 'dash' && isCogumela) extra = graft.reboteCharges ? graft.reboteCharges + (graft.reboteCharges===1 ? ' carga' : ' cargas') : 'Use Enxerto';
+      button.classList.toggle('needs-enxerto',isCogumela && id==='dash' && !graft.reboteCharges);
       if (release) extra = garden.remaining.toFixed(1) + 's';
       const title = cd > 0 && id !== 'melee' ? cd.toFixed(1) + 's' : label;
       const name = button.querySelector('b'), detail = button.querySelector('small');

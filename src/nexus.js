@@ -28,7 +28,7 @@ export function createNexusEffectModel(renderer) {
 export function createNexus(world, enemies, progression, model, notify, onImpact) {
   const state={cd:{}, fields:[], density:0, castCount:0, targetId:null};
   for(const id of Object.keys(NEXUS_SKILLS))state.cd[id]=0;
-  const alive=()=>enemies.enemies.filter(e=>e.alive);
+  const alive=()=>enemies.enemies.filter(e=>e.alive&&!(e.allyTime>0));
   const distance=(e,p)=>Math.hypot(e.x-p.x,e.z-p.z);
   const target=(p,max=10)=>alive().filter(e=>distance(e,p)<max).sort((a,b)=>distance(a,p)-distance(b,p))[0];
   const damage=(e,n)=>enemies.applyDamage(e,n*progression.getDerivedStats().damageMult,{color:'#e3c1ff'});

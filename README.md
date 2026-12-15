@@ -14,8 +14,8 @@ Use **P**, toque em **Personagens** ou interaja com o arco perto do ponto inicia
 | --- | --- | --- |
 | J ou 5 | **Golpe de cajado** abre uma rachadura no terceiro acerto consecutivo. | **Colheita** recebe um impulso ao acertar de perto. |
 | Q ou 1 | **Rasura** aproxima e marca o alvo. | **Enxerto** paralisa e rouba dois impulsos, ou três se interromper um ataque. |
-| E ou 2 | **Avanço** atravessa inimigos e reduz recargas. | **Rebote** usa um impulso, se disponível, para ir mais longe e causar mais dano. |
-| R ou 3 | **Exílio** arremessa o alvo. | **Repasse** devolve até três impulsos. Uma colisão ou três impulsos quebram a casca do Golem. |
+| E ou 2 | **Avanço** atravessa inimigos e reduz recargas. | **Rebote** consome uma carga obtida ao acertar Enxerto. |
+| R ou 3 | **Exílio** arremessa o alvo. | **Repasse** lança um fungo que torna um inimigo aliado por 6 s. Chefes são imunes. |
 | F ou 4 | **Colapso** detona as marcas em área. | **Jardim da Inércia** captura movimento e projéteis no círculo por quatro segundos. Use F de novo para liberar a força antes do fim. |
 
 Segure J ou o botão de ataque para repetir os golpes. Cogumela guarda até cinco impulsos. Durante o Jardim ou o Colapso, termine a habilidade antes de trocar de personagem.
@@ -149,3 +149,7 @@ A Cogumela usa uma transferência de peso na cintura e balanço de braços em op
 ## Beta 0.27
 
 Repasse arremessa o primeiro alvo e passa o impulso a um segundo inimigo se houver contato no caminho. O primeiro para na batida; o segundo recebe uma parte do impacto e é lançado. Paredes interrompem a passagem, e o arremesso ainda funciona contra um alvo sozinho. Jardim da Inércia e o custo em impulsos não mudaram.
+
+## Beta 0.28
+
+O Repasse agora dispara um fungo: quem for atingido vira aliado por 6 s e luta contra os outros inimigos. Paredes barram o fungo e o Golem é imune; para quebrar a casca, capture-o no Jardim e libere a força. Rebote só consome impulsos roubados com Enxerto, nunca os de Colheita. A interface mostra as cargas disponíveis.

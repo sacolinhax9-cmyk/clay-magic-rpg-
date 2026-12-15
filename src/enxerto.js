@@ -7,12 +7,13 @@ const CAPACITY = 5;
 const REACH = 11;
 const GARDEN_RADIUS = 6.8;
 const GARDEN_TIME = 4;
+const ALLY_TIME = 6;
 
 export const COGUMELA_SKILLS = {
   melee: { name: 'Colheita', cooldown: 0.48, description: 'Golpe curto. Ganhe 1 impulso ao acertar.' },
   spell: { name: 'Enxerto', cooldown: 2.4, description: 'Paralise o alvo e roube 2 impulsos, ou 3 ao interromper um ataque.' },
-  dash: { name: 'Rebote', cooldown: 1.65, description: 'Avance através dos inimigos. Com 1 impulso, vá mais longe e cause mais dano.' },
-  exile: { name: 'Repasse', cooldown: 4.4, description: 'Arremesse um inimigo. Ao acertar outro, passe o impulso adiante. Uma colisão ou 3 impulsos quebram a casca.' },
+  dash: { name: 'Rebote', cooldown: 1.65, description: 'Acerte Enxerto primeiro. Cada Rebote gasta 1 impulso roubado pelo Enxerto.' },
+  exile: { name: 'Repasse', cooldown: 4.4, description: 'Lance um fungo em até 11 m. O inimigo atingido luta do seu lado por 6 s. Chefes são imunes.' },
   ultimate: { name: 'Jardim', fullName: 'Jardim da Inércia', cooldown: 17, description: 'Roube movimento e projéteis por 4 s. Mire e use de novo para liberar a força.' },
 };
 
@@ -24,34 +25,15 @@ function distance(a, b) {
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
 
-// Earliest body-to-body contact on this segment, not simply the first enemy
-// in the array. Height and the traced open path rule out a hit through a ledge.
-export function findRepasseContact(mover, origin, ax, az, maxDist, enemies, feetY, clear = () => true) {
-  if (maxDist <= 0) return null;
-  let best = null;
-  const gy = feetY(mover);
-  for (const enemy of enemies) {
-    if (enemy === mover || !enemy.alive || Math.abs(feetY(enemy) - gy) > .65) continue;
-    const dx = enemy.x - origin.x, dz = enemy.z - origin.z;
-    const along = dx * ax + dz * az;
-    if (along <= 0) continue;
-    const lateral = dx * az - dz * ax;
-    const combined = (mover.radius + enemy.radius) * .90;
-    if (Math.abs(lateral) >= combined) continue;
-    const at = Math.max(0, along - Math.sqrt(combined ** 2 - lateral ** 2));
-    if (at <= maxDist && (!best || at < best.at) && clear(enemy,at)) best = { enemy, at };
-  }
-  return best;
-}
-
 export function createEnxerto(renderer, world, enemySys, progression, callbacks) {
   const fx = createSporeEffects(renderer);
   const ids = Object.keys(COGUMELA_SKILLS);
-  const state = { cd: {}, energy: 0, garden: null, repasse: null, targetId: null, castCount: 0 };
+  const state = { cd: {}, energy: 0, reboteCharges: 0, garden: null, repasse: null, targetId: null, castCount: 0 };
 
   function reset() {
     for (const id of ids) state.cd[id] = 0;
     state.energy = 0;
+    state.reboteCharges = 0;
     state.garden = null;
     state.repasse = null;
     state.targetId = null;
@@ -61,18 +43,18 @@ export function createEnxerto(renderer, world, enemySys, progression, callbacks)
   reset();
 
   // Bias the closest target toward the player's facing direction, as for the mage.
-  function target(player, melee = false) {
+  function target(player, melee = false, visible = false) {
     let best = null;
     let score = Infinity;
     for (const e of enemySys.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e.allyTime > 0) continue;
       const d = distance(player, e);
       if (d > (melee ? 1.65 + e.radius : REACH)) continue;
       if (melee && Math.abs(player.y - H(e.x, e.z)) > e.scale) continue;
-      if (melee && d > e.radius) {
+      if ((melee || visible) && d > e.radius) {
         const ray = world.tracePath(player.x, player.z, (e.x - player.x) / d, (e.z - player.z) / d,
           d - e.radius, { radius: 0.08, curY: player.y });
-        if (ray.hitObstacle) continue;
+        if (ray.hitObstacle || ray.hitWall) continue;
       }
       const angle = Math.atan2(e.x - player.x, e.z - player.z);
       const rank = d - Math.cos(angle - player.rot) * (melee ? 0.6 : 2.2);
@@ -84,37 +66,56 @@ export function createEnxerto(renderer, world, enemySys, progression, callbacks)
     return best;
   }
 
-  function storeImpulse(player, amount) {
+  function storeImpulse(player, amount, fromEnxerto = false) {
     const gain = Math.min(amount, CAPACITY - state.energy);
     state.energy += gain;
+    if (fromEnxerto) state.reboteCharges = Math.min(state.energy, state.reboteCharges + amount);
     if (gain > 0) callbacks.onFloatingText?.(player.x, player.y + 1.85, player.z, '+' + gain + ' impulso' + (gain > 1 ? 's' : ''), '#b7ffbd');
     sfx.spore(state.energy);
   }
 
   function dash(player, dir, stats) {
     const { ax, az } = facing(player, dir);
-    const charged = state.energy > 0;
-    const path = world.tracePath(player.x, player.z, ax, az, charged ? 6.2 : 3.6, { radius: 0.28, curY: player.y });
+    if (state.reboteCharges <= 0) {
+      callbacks.onNotice?.('Acerte Enxerto para carregar o Rebote.');
+      return false;
+    }
+    const path = world.tracePath(player.x, player.z, ax, az, 6.2, { radius: 0.28, curY: player.y });
     if (path.dist < 0.12) {
       callbacks.onNotice?.('Rebote bloqueado. Tente outra direção.');
       return false;
     }
-    if (charged) state.energy--;
-    for (const e of enemySys.enemies) {
-      if (!e.alive) continue;
-      const along = (e.x - player.x) * ax + (e.z - player.z) * az;
-      const across = (e.x - player.x) * az - (e.z - player.z) * ax;
-      if (along >= -0.25 && along <= path.dist + 0.25 && Math.abs(across) < e.radius + 0.66) {
-        enemySys.applyDamage(e, (charged ? 19 : 8) * stats.damageMult, { color: '#a7ffd1' });
+
+    const hits = enemySys.enemies.filter(e => {
+      if (!e.alive || e.allyTime > 0) return false;
+      const along = (e.x - player.x)*ax + (e.z - player.z)*az;
+      const across = (e.x - player.x)*az - (e.z - player.z)*ax;
+      return along >= -.25 && along <= path.dist+.25 && Math.abs(across) < e.radius+.66;
+    });
+    if (player.jump < .75) {
+      while (path.dist > 0 && enemySys.enemies.some(e =>
+        e.alive && !hits.includes(e) && distance(path,e) < e.radius+.45)) {
+        path.dist = Math.max(0,path.dist-.14);
+        path.x=player.x+ax*path.dist;
+        path.z=player.z+az*path.dist;
       }
     }
-    // Pare no último ponto livre do trajeto quando o destino estiver ocupado.
-    // Um inimigo paralisado não consegue se afastar sozinho.
-    if (player.jump < 0.75) {
-      while (path.dist > 0 && enemySys.enemies.some(e => e.alive && distance(path, e) < e.radius + 0.45)) {
-        path.dist = Math.max(0, path.dist - 0.14);
-        path.x = player.x + ax * path.dist;
-        path.z = player.z + az * path.dist;
+    if (path.dist < .12) {
+      callbacks.onNotice?.('Rebote bloqueado. Tente outra direção.');
+      return false;
+    }
+    state.reboteCharges--;
+    state.energy--;
+    for (const e of hits) {
+      const along=(e.x-player.x)*ax+(e.z-player.z)*az;
+      if(along<=path.dist+.25) enemySys.applyDamage(e,19*stats.damageMult,{color:'#a7ffd1'});
+    }
+    // If a surviving foe is at the destination, land beside it, not inside it.
+    if (player.jump < .75) {
+      while (path.dist > 0 && enemySys.enemies.some(e => e.alive && distance(path,e)<e.radius+.45)) {
+        path.dist=Math.max(0,path.dist-.14);
+        path.x=player.x+ax*path.dist;
+        path.z=player.z+az*path.dist;
       }
     }
     fx.stream(player, path, true);
@@ -122,12 +123,11 @@ export function createEnxerto(renderer, world, enemySys, progression, callbacks)
     player.x = path.x;
     player.z = path.z;
     player.vx = player.vz = 0;
-    player.invuln = Math.max(player.invuln, charged ? 0.5 : 0.3);
-    sfx.dash(charged);
+    player.invuln = Math.max(player.invuln, .5);
+    sfx.dash(true);
     return true;
   }
 
-  // Preserve the existing garden wave separately from Repasse's two-stage flight.
   function launchGarden(e, ax, az, energy, stats) {
     const length = 4.2 + energy * 1.25;
     const path = world.tracePath(e.x, e.z, ax, az, length * (e.isBoss ? 0.77 : 1), { radius: e.radius * 0.78 });
@@ -147,63 +147,48 @@ export function createEnxerto(renderer, world, enemySys, progression, callbacks)
     return impact;
   }
 
-  const feetY = (enemy) => enemy.y ?? H(enemy.x, enemy.z);
-  function relayContact(mover, origin, ax, az, length) {
-    return findRepasseContact(mover,origin,ax,az,length,enemySys.enemies,feetY,(enemy,at)=>{
-      const x=origin.x+ax*at,z=origin.z+az*at;
-      const dx=enemy.x-x,dz=enemy.z-z,d=Math.hypot(dx,dz);
-      if (d<.001) return true;
-      const ray=world.tracePath(x,z,dx/d,dz/d,d,{radius:.04,curY:feetY(mover)});
-      return !(ray.hitObstacle||ray.hitWall);
-    });
-  }
-  function startRepasseFlight(enemy, ax, az, energy, stats, relay = false, length = 2.8 + energy * 1.25) {
-    const origin={x:enemy.x,z:enemy.z,y:feetY(enemy)};
-    const path=world.tracePath(origin.x,origin.z,ax,az,length * (enemy.isBoss ? .77 : 1),
-      {radius:enemy.radius * .78,curY:origin.y});
-    const duration=Math.max(.09,Math.min(.34,path.dist * .054));
-    enemySys.interrupt(enemy,duration+.19);
-    const contact=relayContact(enemy,origin,ax,az,path.dist);
-    const end=contact?{x:origin.x+ax*contact.at,z:origin.z+az*contact.at}:path;
-    fx.stream(origin,end,true);
-    state.repasse={enemy,origin,path,ax,az,duration,elapsed:0,traveled:0,energy,stats,relay};
+  function startRepasse(player) {
+    const ax=Math.sin(player.rot), az=Math.cos(player.rot);
+    const path=world.tracePath(player.x,player.z,ax,az,REACH,{radius:.12,curY:player.y});
+    state.repasse={x:player.x,z:player.z,y:player.y+.85,ax,az,left:path.dist};
   }
 
   function stepRepasse(dt) {
-    const flight=state.repasse;
-    if (!flight) return;
-    const {enemy,origin,path,ax,az,duration,energy,stats,relay}=flight;
-    if (!enemy.alive) { state.repasse=null; return; }
-    flight.elapsed=Math.min(duration,flight.elapsed+dt);
-    const distanceNow=path.dist * (1-(1-flight.elapsed/duration)**1.7);
-    const contact=relayContact(enemy,enemy,ax,az,distanceNow-flight.traveled);
-    const at=contact ? flight.traveled+contact.at : distanceNow;
-    enemy.x=origin.x+ax*at;
-    enemy.z=origin.z+az*at;
-    flight.traveled=at;
-    if (!contact && flight.elapsed<duration) return;
-    state.repasse=null;
-    const wall=!!(!contact&&(path.hitObstacle||path.hitWall));
-    const impact=!!contact||wall;
-    const base=17+10*energy;
-    enemySys.interrupt(enemy,impact?1.75:.65);
-    enemySys.applyDamage(enemy,(relay?base*.55:base+(wall?27:0))*stats.damageMult,{
-      color:impact?'#ffcf7c':'#b7ffbd',
-      tag:relay?'Repasse!':wall?'Impacto!':'',
-      breaksShell:impact||(!relay&&energy>=3),shellReason:'Repasse',
-    });
-    if (impact) {
-      fx.wave(enemy,contact?1.45:2.1);
-      callbacks.onShake?.(.25);
+    const f=state.repasse;
+    if (!f) return;
+    const step=Math.min(f.left,21*dt);
+    let hit=null, first=Infinity;
+    for (const enemy of enemySys.enemies) {
+      if (!enemy.alive || enemy.allyTime>0) continue;
+      const y=enemy.y ?? H(enemy.x,enemy.z);
+      if (f.y<y-.15 || f.y>y+enemy.scale+.25) continue;
+      const dx=enemy.x-f.x,dz=enemy.z-f.z;
+      const along=dx*f.ax+dz*f.az, lateral=dx*f.az-dz*f.ax;
+      const radius=enemy.radius+.16;
+      if (along < -radius || Math.abs(lateral)>=radius) continue;
+      const at=Math.max(0,along-Math.sqrt(radius*radius-lateral*lateral));
+      if (at>step || at>=first) continue;
+      const hx=dx-f.ax*at,hz=dz-f.az*at,dist=Math.hypot(hx,hz);
+      if (dist>.04) {
+        const ray=world.tracePath(f.x+f.ax*at,f.z+f.az*at,hx/dist,hz/dist,dist,{radius:.04,curY:f.y});
+        if(ray.hitObstacle||ray.hitWall)continue;
+      }
+      hit=enemy;first=at;
     }
-    if (!relay && contact?.enemy.alive) {
-      const next=contact.enemy;
-      // The second target receives the remaining shove. Never bounce it back
-      // to the first target or repeatedly ping-pong through a packed group.
-      fx.stream(enemy,next);
-      startRepasseFlight(next,ax,az,energy,stats,true,Math.max(1.65,(path.dist-at)*.85));
-      callbacks.onNotice?.('Repasse · impulso transferido!');
-      sfx.exile(true);
+    if (hit) {
+      state.repasse=null;
+      if (enemySys.charm(hit,ALLY_TIME)) {
+        fx.wave(hit,1.5);
+        callbacks.onFloatingText?.(hit.x,H(hit.x,hit.z)+hit.scale+.25,hit.z,'ALIADO · 6 s','#9affae');
+        callbacks.onNotice?.('Repasse · inimigo do seu lado por 6 s!');
+        sfx.spore(4);
+      } else {
+        fx.wave(hit,.75);
+        callbacks.onNotice?.(hit.isBoss?'O Golem resiste ao fungo. Use Jardim para quebrar a casca.':'Repasse não afeta o alvo durante o treino.');
+      }
+    } else {
+      f.x+=f.ax*step; f.z+=f.az*step; f.left-=step;
+      if (f.left<.001) { fx.wave(f,.55); state.repasse=null; }
     }
   }
 
@@ -212,7 +197,7 @@ export function createEnxerto(renderer, world, enemySys, progression, callbacks)
   function absorb(g) {
     let gain = 0;
     for (const e of enemySys.enemies) {
-      if (!e.alive || distance(g, e) > GARDEN_RADIUS) continue;
+      if (!e.alive || e.allyTime > 0 || distance(g, e) > GARDEN_RADIUS) continue;
       if (!g.caught.has(e.id)) {
         gain += enemySys.interrupt(e, 0.15) ? 2 : 1;
         g.caught.add(e.id);
@@ -238,7 +223,7 @@ export function createEnxerto(renderer, world, enemySys, progression, callbacks)
     const stats = progression.getDerivedStats();
     const { ax, az } = facing(player, dir);
     for (const e of enemySys.enemies) {
-      if (e.alive && distance(g, e) <= GARDEN_RADIUS) {
+      if (e.alive && !(e.allyTime > 0) && distance(g, e) <= GARDEN_RADIUS) {
         launchGarden(e, ax, az, g.charge, stats);
       }
     }
@@ -254,7 +239,7 @@ export function createEnxerto(renderer, world, enemySys, progression, callbacks)
   function cast(id, player, dir = null) {
     if (!ids.includes(id) || state.cd[id] > 0) return false;
     const stats = progression.getDerivedStats();
-    const enemy = target(player, id === 'melee');
+    const enemy = target(player, id === 'melee', id === 'spell');
     if ((id === 'spell' || id === 'exile') && !enemy) {
       callbacks.onNotice?.('Aproxime-se de um inimigo para usar ' + COGUMELA_SKILLS[id].name + ' (11 m).');
       return false;
@@ -274,15 +259,13 @@ export function createEnxerto(renderer, world, enemySys, progression, callbacks)
     } else if (id === 'spell') {
       const captured = enemySys.interrupt(enemy, enemy.isBoss ? 0.7 : 1.45);
       fx.stream(enemy, player);
-      storeImpulse(player, captured ? 3 : 2);
+      storeImpulse(player, captured ? 3 : 2, true);
       if (captured) callbacks.onNotice?.('Enxerto · ataque capturado!');
       enemySys.applyDamage(enemy, (captured ? 31 : 20) * stats.damageMult, { color: '#a7ffd1' });
     } else if (id === 'dash') {
       if (!dash(player, dir, stats)) return false;
     } else if (id === 'exile') {
-      const amount = Math.min(3, state.energy);
-      state.energy -= amount;
-      startRepasseFlight(enemy, Math.sin(player.rot), Math.cos(player.rot), amount, stats);
+      startRepasse(player);
       callbacks.onShake?.(0.1);
       sfx.exile(false);
     } else if (state.garden) {
@@ -322,13 +305,19 @@ export function createEnxerto(renderer, world, enemySys, progression, callbacks)
     }
   }
 
-  return { state, cast, update, reset, renderFX: (time) => fx.render(time, state.garden) };
+  return { state, cast, update, reset, renderFX: (time) => fx.render(time, state.garden, state.repasse, enemySys.enemies) };
 }
 
 // Reuse the same three meshes for every cast, regardless of the number of enemies caught.
 function createSporeEffects(renderer) {
   const seed = blank();
   ellipsoid(seed, 0, 0, 0, 1, 1, 1, '8cffb2', 0, 6, 4);
+  const fungusShape=blank();
+  ellipsoid(fungusShape,0,-.14,0,.24,.53,.25,'e8ffcf',0,8,6);
+  ellipsoid(fungusShape,0,.31,0,.77,.40,.67,'71df82',0,12,7);
+  ellipsoid(fungusShape,.34,.58,.10,.15,.08,.15,'e1ffae',0,6,4);
+  ellipsoid(fungusShape,-.28,.57,-.18,.12,.07,.12,'e1ffae',0,6,4);
+  const cap=renderer.mesh(fungusShape);
   const circle = blank();
   discRing(circle, 0.976, 1, '84fda9', 60);
   const spore = renderer.mesh(seed);
@@ -375,7 +364,28 @@ function createSporeEffects(renderer) {
     }
   }
 
-  function render(time, garden) {
+  function render(time, garden, fungus, enemies) {
+    if (fungus) {
+      const a=Math.atan2(fungus.ax,fungus.az);
+      for(let i=1;i<6;i++){
+        const d=(i*.13+time%0.06), s=.19/(1+i*.6);
+        renderer.draw(spore,mat(fungus.x-fungus.ax*d,fungus.y+Math.sin(time*23-i)*.075,
+          fungus.z-fungus.az*d,a,s,s,s*(i?1.15:1.65)),i%2?mint:{glow:1.25});
+      }
+      renderer.draw(cap,mat(fungus.x,fungus.y,fungus.z,a+time*12,.32),{glow:.9});
+    }
+    for(const e of enemies){
+      if(!e.alive||!(e.allyTime>0))continue;
+      const tint={glow:e.allyTime<1 ? .5+Math.sin(time*19)*.4 : .9};
+      const r=e.radius+.27;
+      renderer.draw(ring,mat(e.x,H(e.x,e.z)+.07,e.z,0,r,1,r),tint);
+      renderer.draw(cap,mat(e.x,H(e.x,e.z)+e.scale+.34+Math.sin(time*5)*.05,e.z,time*1.5,.25),tint);
+      for(let i=0;i<3;i++){
+        const a=time*3+i*TAU/3;
+        renderer.draw(spore,mat(e.x+Math.cos(a)*r*.49,H(e.x,e.z)+e.scale+.23+Math.sin(a*2)*.09,
+          e.z+Math.sin(a)*r*.49,a,.095),tint);
+      }
+    }
     if (garden) drawGarden(garden, time);
     for (const e of effects) {
       const t = e.t / e.life;

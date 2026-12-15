@@ -7,6 +7,7 @@ import { ENEMY_TEMPLATES, createEnemySystem } from '../src/enemies.js';
 import { H } from '../src/world.js';
 
 function arena({ kind = 'errante', z = 1.2, obstacle = Infinity } = {}) {
+  let maxTrace = obstacle;
   const renderer = { mesh: () => ({}), draw() {} };
   const progression = {
     state: { modifiersEquipped: {} },
@@ -16,7 +17,7 @@ function arena({ kind = 'errante', z = 1.2, obstacle = Infinity } = {}) {
     collide: () => false,
     groundHeight: H,
     tracePath(x, z, ax, az, length) {
-      const dist = Math.min(length, obstacle);
+      const dist = Math.min(length, maxTrace);
       return { x: x + ax * dist, z: z + az * dist, dist, hitWall: false, hitObstacle: dist < length ? {} : null };
     },
   };
@@ -36,7 +37,7 @@ function arena({ kind = 'errante', z = 1.2, obstacle = Infinity } = {}) {
   function tick(seconds, active = true) {
     for (let i = 0; i < Math.ceil(seconds * 60); i++) graft.update(1 / 60, player, active);
   }
-  return { player, target, enemies, mage, graft, cast, tick, progression };
+  return { player, target, enemies, mage, graft, cast, tick, progression, setObstacle: d => { maxTrace = d; } };
 }
 
 test('Mago • Rasura preserva dano, puxão, marca e recarga', () => {
@@ -132,6 +133,7 @@ test('Enxerto • J só gera impulso quando acerta e não pode duplicá-lo na re
   assert.ok(target.hp < target.maxHp);
   assert.equal(cast('melee'), false);
   assert.equal(graft.state.energy, 1);
+  assert.equal(graft.state.reboteCharges, 0);
 });
 
 test('Enxerto • Q interrompe uma investida, limita a reserva e recarrega durante a troca', () => {
@@ -143,6 +145,7 @@ test('Enxerto • Q interrompe uma investida, limita a reserva e recarrega duran
   assert.equal(target.aiState, 'chase');
   assert.equal(enemies.telegraphs.length, 0);
   assert.equal(graft.state.energy, 3);
+  assert.equal(graft.state.reboteCharges, 3);
   assert.equal(cast('spell'), false);
   tick(graft.state.cd.spell + 0.1, false);
   assert.equal(graft.state.cd.spell, 0);
@@ -150,33 +153,63 @@ test('Enxerto • Q interrompe uma investida, limita a reserva e recarrega duran
   target.aiState = 'windup';
   assert.ok(cast('spell'));
   assert.equal(graft.state.energy, 5);
+  assert.equal(graft.state.reboteCharges, 5);
 });
 
-test('Enxerto • E segue a direção de movimento e ganha distância com uma carga', () => {
-  function dash(energy) {
-    const { cast, player, graft } = arena({ z: 8 });
-    graft.state.energy = energy;
-    assert.ok(cast('dash', { ax: 1, az: 0 }));
-    assert.ok(player.x > 0);
-    assert.equal(player.z, 0);
-    assert.equal(graft.state.energy, 0);
-    assert.equal(cast('dash'), false);
-    return player.x;
-  }
-  assert.ok(dash(1) > dash(0));
+test('Rebote • só aceita impulso de Enxerto, segue o joystick e gasta uma carga', () => {
+  const { cast, player, graft } = arena();
+  assert.equal(cast('dash', { ax:1, az:0 }),false);
+  assert.equal(graft.state.cd.dash,0);
+  assert.ok(cast('melee'));
+  assert.equal(graft.state.energy,1);
+  assert.equal(graft.state.reboteCharges,0);
+  const castsBefore=graft.state.castCount;
+  assert.equal(cast('dash', { ax:1, az:0 }),false);
+  assert.equal(player.x,0);
+  assert.equal(graft.state.castCount,castsBefore);
+  assert.equal(graft.state.cd.dash,0);
+  assert.ok(cast('spell'));
+  assert.equal(graft.state.energy,3);
+  assert.equal(graft.state.reboteCharges,2);
+  assert.ok(cast('dash', { ax:1, az:0 }));
+  assert.ok(player.x>5 && player.z===0);
+  assert.equal(graft.state.energy,2);
+  assert.equal(graft.state.reboteCharges,1);
+  assert.ok(graft.state.cd.dash>0);
+  assert.equal(cast('dash'),false);
+  assert.equal(graft.state.reboteCharges,1);
 });
 
-test('Enxerto • R empurra o Golem e só quebra a casca com impacto ou reserva suficiente', () => {
-  for (const [energy, obstacle, shell] of [[0, Infinity, true], [0, 1, false], [3, Infinity, false]]) {
-    const { cast, target, graft, tick } = arena({ kind: 'golem', z: 3, obstacle });
-    graft.state.energy = energy;
-    assert.ok(cast('exile'));
-    assert.equal(target.z, 3);
-    tick(.4);
-    assert.ok(target.z > 3 && target.z <= 3 + obstacle);
-    assert.equal(target.shellActive, shell);
-    assert.equal(graft.state.energy, 0);
-  }
+test('Rebote • parede não gasta carga e Enxerto sem alvo não concede uma', () => {
+  const { cast, graft, enemies, setObstacle } = arena({ z: 4 });
+  assert.ok(cast('spell'));
+  assert.equal(graft.state.reboteCharges,2);
+  setObstacle(.05);
+  assert.equal(cast('dash'),false);
+  assert.equal(graft.state.energy,2);
+  assert.equal(graft.state.reboteCharges,2);
+  assert.equal(graft.state.cd.dash,0);
+  graft.reset();
+  assert.equal(cast('spell'),false,'an enemy behind a wall did not grant stolen impulse');
+  assert.equal(graft.state.reboteCharges,0);
+  enemies.enemies.length=0;
+  assert.equal(cast('spell'),false);
+  assert.equal(graft.state.reboteCharges,0);
+  assert.equal(graft.state.cd.spell,0);
+});
+
+test('Enxerto • impulsos roubados ocupam espaço dentro da reserva cheia de Colheita', () => {
+  const { cast, graft } = arena();
+  graft.state.energy=5;
+  assert.equal(graft.state.reboteCharges,0);
+  assert.ok(cast('spell'));
+  assert.equal(graft.state.energy,5);
+  assert.equal(graft.state.reboteCharges,2);
+  assert.ok(cast('dash',{ax:1,az:0}));
+  assert.equal(graft.state.energy,4);
+  assert.equal(graft.state.reboteCharges,1);
+  graft.reset();
+  assert.equal(graft.state.reboteCharges,0);
 });
 
 test('Enxerto • F absorve projéteis dentro do jardim e pode ser reativado para liberar o impulso', () => {
@@ -219,6 +252,7 @@ test('Rebote • a aterrissagem não sobrepõe o alvo paralisado e permite Colhe
   assert.ok(cast('melee'));
   assert.ok(target.hp < hp);
   assert.equal(graft.state.energy, 2);
+  assert.equal(graft.state.reboteCharges, 1);
 });
 
 test('Colheita • uma barreira bloqueia o golpe e o ganho de impulso', () => {

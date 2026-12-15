@@ -142,7 +142,7 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
     const fx = Math.sin(player.rot);
     const fz = Math.cos(player.rot);
     for (const e of enemySys.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e.allyTime>0) continue;
       const dx = e.x - player.x;
       const dz = e.z - player.z;
       const d = Math.hypot(dx, dz);
@@ -184,7 +184,7 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
     let nearest = Infinity;
     const nearby = [];
     for (const e of enemySys.enemies) {
-      if (!e.alive || player.y - H(e.x, e.z) > e.scale + 0.1) continue;
+      if (!e.alive || e.allyTime>0 || player.y - H(e.x, e.z) > e.scale + 0.1) continue;
       const dx = e.x - player.x, dz = e.z - player.z;
       const d = Math.hypot(dx, dz);
       if (d > reach + e.radius) continue;
@@ -207,7 +207,7 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
       enemySys.applyDamage(e, (heavy ? 24 : 13) * stats.damageMult, {
         addCrack: heavy ? 1 : 0, color: '#ffdb87', tag: heavy ? 'Impacto!' : '',
       });
-      if (e.alive && !e.isBoss) {
+      if (e.alive && !(e.allyTime>0) && !e.isBoss) {
         if (heavy) enemySys.interrupt(e, 0.55);
         else e.stun = Math.max(e.stun, 0.1);
       }
@@ -243,7 +243,7 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
       // Pierces all enemies along the 11.5m beam
       let hits = 0;
       for (const e of enemySys.enemies) {
-        if (!e.alive) continue;
+        if (!e.alive || e.allyTime>0) continue;
         const rx = e.x - player.x;
         const rz = e.z - player.z;
         const proj = rx * ax + rz * az;
@@ -309,7 +309,7 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
     // Synergy: passing through enemies accelerates cooldowns & leaves arcane trail damage
     let pierced = 0;
     for (const e of enemySys.enemies) {
-      if (!e.alive) continue;
+      if (!e.alive || e.allyTime>0) continue;
       const rx = e.x - startX;
       const rz = e.z - startZ;
       const proj = rx * ax + rz * az;
@@ -335,7 +335,7 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
       for (const [sx, sz] of [[startX, startZ], [res.x, res.z]]) {
         spawnFX(sx, sz, ax, az, 'shockwave', 0.2, 2.4, [0.48, 0.92, 1.0]);
         for (const e of enemySys.enemies) {
-          if (!e.alive) continue;
+          if (!e.alive || e.allyTime>0) continue;
           if (Math.hypot(e.x - sx, e.z - sz) <= 2.6 + e.radius) {
             enemySys.applyDamage(e, 16 * derived.damageMult, { tag: 'Onda', color: '#7ceeff' });
           }
@@ -381,7 +381,7 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
       spawnFX(cx, cz, ax, az, 'shockwave', 0.35, 3.2, [1.0, 0.56, 0.88]);
       let pulled = 0;
       for (const e of enemySys.enemies) {
-        if (!e.alive) continue;
+        if (!e.alive || e.allyTime>0) continue;
         const d = Math.hypot(e.x - cx, e.z - cz);
         if (d <= 6.2) {
           pulled++;
@@ -404,7 +404,7 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
     } else {
       // Push all enemies in a cone/radius around target away from player; obstacle hit = IMPACT BONUS!
       const victims = enemySys.enemies.filter(
-        (e) => e.alive && (e.id === enemy.id || Math.hypot(e.x - enemy.x, e.z - enemy.z) <= 3.1)
+        (e) => e.alive && !(e.allyTime>0) && (e.id === enemy.id || Math.hypot(e.x - enemy.x, e.z - enemy.z) <= 3.1)
       );
       for (const e of victims) {
         const vx = e.x - player.x;
@@ -520,7 +520,7 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
         let totalStacks = 0;
         let hitCount = 0;
         for (const e of enemySys.enemies) {
-          if (!e.alive) continue;
+          if (!e.alive || e.allyTime>0) continue;
           const dist = Math.hypot(e.x - cx, e.z - cz);
           if (dist <= 7.8 + e.radius) {
             const stacks = e.cracks;

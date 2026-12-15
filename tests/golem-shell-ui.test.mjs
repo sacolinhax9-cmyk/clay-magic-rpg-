@@ -9,7 +9,7 @@ test('hardened Golem badge suggests only moves that belong to the selected hero'
   assert.match(nexus,/Abismo e Horizonte/);
   assert.doesNotMatch(nexus,/Exílio|Colapso|Repasse/);
   assert.match(golemShellBadge('mage',true),/Exílio nos pilares ou Colapso/);
-  assert.match(golemShellBadge('cogumela',true),/Repasse com 3 impulsos ou contra um pilar/);
+  assert.match(golemShellBadge('cogumela',true),/Capture o Golem no Jardim/);
 });
 
 test('broken shell still shows the vulnerability and remaining time to all heroes',()=>{

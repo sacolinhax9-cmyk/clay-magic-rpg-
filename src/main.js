@@ -3,7 +3,7 @@ import { createGardenBloom } from './garden-bloom.js';
 import { createMageMotion } from './mage-motion.js?v=025';
 import { createSpellVFX } from './spell-vfx.js';
 import { takeoffSource, updateGait, updatePivot } from './locomotion.js';
-import { createNexusEffectModel, createNexus } from './nexus.js?v=026';
+import { createNexusEffectModel, createNexus } from './nexus.js?v=028';
 import { createOriginalNexus } from './nexus-original.js?v=026';
 import { createNexusCombo } from './nexus-combo.js?v=026';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective } from './math.js';
@@ -14,14 +14,14 @@ import { createProgression } from './progression.js';
 import { createTraining } from './training.js';
 import { MELEE_CONTACT } from './melee-pose.js';
 import { ACTION_DURATION, recoilAt } from './animation-preview.js?v=026';
-import { createEnemySystem } from './enemies.js';
+import { createEnemySystem } from './enemies.js?v=028';
 import { drawArticulatedEnemy } from './enemy_anim.js';
-import { createCombatSystem } from './combat.js';
-import { createUI } from './ui.js';
-import { createEnxerto } from './enxerto.js?v=027';
+import { createCombatSystem } from './combat.js?v=028';
+import { createUI } from './ui.js?v=028';
+import { createEnxerto } from './enxerto.js?v=028';
 import { loadCogumela } from './cogumela.js?v=026';
 import { createStage, makeShrine, SHRINE } from './stage.js?v=026';
-import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=027';
+import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=028';
 import { sfx } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -412,7 +412,7 @@ async function boot() {
           (hero==='nexus'&&nexus.state.fields.some(f=>f.id==='ultimate'&&f.t<.75)))return;
         const combo=hero==='nexus'?nexusCombo.take():hero==='mage'?combat.state.combo:0;
         if(combo===null)return;
-        let nearby=enemySys.enemies.filter(e=>e.alive&&Math.abs(player.y-H(e.x,e.z))<e.scale+.1&&
+        let nearby=enemySys.enemies.filter(e=>e.alive&&!(e.allyTime>0)&&Math.abs(player.y-H(e.x,e.z))<e.scale+.1&&
           Math.hypot(e.x-player.x,e.z-player.z)<2.25).sort((a,b)=>
           Math.hypot(a.x-player.x,a.z-player.z)-Math.hypot(b.x-player.x,b.z-player.z))[0];
         if(nearby){
@@ -433,7 +433,7 @@ async function boot() {
       const exerciseHP=exercise?.hp;
       const preferred=id==='spell'&&training.stage()==='skill'&&exercise&&
         Math.hypot(exercise.x-player.x,exercise.z-player.z)<9.6?exercise:null;
-      const target=preferred||enemySys.enemies.find(e=>e.alive&&e.id===targetId);
+      const target=preferred||enemySys.enemies.find(e=>e.alive&&!(e.allyTime>0)&&e.id===targetId);
       const ok = hero==='cogumela' ? graft.cast(id, player, dir) : hero==='nexus' ? nexus.cast(id, player, dir, preferred) : mageSkills[id](player, dir, preferred);
       if (ok) {
         if(!contact){
@@ -448,7 +448,7 @@ async function boot() {
         else if(f){tx=f.x;tz=f.z;}
         else if(hero==='cogumela'&&id==='ultimate'){const g=graft.state.garden||oldGarden;tx=g?.x??player.x;tz=g?.z??player.z;}
         else if(id==='melee'){tx=player.x+Math.sin(player.rot)*1.2;tz=player.z+Math.cos(player.rot)*1.2;}
-        trails.admit(hero,id,origin,[tx,H(tx,tz),tz],player.rot);
+        if (!(hero==='cogumela'&&id==='exile')) trails.admit(hero,id,origin,[tx,H(tx,tz),tz],player.rot);
         if(exercise&&id==='spell'){
           const pulled=f&&Math.hypot(exercise.x-f.x,exercise.z-f.z)<=f.radius;
           training.skill(hero,id,hero==='nexus'?pulled:exercise.hp<exerciseHP);
@@ -855,7 +855,7 @@ async function boot() {
         const sr = (e.isBoss ? 1.58 : 0.65) * (e.dying ? 1 + (1 - e.deathTimer / 0.56) * 0.4 : 1);
         renderer.draw(world.shadowMesh, mat(e.x, H(e.x, e.z) + 0.045, e.z, 0, sr, 1, sr), { shadow: 1 });
         // Lock-on ring around current auto-selected target
-        if (e.alive && (e.id === active.targetId || (e.kind==='training'&&training.stage()==='skill'))) {
+        if (e.alive && !(e.allyTime>0) && (e.id === active.targetId || (e.kind==='training'&&training.stage()==='skill'))) {
           const lr = e.radius * 1.45 + Math.sin(time * 6) * 0.06;
           renderer.draw(world.groundRingMesh, mat(e.x, H(e.x, e.z) + 0.08, e.z, time, lr, 1, lr), {
             glow: 0.95,
@@ -1004,7 +1004,7 @@ async function boot() {
 
       // Telemetry hook for automated QA
       window.__game = {
-        version: 'Beta 0.27',
+        version: 'Beta 0.28',
         meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,
         danger:enemySys.telegraphs.map(t=>[t.x,t.z,t.r,t.t,t.duration,!!t.training]),
         pivotAge:player.pivot?.age??null, pivotSupport:player.pivot?.side??null, facing:player.rot,
@@ -1016,6 +1016,9 @@ async function boot() {
         phase: player.phase, preview: null, originalNexus: original.ready&&!mobileNexus, optimizedNexus: original.ready&&mobileNexus, nexusStatus:nativeState, density:nexus.state.density,
         character: progression.state.character,
         impulse: graft.state.energy,
+        reboteCharges: graft.state.reboteCharges,
+        fungusActive: !!graft.state.repasse,
+        fungalAllies: enemySys.enemies.filter(e=>e.alive&&e.allyTime>0).length,
         garden: graft.state.garden?.remaining || 0,
         meleeCD: mushroom ? graft.state.cd.melee : isNexus ? nexus.state.cd.melee : combat.state.meleeCD,
         targetHP: enemySys.enemies.find(e => e.id === active.targetId)?.hp ?? null,

@@ -30,7 +30,7 @@ test('other heroes keep their training and shell-breaking guidance', () => {
   const training = { introCompleted: true };
   const boss = { trainingDefeated: true, sealOpened: true };
   assert.match(getQuestStatus(progression('mage', training)).objective, /Rasura e Colapso/);
-  assert.match(getQuestStatus(progression('cogumela', training)).objective, /Enxerto e Repasse/);
+  assert.match(getQuestStatus(progression('cogumela', training)).objective, /Acerte Enxerto para carregar o Rebote/);
   assert.match(getQuestStatus(progression('mage', boss, FRAGMENT_DEFS.length)).objective, /Exílio.*Colapso/);
-  assert.match(getQuestStatus(progression('cogumela', boss, FRAGMENT_DEFS.length)).objective, /Repasse e 3 impulsos/);
+  assert.match(getQuestStatus(progression('cogumela', boss, FRAGMENT_DEFS.length)).objective, /Abra o Jardim perto do Golem/);
 });

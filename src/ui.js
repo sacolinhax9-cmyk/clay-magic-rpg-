@@ -1,8 +1,8 @@
 import { projectToScreen } from './math.js';
 import { MODIFIER_DEFS, STAT_DEFS } from './progression.js';
 import { FRAGMENT_DEFS, H } from './world.js';
-import { getElderDialogue, getQuestStatus } from './story.js';
-import { createActionBar, HEROES } from './characters.js';
+import { getElderDialogue, getQuestStatus } from './story.js?v=028';
+import { createActionBar, HEROES } from './characters.js?v=028';
 import { sfx } from './audio.js';
 import { questBearing, selectQuestTarget } from './quest-navigation.js';
 
@@ -31,7 +31,7 @@ export function altarStatDescription(stat, hero) {
 export function golemShellBadge(hero, shellActive, timer = 0) {
   if (!shellActive) return `CASCA QUEBRADA! (+40% dano · ${Math.max(0,timer).toFixed(1)}s)`;
   if (hero === 'nexus') return 'CASCA DURA · Não quebra com Nexus. Desgaste com Abismo e Horizonte.';
-  if (hero === 'cogumela') return 'CASCA DURA · Use Repasse com 3 impulsos ou contra um pilar';
+  if (hero === 'cogumela') return 'CASCA DURA · Capture o Golem no Jardim e libere a força';
   return 'CASCA DURA · Use Exílio nos pilares ou Colapso';
 }
 

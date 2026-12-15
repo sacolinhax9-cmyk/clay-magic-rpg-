@@ -32,7 +32,7 @@ export function getQuestStatus(progression) {
     return {
       actLabel: 'ATO 1 · O TESTE',
       objective: nexus ? 'Derrote o Mago de Treino com Abismo (Q) e Massa Infinita (R).'
-        : mushroom ? 'Derrote o Mago de Treino com Enxerto e Repasse.' : 'Derrote o Mago de Treino com Rasura e Colapso.',
+        : mushroom ? 'Use Jardim no Mago de Treino. Acerte Enxerto para carregar o Rebote.' : 'Derrote o Mago de Treino com Rasura e Colapso.',
       targetKind: 'training',
     };
   }
@@ -53,7 +53,7 @@ export function getQuestStatus(progression) {
   return {
     actLabel: 'ATO 3 · O GUARDIÃO CORROMPIDO',
     objective: nexus ? 'Desvie com Órbita (E) e desgaste o Golem com Abismo (Q) e Horizonte (F).'
-      : mushroom ? 'Quebre a casca do Golem com Repasse e 3 impulsos.' : 'Quebre a casca do Golem com Exílio nos pilares ou Colapso.',
+      : mushroom ? 'Abra o Jardim perto do Golem e libere o impulso para quebrar a casca.' : 'Quebre a casca do Golem com Exílio nos pilares ou Colapso.',
     targetKind: 'boss',
   };
 }
@@ -90,7 +90,7 @@ export function getElderDialogue(progression) {
         nexus
           ? 'Puxe o inimigo com Abismo (Q), desvie com Órbita (E) e use Massa Infinita (R) para prendê-lo. Horizonte (F) atrai alvos em área.'
           : mushroom
-          ? 'Roube o impulso com Enxerto (Q) e Colheita (J). Use Repasse (R) para devolvê-lo ao inimigo. Com Jardim (F), capture projéteis e aperte F de novo para soltar a energia!'
+          ? 'Acerte Enxerto (Q) para carregar Rebote (E). Use Repasse (R) para lançar um fungo: o inimigo atingido luta ao seu lado por 6 s. Com Jardim (F), capture projéteis e aperte F de novo para soltar a energia!'
           : 'Use Rasura (Q) e o cajado (J) para abrir rachaduras. Avanço (E) atravessa golpes, Exílio (R) arremessa inimigos e Colapso (F) detona as marcas!',
       ],
       actions: [{ id: 'start_test', label: 'Aceitar o Teste' }],
@@ -105,7 +105,7 @@ export function getElderDialogue(progression) {
         nexus
           ? 'O Mago de Treino espera na clareira norte. Saia da área do ataque com Órbita (E) e use Abismo (Q) para puxá-lo.'
           : mushroom
-          ? 'O Mago de Treino espera ao norte. Roube o movimento dele com Enxerto (Q) e devolva a força com Repasse (R).'
+          ? 'O Mago de Treino espera ao norte. Esquive do ataque e prenda-o com Jardim (F). Use Enxerto (Q) para carregar Rebote (E).'
           : 'O Mago de Treino espera na clareira norte. Desvie de seus projéteis com Avanço (E) e finalize com Colapso (F).',
         'Se precisar recuperar fôlego ou evoluir atributos com Argila Bruta, visite a Mesa de Escultura ao lado.',
       ],
@@ -119,7 +119,7 @@ export function getElderDialogue(progression) {
       subtitle: `Ato 2 · A Exploração (${count}/8 Fragmentos)`,
       lines: [
         'Excelente maestria! Agora a floresta precisa de você. Os 8 Fragmentos Arcanos estão espalhados pelas clareiras, ruínas e platôs elevados.',
-        `Alguns fragmentos ficam sobre pilares altos. Combine Pular (Espaço) com ${nexus ? 'Órbita' : mushroom ? 'Rebote' : 'Avanço'} (E) no ar para alcançá-los!`,
+        `Alguns fragmentos ficam sobre pilares altos. Combine Pular (Espaço) com ${nexus ? 'Órbita' : mushroom ? 'Rebote' : 'Avanço'} (E) no ar para alcançá-los!${mushroom ? ' Carregue o Rebote com Enxerto antes de subir.' : ''}`,
         'Cada fragmento fortalece sua argila permanentemente. Use a Argila Bruta dos inimigos na Mesa de Escultura para cozinhar atributos e modificadores.',
       ],
       actions: [
@@ -138,7 +138,7 @@ export function getElderDialogue(progression) {
       nexus
         ? 'As magias do Nexus não quebram a casca. Desvie com Órbita (E) e desgaste o Golem com Abismo (Q) e Horizonte (F), ou troque de personagem para quebrá-la.'
         : mushroom
-        ? 'Use Repasse (R) contra um pilar ou gaste 3 impulsos de uma vez para estilhaçar a casca!'
+        ? 'Use Jardim (F) perto do Golem e aperte F de novo para quebrar a casca. O Golem é imune ao fungo do Repasse.'
         : 'Arremesse-o contra os pilares com Exílio (R) ou atinja-o com Colapso (F) para estilhaçar a casca!',
     ],
     actions: [{ id: 'close', label: 'Enfrentar o Guardião!' }],

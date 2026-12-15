@@ -139,6 +139,9 @@ export function createEnemySystem(world, progression, callbacks) {
       moving: 0,
       hitFlash: 0,
       stun: 0,
+      allyTime: 0,
+      allyWindup: 0,
+      allyTarget: null,
       cracks: 0,
       crackTimer: 0,
       // Expressive animation channels
@@ -226,11 +229,12 @@ export function createEnemySystem(world, progression, callbacks) {
     return spawnEnemy('training', 0, -4.6, 1.4);
   }
 
-  function fireProjectile(x, y, z, dx, dz, speed, damage, color, radius = 0.25) {
+  function fireProjectile(x, y, z, dx, dz, speed, damage, color, radius = 0.25, owner = null) {
     const p = projectiles.find((pr) => !pr.active);
     if (!p) return;
     const len = Math.hypot(dx, dz) || 1;
     p.active = true;
+    p.owner = owner;
     p.x = x;
     p.y = y;
     p.z = z;
@@ -292,7 +296,7 @@ export function createEnemySystem(world, progression, callbacks) {
   }
 
   function applyDamage(enemy, rawAmount, opts = {}) {
-    if (!enemy || !enemy.alive) return 0;
+    if (!enemy || !enemy.alive || enemy.allyTime > 0) return 0;
     let dmg = rawAmount;
     let resisted = false;
 
@@ -394,18 +398,90 @@ export function createEnemySystem(world, progression, callbacks) {
     tryStep(e, sx * factor, sz * factor);
   }
 
+  function charm(enemy, seconds) {
+    if (!enemy?.alive || enemy.isBoss || (enemy.kind==='training' && callbacks.trainingActive?.())) return false;
+    interrupt(enemy,0);
+    enemy.allyTime=seconds;
+    enemy.allyWindup=0;
+    enemy.allyTarget=null;
+    enemy.aiState='chase';
+    enemy.attackCD=.18;
+    enemy.stun=0;
+    for (const pr of projectiles) if (pr.owner===enemy) pr.active=false;
+    return true;
+  }
+
+  function canAllyStrike(e, target) {
+    if(!target?.alive || target.allyTime>0 || Math.abs(H(e.x,e.z)-H(target.x,target.z))>.65) return false;
+    const dx=target.x-e.x,dz=target.z-e.z,d=Math.hypot(dx,dz);
+    if(d>e.radius+target.radius+.82)return false;
+    if(d<.08)return true;
+    const path=world.tracePath(e.x,e.z,dx/d,dz/d,d,{radius:.10,curY:H(e.x,e.z)});
+    return !(path.hitObstacle||path.hitWall);
+  }
+
+  function updateAlly(e, player, dt) {
+    separate(e,player,dt);
+    if (e.allyWindup>0) {
+      e.allyWindup-=dt;
+      e.moving=mix(e.moving,0,Math.min(1,dt*10));
+      e.phase+=dt*5;
+      if (e.allyWindup<=0) {
+        if (canAllyStrike(e,e.allyTarget)) {
+          applyDamage(e.allyTarget,e.damage*.8,{tag:'Aliado',color:'#aaffb2'});
+          e.strikeBlend=1;
+          e.slamSquash=.22;
+        }
+        e.aiState='chase';
+        e.allyTarget=null;
+        e.attackCD=1.05;
+      }
+      return;
+    }
+    let foe=null, nearest=8.5;
+    for (const other of enemies) {
+      if (other===e || !other.alive || other.allyTime>0 ||
+          (other.kind==='training' && callbacks.trainingActive?.())) continue;
+      const d=Math.hypot(other.x-e.x,other.z-e.z);
+      if (d<nearest && Math.abs(H(e.x,e.z)-H(other.x,other.z))<.7) { nearest=d; foe=other; }
+    }
+    const goal=foe||player, dx=goal.x-e.x, dz=goal.z-e.z, d=Math.hypot(dx,dz);
+    const a=Math.atan2(dx,dz);
+    e.rot+=Math.atan2(Math.sin(a-e.rot),Math.cos(a-e.rot))*Math.min(1,dt*10);
+    if (foe && e.attackCD<=0 && canAllyStrike(e,foe)) {
+      e.allyWindup=.33;
+      e.allyTarget=foe;
+      e.aiState='windup';
+    }
+    const moved=d>(foe?e.radius+foe.radius+.42:2.2) && walk(e,dx,dz,dt*e.speed);
+    e.moving=mix(e.moving,moved?.9:0,Math.min(1,dt*8));
+    e.hopY=mix(e.hopY,Math.abs(Math.sin(e.phase))*.12*e.moving,Math.min(1,dt*9));
+    e.phase+=dt*(moved?10:3);
+  }
+
   function update(dt, player, damagePlayer) {
     for (let i = telegraphs.length - 1; i >= 0; i--) {
       const tg = telegraphs[i];
       tg.t += dt;
       if (tg.t >= tg.duration) {
-        if (tg.onTrigger && tg.owner.alive && tg.owner.stun <= 0) {
+        if (tg.onTrigger && tg.owner.alive && !(tg.owner.allyTime>0) && tg.owner.stun <= 0) {
           tg.onTrigger();
         }
         telegraphs.splice(i, 1);
       }
     }
 
+    // Decay affiliations before any AI acts, independently of enemy array order.
+    for (const e of enemies) {
+      if (!(e.allyTime>0)) continue;
+      e.allyTime=Math.max(0,e.allyTime-dt);
+      if(e.allyTime===0){
+        e.allyWindup=0;
+        e.allyTarget=null;
+        e.aiState='chase';
+        e.attackCD=Math.max(.55,e.attackCD);
+      }
+    }
     for (const e of enemies) {
       if (e.dying) {
         e.deathTimer -= dt;
@@ -464,6 +540,7 @@ export function createEnemySystem(world, progression, callbacks) {
         continue;
       }
 
+      if (e.allyTime > 0) { updateAlly(e,player,dt); continue; }
       if (e.aiState !== 'windup' && e.aiState !== 'lunge') separate(e, player, dt);
       const dx = player.x - e.x;
       const dz = player.z - e.z;
@@ -522,7 +599,7 @@ export function createEnemySystem(world, progression, callbacks) {
               dz,
               spd,
               e.damage,
-              e.kind === 'training' ? [0.76, 0.65, 1.0] : [0.95, 0.38, 1.0]
+              e.kind === 'training' ? [0.76, 0.65, 1.0] : [0.95, 0.38, 1.0], 0.25, e
             );
             e.strikeBlend = 1.0;
             e.aiState = 'chase';
@@ -777,6 +854,7 @@ export function createEnemySystem(world, progression, callbacks) {
     spawnTrainingDummy,
     applyDamage,
     interrupt,
+    charm,
     breakBossShell,
     update,
   };
