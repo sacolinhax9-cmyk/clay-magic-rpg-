@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <title>Clay Magic — Os Moldados</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- World-space projected overlays -->
+  <div id="enemy-bars" aria-hidden="true"></div>
+  <div id="floating-layer" aria-hidden="true"></div>
+
+  <!-- Main HUD -->
+  <div id="hud">
+    <header>
+      <div class="hud-left">
+        <div class="logo">CLAY MAGIC</div>
+        <div class="sub">OS MOLDADOS · BETA 0.7</div>
+
+        <div class="panel player-panel">
+          <div class="bar-row">
+            <span>Moldador</span>
+            <b id="player-hp-text">100 / 100 PV</b>
+          </div>
+          <div class="hpbar"><div id="player-hp-fill"></div></div>
+          <div class="quest-tracker">
+            <div id="quest-act" class="quest-act">ATO 1 · O TESTE</div>
+            <div id="quest-obj" class="quest-obj">Converse com o Ancião Moldado perto da entrada.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="panel resource-panel">
+          <div class="res-item">
+            <span class="res-label">Fragmentos</span>
+            <b id="count">0 / 8</b>
+          </div>
+          <div class="res-divider"></div>
+          <div class="res-item">
+            <span class="res-label">Argila Bruta</span>
+            <b id="clay-count" class="clay-val">0</b>
+          </div>
+        </div>
+        <div class="top-tools">
+          <button id="btn-altar-quick" class="tool-btn" title="Abrir Mesa de Escultura">Mesa ⚒</button>
+          <button id="settings" class="tool-btn">Câmera ↻</button>
+          <button id="btn-audio" class="tool-btn">Som ♪</button>
+          <div id="fps"></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Terracotta Golem Boss Health Bar -->
+    <div id="boss-panel" class="panel boss-panel hidden">
+      <div class="boss-head">
+        <strong>GOLEM DE TERRACOTA · GUARDIÃO CORROMPIDO</strong>
+        <span id="boss-hp-text">460 / 460 PV</span>
+      </div>
+      <div class="hpbar boss-bar"><div id="boss-hp-fill"></div></div>
+      <div id="boss-shell-badge" class="shell-badge hardened">CASCA DURA</div>
+    </div>
+
+    <!-- Contextual Interaction Prompt -->
+    <button id="interact-btn" class="interact-btn hidden"></button>
+
+    <!-- Bottom Controls (Hybrid PC + Mobile) -->
+    <div class="actions">
+      <div class="joy" id="joy"><div id="knob"></div></div>
+      <div class="buttons">
+        <div class="magicpad">
+          <button id="spell" class="magic"><span>◈</span>RASURA</button>
+          <button id="dash" class="magic"><span>»</span>AVANÇO <small id="charges">5/5</small></button>
+          <button id="exile" class="magic"><span>↗</span>EXÍLIO</button>
+          <button id="ultimate" class="magic"><span>✦</span>COLAPSO</button>
+        </div>
+        <div class="physical">
+          <button id="run"><span>»</span>CORRER</button>
+          <button id="jump"><span>↑</span>PULAR</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="center"></div>
+  <div id="hint">
+    WASD mover · Shift correr · Espaço pular · Q Rasura (Rachadura) · E Avanço · R Exílio (Impacto) · F Colapso · T Interagir · Arraste para girar câmera
+  </div>
+
+  <!-- Sculpting Table Modal ("A Mesa de Escultura") -->
+  <div id="altar-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card altar-card">
+      <div class="modal-head">
+        <div>
+          <h2>A Mesa de Escultura</h2>
+          <p class="modal-sub">Forno de Cozimento · PV restaurados ao visitar o altar</p>
+        </div>
+        <div class="altar-clay-pill">Argila Bruta: <b id="altar-clay">0</b></div>
+        <button id="altar-close" class="close-btn">✕</button>
+      </div>
+      <div id="altar-summary" class="altar-summary"></div>
+
+      <h3>Cozimento — Atributos</h3>
+      <div id="altar-stats" class="forge-grid"></div>
+
+      <h3>Modificadores de Magia (Builds)</h3>
+      <div id="altar-mods" class="forge-grid"></div>
+
+      <h3>Fragmentos Arcanos Coletados</h3>
+      <div id="altar-frags" class="frag-list"></div>
+
+      <div class="modal-footer">
+        <span class="save-hint">Progresso salvo automaticamente no navegador.</span>
+        <button id="altar-reset-save" class="danger-btn">Reiniciar Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Elder Dialogue Modal -->
+  <div id="dialogue-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card dialogue-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="dlg-speaker">Ancião Moldado</h2>
+          <p id="dlg-sub" class="modal-sub">Guardião das Antigas Formas</p>
+        </div>
+        <button id="dlg-close" class="close-btn">✕</button>
+      </div>
+      <p id="dlg-text" class="dlg-text"></p>
+      <div class="dlg-footer">
+        <span id="dlg-progress" class="dlg-progress">1 / 3</span>
+        <div id="dlg-actions" class="dlg-actions"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="loading">
+    <h1>Clay Magic — Os Moldados</h1>
+    <p>Preparando a floresta de argila…</p>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

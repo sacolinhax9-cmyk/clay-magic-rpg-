@@ -1,0 +1,312 @@
+import { PI, TAU, color, cross, norm, sub } from './math.js';
+
+const VERT_SRC = `
+attribute vec3 aPos, aNorm, aColor;
+attribute vec2 aUV;
+uniform mat4 uVP, uModel;
+uniform float uAnim, uMove, uPlayer;
+varying mediump vec3 vN, vW, vColor, vLocal;
+varying mediump vec2 vUV;
+
+void main() {
+  vec3 p = aPos;
+  if (uPlayer > 0.5) {
+    float w = sin(uAnim);
+    float low = 1.0 - smoothstep(0.05, 0.43, p.y);
+    p.z += low * 0.035 * uMove * sin(uAnim + sign(p.x) * 1.57);
+    p.x += 0.012 * uMove * w * p.y;
+    p.z += 0.045 * uMove * p.y;
+    p.y *= 1.0 + 0.014 * sin(uAnim * 0.5) * (1.0 - uMove * 0.4);
+  }
+  vec4 world = uModel * vec4(p, 1.0);
+  vec3 nn = normalize(mat3(uModel) * aNorm);
+  vW = world.xyz;
+  vN = normalize(nn);
+  vColor = aColor;
+  vUV = aUV;
+  vLocal = aPos;
+  gl_Position = uVP * world;
+}
+`;
+
+const FRAG_SRC = `
+precision mediump float;
+varying mediump vec3 vN, vW, vColor, vLocal;
+varying mediump vec2 vUV;
+uniform sampler2D uTex;
+uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha;
+uniform vec3 uEye, uTint;
+
+float hash(vec3 p) {
+  return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+}
+
+void main() {
+  if (uShadow > 0.5) {
+    float a = 1.0 - smoothstep(0.12, 1.0, length(vUV * 2.0 - 1.0));
+    gl_FragColor = vec4(0.13, 0.20, 0.13, a * 0.36);
+    return;
+  }
+
+  vec3 n = normalize(vN);
+  vec3 base = vColor;
+  if (uTextured > 0.5) {
+    base = texture2D(uTex, vUV).rgb;
+  }
+  if (uTintAmt > 0.001) {
+    base = mix(base, uTint, uTintAmt);
+  }
+
+  float diffuse = max(dot(n, normalize(vec3(-0.55, 1.0, 0.45))), 0.0);
+  float fill = max(dot(n, normalize(vec3(0.6, 0.35, -0.5))), 0.0) * 0.14;
+  float rim = pow(1.0 - max(dot(n, normalize(uEye - vW)), 0.0), 3.0);
+  float noise = hash(floor(vW * 65.0));
+  float clay = sin(vW.x * 24.0 + vW.z * 12.0 + sin(vW.y * 13.0) * 2.0) * 0.015 + (noise - 0.5) * 0.052;
+
+  vec3 col = base * (0.64 + 0.44 * diffuse + fill + clay) + vec3(0.06, 0.05, 0.03) * rim + base * uGlow;
+
+  // Dynamic glowing Rachadura crack veins when uCrack > 0
+  if (uCrack > 0.01) {
+    float v1 = abs(sin(vLocal.x * 26.0 + vLocal.y * 18.0 + sin(vLocal.z * 21.0) * 1.8));
+    float v2 = abs(cos(vLocal.z * 24.0 - vLocal.y * 15.0 + cos(vLocal.x * 19.0) * 1.6));
+    float vein = smoothstep(0.14, 0.02, min(v1, v2));
+    vec3 crackCol = mix(vec3(0.95, 0.42, 1.0), vec3(1.0, 0.85, 0.42), uCrack * 0.5);
+    col = mix(col, crackCol * 1.35, vein * uCrack * 0.9);
+  }
+
+  float fog = smoothstep(23.0, 56.0, distance(uEye, vW));
+  col = mix(col, vec3(0.72, 0.81, 0.69), fog * 0.88);
+  gl_FragColor = vec4(col, uAlpha);
+}
+`;
+
+export function createRenderer(canvas) {
+  const gl =
+    canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'default' }) ||
+    canvas.getContext('experimental-webgl', { alpha: false, antialias: false });
+  if (!gl) {
+    throw new Error('WebGL indisponível neste navegador.');
+  }
+  canvas.addEventListener(
+    'webglcontextlost',
+    (e) => {
+      e.preventDefault();
+      location.reload();
+    },
+    { once: true }
+  );
+
+  function compile(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      throw new Error(gl.getShaderInfoLog(sh) || 'Erro ao compilar shader WebGL.');
+    }
+    return sh;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    throw new Error(gl.getProgramInfoLog(prog) || 'Erro ao linkar shader WebGL.');
+  }
+  gl.useProgram(prog);
+  gl.disable(gl.CULL_FACE);
+
+  const A = {};
+  for (const k of ['aPos', 'aNorm', 'aColor', 'aUV']) {
+    A[k] = gl.getAttribLocation(prog, k);
+  }
+  const U = {};
+  for (const k of [
+    'uVP', 'uModel', 'uAnim', 'uMove', 'uPlayer',
+    'uTex', 'uTextured', 'uShadow', 'uGlow',
+    'uEye', 'uTint', 'uTintAmt', 'uCrack', 'uAlpha',
+  ]) {
+    U[k] = gl.getUniformLocation(prog, k);
+  }
+
+  function makeBuffer(data) {
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    const arr = data instanceof Float32Array ? data : new Float32Array(data);
+    gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+    return b;
+  }
+
+  function mesh(data, indices) {
+    const m = {
+      p: makeBuffer(data.p),
+      n: makeBuffer(data.n),
+      c: makeBuffer(data.c),
+      uv: makeBuffer(data.uv),
+      count: data.p.length / 3,
+      i: null,
+    };
+    if (indices) {
+      m.i = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i);
+      const idxArr = indices instanceof Uint16Array ? indices : new Uint16Array(indices);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxArr, gl.STATIC_DRAW);
+      m.count = idxArr.length;
+    }
+    return m;
+  }
+
+  function draw(m, matrix, opts = {}) {
+    gl.uniformMatrix4fv(U.uModel, false, matrix);
+    gl.uniform1f(U.uPlayer, opts.player || 0);
+    gl.uniform1f(U.uTextured, opts.textured || 0);
+    gl.uniform1f(U.uShadow, opts.shadow || 0);
+    gl.uniform1f(U.uGlow, opts.glow || 0);
+    gl.uniform1f(U.uTintAmt, opts.tintAmt || 0);
+    gl.uniform1f(U.uCrack, opts.crack || 0);
+    gl.uniform1f(U.uAlpha, opts.alpha !== undefined ? opts.alpha : 1.0);
+    if (opts.tint) {
+      gl.uniform3fv(U.uTint, opts.tint);
+    } else {
+      gl.uniform3f(U.uTint, 1, 1, 1);
+    }
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.p);
+    gl.enableVertexAttribArray(A.aPos);
+    gl.vertexAttribPointer(A.aPos, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.n);
+    gl.enableVertexAttribArray(A.aNorm);
+    gl.vertexAttribPointer(A.aNorm, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.c);
+    gl.enableVertexAttribArray(A.aColor);
+    gl.vertexAttribPointer(A.aColor, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.uv);
+    gl.enableVertexAttribArray(A.aUV);
+    gl.vertexAttribPointer(A.aUV, 2, gl.FLOAT, false, 0, 0);
+
+    if (m.i) {
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i);
+      gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
+    } else {
+      gl.drawArrays(gl.TRIANGLES, 0, m.count);
+    }
+  }
+
+  function resize() {
+    const scale = Math.min(
+      window.devicePixelRatio || 1,
+      1.2,
+      Math.sqrt(1100000 / Math.max(1, window.innerWidth * window.innerHeight))
+    );
+    const w = Math.max(1, Math.round(window.innerWidth * scale));
+    const h = Math.max(1, Math.round(window.innerHeight * scale));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      gl.viewport(0, 0, w, h);
+    }
+  }
+
+  return { gl, U, mesh, draw, resize };
+}
+
+export const blank = () => ({ p: [], n: [], c: [], uv: [] });
+
+export function vertex(b, p, n, c, uv = [0, 0]) {
+  b.p.push(p[0], p[1], p[2]);
+  b.n.push(n[0], n[1], n[2]);
+  b.c.push(c[0], c[1], c[2]);
+  b.uv.push(uv[0], uv[1]);
+}
+
+export function tri(b, p, q, r, c, n1, n2, n3) {
+  const n = norm(cross(sub(q, p), sub(r, p)));
+  vertex(b, p, n1 || n, c);
+  vertex(b, q, n2 || n, c);
+  vertex(b, r, n3 || n, c);
+}
+
+export function ellipsoid(b, x, y, z, sx, sy, sz, hex, rot = 0, seg = 12, rings = 8, rough = 0.035) {
+  const c = typeof hex === 'string' ? color(hex) : hex;
+  const cs = Math.cos(rot);
+  const sn = Math.sin(rot);
+  function point(i, j) {
+    const a = (i / rings) * PI;
+    const t = (j / seg) * TAU;
+    const dx = Math.sin(a) * Math.cos(t);
+    const dy = Math.cos(a);
+    const dz = Math.sin(a) * Math.sin(t);
+    const k = 1 + rough * Math.sin(t * 3 + a * 5) * Math.sin(a);
+    return [
+      [x + (dx * sx * cs + dz * sz * sn) * k, y + dy * sy * k, z + (-dx * sx * sn + dz * sz * cs) * k],
+      norm([(dx / sx) * cs + (dz / sz) * sn, dy / sy, (-dx / sx) * sn + (dz / sz) * cs]),
+    ];
+  }
+  for (let i = 0; i < rings; i++) {
+    for (let j = 0; j < seg; j++) {
+      const a = point(i, j);
+      const d = point(i + 1, j);
+      const e = point(i + 1, j + 1);
+      const f = point(i, j + 1);
+      tri(b, a[0], d[0], e[0], c, a[1], d[1], e[1]);
+      tri(b, a[0], e[0], f[0], c, a[1], e[1], f[1]);
+    }
+  }
+}
+
+export function branch(b, a, z, r1, r2, h, seg = 10) {
+  const c = typeof h === 'string' ? color(h) : h;
+  const d = norm(sub(z, a));
+  const u = norm(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]));
+  const v = cross(d, u);
+  for (let j = 0; j < seg; j++) {
+    function pt(p, r, k) {
+      const t = (k / seg) * TAU;
+      const n = [
+        u[0] * Math.cos(t) + v[0] * Math.sin(t),
+        u[1] * Math.cos(t) + v[1] * Math.sin(t),
+        u[2] * Math.cos(t) + v[2] * Math.sin(t),
+      ];
+      return [[p[0] + n[0] * r, p[1] + n[1] * r, p[2] + n[2] * r], n];
+    }
+    const p = pt(a, r1, j);
+    const q = pt(z, r2, j);
+    const r = pt(z, r2, j + 1);
+    const s = pt(a, r1, j + 1);
+    tri(b, p[0], q[0], r[0], c, p[1], q[1], r[1]);
+    tri(b, p[0], r[0], s[0], c, p[1], r[1], s[1]);
+  }
+}
+
+export function crystal(b, x, y, z, s, hex) {
+  const c = typeof hex === 'string' ? color(hex) : hex;
+  const tip = c.map((v) => Math.min(1, v * 1.15));
+  for (let j = 0; j < 6; j++) {
+    const a = (j * TAU) / 6;
+    const d = ((j + 1) * TAU) / 6;
+    const p = [x + Math.cos(a) * s, y, z + Math.sin(a) * s];
+    const q = [x + Math.cos(d) * s, y, z + Math.sin(d) * s];
+    const r = [q[0], y + s * 1.7, q[2]];
+    const t = [p[0], y + s * 1.7, p[2]];
+    tri(b, p, q, r, c);
+    tri(b, p, r, t, c);
+    tri(b, t, r, [x, y + s * 2.8, z], tip);
+  }
+}
+
+export function discRing(b, innerR, outerR, hex, seg = 32) {
+  const c = typeof hex === 'string' ? color(hex) : hex;
+  for (let i = 0; i < seg; i++) {
+    const a = (i * TAU) / seg;
+    const d = ((i + 1) * TAU) / seg;
+    const p1 = [Math.cos(a) * innerR, 0, Math.sin(a) * innerR];
+    const p2 = [Math.cos(a) * outerR, 0, Math.sin(a) * outerR];
+    const p3 = [Math.cos(d) * outerR, 0, Math.sin(d) * outerR];
+    const p4 = [Math.cos(d) * innerR, 0, Math.sin(d) * innerR];
+    tri(b, p1, p2, p3, c, [0, 1, 0], [0, 1, 0], [0, 1, 0]);
+    tri(b, p1, p3, p4, c, [0, 1, 0], [0, 1, 0], [0, 1, 0]);
+  }
+}

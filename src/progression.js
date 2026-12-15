@@ -1,0 +1,210 @@
+import { FRAGMENT_DEFS } from './world.js';
+
+const SAVE_KEY = 'clay_magic_os_moldados_v1';
+
+export const STAT_DEFS = [
+  {
+    key: 'maleabilidade',
+    name: 'Maleabilidade',
+    icon: '〰',
+    desc: 'Aumenta velocidade de movimento e acelera recarga do Avanço.',
+    costs: [15, 25, 40, 60, 85],
+  },
+  {
+    key: 'densidade',
+    name: 'Densidade',
+    icon: '⬡',
+    desc: 'Aumenta Pontos de Vida máximos (+22 PV) e resistência a golpes.',
+    costs: [15, 25, 40, 60, 85],
+  },
+  {
+    key: 'potencia',
+    name: 'Potência',
+    icon: '✦',
+    desc: 'Aumenta o dano mágico base (+18%) de Rasura, Exílio e Colapso.',
+    costs: [15, 25, 40, 60, 85],
+  },
+];
+
+export const MODIFIER_DEFS = [
+  {
+    key: 'rasuraPerfurante',
+    name: 'Rasura Perfurante',
+    skill: 'Q · Rasura',
+    cost: 30,
+    desc: 'Rasura atravessa múltiplos inimigos em linha, aplicando Rachadura em todos.',
+  },
+  {
+    key: 'avancoExplosivo',
+    name: 'Avanço Explosivo',
+    skill: 'E · Avanço',
+    cost: 35,
+    desc: 'Deixa ondas de choque arcanas no ponto de saída e chegada do Avanço.',
+  },
+  {
+    key: 'exilioGravitacional',
+    name: 'Exílio Gravitacional',
+    skill: 'R · Exílio',
+    cost: 40,
+    desc: 'Puxa inimigos próximos para um núcleo central em vez de empurrar (ideal para Colapso).',
+  },
+];
+
+function createDefaultState() {
+  return {
+    version: 1,
+    rawClay: 0,
+    fragments: FRAGMENT_DEFS.map(() => false),
+    stats: {
+      maleabilidade: 0,
+      densidade: 0,
+      potencia: 0,
+    },
+    modifiersUnlocked: {
+      rasuraPerfurante: false,
+      avancoExplosivo: false,
+      exilioGravitacional: false,
+    },
+    modifiersEquipped: {
+      rasuraPerfurante: false,
+      avancoExplosivo: false,
+      exilioGravitacional: false,
+    },
+    quest: {
+      act: 1,
+      talkedElder: false,
+      trainingDefeated: false,
+      sealOpened: false,
+      bossDefeated: false,
+    },
+  };
+}
+
+export function createProgression() {
+  let state = loadState();
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return createDefaultState();
+      const parsed = JSON.parse(raw);
+      const def = createDefaultState();
+      return {
+        ...def,
+        rawClay: Number(parsed.rawClay) || 0,
+        fragments: def.fragments.map((_, i) => Boolean(parsed.fragments?.[i])),
+        stats: {
+          maleabilidade: Math.min(5, Math.max(0, Number(parsed.stats?.maleabilidade) || 0)),
+          densidade: Math.min(5, Math.max(0, Number(parsed.stats?.densidade) || 0)),
+          potencia: Math.min(5, Math.max(0, Number(parsed.stats?.potencia) || 0)),
+        },
+        modifiersUnlocked: { ...def.modifiersUnlocked, ...(parsed.modifiersUnlocked || {}) },
+        modifiersEquipped: { ...def.modifiersEquipped, ...(parsed.modifiersEquipped || {}) },
+        quest: { ...def.quest, ...(parsed.quest || {}) },
+      };
+    } catch {
+      return createDefaultState();
+    }
+  }
+
+  function save() {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    } catch {
+      // ignore storage quota / private mode errors
+    }
+  }
+
+  function reset() {
+    state = createDefaultState();
+    save();
+    return state;
+  }
+
+  function fragmentCount() {
+    return state.fragments.filter(Boolean).length;
+  }
+
+  function collectFragment(id) {
+    if (state.fragments[id]) return false;
+    state.fragments[id] = true;
+    if (fragmentCount() === FRAGMENT_DEFS.length && state.quest.act < 3) {
+      state.quest.act = 3;
+    }
+    save();
+    return true;
+  }
+
+  function addClay(amount) {
+    state.rawClay += amount;
+    save();
+  }
+
+  function upgradeStat(key) {
+    const def = STAT_DEFS.find((s) => s.key === key);
+    if (!def) return { ok: false, reason: 'Atributo inválido.' };
+    const lvl = state.stats[key];
+    if (lvl >= def.costs.length) return { ok: false, reason: 'Nível máximo atingido.' };
+    const cost = def.costs[lvl];
+    if (state.rawClay < cost) return { ok: false, reason: 'Argila Bruta insuficiente.' };
+    state.rawClay -= cost;
+    state.stats[key] = lvl + 1;
+    save();
+    return { ok: true, level: lvl + 1, cost };
+  }
+
+  function toggleOrBuyModifier(key) {
+    const def = MODIFIER_DEFS.find((m) => m.key === key);
+    if (!def) return { ok: false, reason: 'Modificador inválido.' };
+    if (!state.modifiersUnlocked[key]) {
+      if (state.rawClay < def.cost) return { ok: false, reason: 'Argila Bruta insuficiente.' };
+      state.rawClay -= def.cost;
+      state.modifiersUnlocked[key] = true;
+      state.modifiersEquipped[key] = true;
+      save();
+      return { ok: true, action: 'unlocked', equipped: true };
+    }
+    state.modifiersEquipped[key] = !state.modifiersEquipped[key];
+    save();
+    return { ok: true, action: 'toggled', equipped: state.modifiersEquipped[key] };
+  }
+
+  function getDerivedStats() {
+    let fragHp = 0;
+    let fragDmg = 0;
+    let fragCd = 0;
+    for (let i = 0; i < FRAGMENT_DEFS.length; i++) {
+      if (!state.fragments[i]) continue;
+      const f = FRAGMENT_DEFS[i];
+      if (f.bonusType === 'hp') fragHp += f.bonusValue;
+      else if (f.bonusType === 'dmg') fragDmg += f.bonusValue;
+      else if (f.bonusType === 'cd') fragCd += f.bonusValue;
+    }
+    const { maleabilidade, densidade, potencia } = state.stats;
+    return {
+      maxHp: 100 + densidade * 22 + fragHp,
+      damageMult: 1 + potencia * 0.18 + fragDmg,
+      moveSpeedMult: 1 + maleabilidade * 0.08,
+      dashRechargeTime: Math.max(3.2, 7.5 - maleabilidade * 0.85),
+      cdMult: Math.max(0.55, 1 - fragCd),
+      damageReduction: Math.min(0.42, densidade * 0.07),
+      fragHp,
+      fragDmg,
+      fragCd,
+    };
+  }
+
+  return {
+    get state() {
+      return state;
+    },
+    save,
+    reset,
+    fragmentCount,
+    collectFragment,
+    addClay,
+    upgradeStat,
+    toggleOrBuyModifier,
+    getDerivedStats,
+  };
+}
