@@ -1,3 +1,4 @@
+import { createTitanArenaFX } from './titan-arena-fx.js?v=035';
 import { createGravityOptics } from './gravity-optics.js?v=029';
 import { createGardenBloom } from './garden-bloom.js?v=029';
 import { createMageMotion } from './mage-motion.js';
@@ -7,24 +8,24 @@ import { createNexusEffectModel, createNexus } from './nexus.js?v=034';
 import { createOriginalNexus } from './nexus-original.js';
 import { createNexusCombo } from './nexus-combo.js';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective } from './math.js';
-import { createRenderer } from './gl.js?v=031';
+import { createRenderer } from './gl.js?v=035';
 import { loadAllAssets } from './glb.js';
 import { ALTAR_POS, ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, createWorld } from './world.js?v=029';
 import { createProgression } from './progression.js?v=034';
 import { createTraining } from './training.js';
 import { MELEE_CONTACT } from './melee-pose.js';
 import { ACTION_DURATION, recoilAt } from './animation-preview.js';
-import { createEnemySystem } from './enemies.js?v=034';
+import { createEnemySystem } from './enemies.js?v=035';
 import { drawArticulatedEnemy } from './enemy_anim.js?v=029';
 import { createCombatSystem } from './combat.js?v=034';
-import { createUI } from './ui.js?v=034';
+import { createUI } from './ui.js?v=035';
 import { createEnxerto } from './enxerto.js?v=034';
 import { loadCogumela } from './cogumela.js?v=033';
 import { createStage, makeShrine, SHRINE } from './stage.js?v=029';
 import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=034';
 import { ARENA_XP, REGIONS, regionAt } from './overworld.js?v=029';
 import { createExplorerMap } from './explorer-map.js?v=029';
-import { loadArenaTitan, drawArenaTitan } from './arena-titan.js?v=034';
+import { loadArenaTitan, drawArenaTitan } from './arena-titan.js?v=035';
 import { sfx } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -55,6 +56,7 @@ async function boot() {
     const trails = createSpellVFX(renderer,mobileFx);
     const optics=createGravityOptics(renderer,mobileFx);
     const blooms=createGardenBloom(renderer,world,mobileFx);
+    const titanFX=createTitanArenaFX(renderer,world,H);
     function nexusMessage(message){
       $('nexus-status').textContent=message;
       $('nexus-world-status').textContent=message;
@@ -767,10 +769,11 @@ async function boot() {
         if (arenaDistance<21 && titanStatus==='idle') prepareTitan();
         if (!arenaInside && arenaDistance<4.65) {
           arenaInside=true;
+          const active = enemySys.enemies.some(e=>e.farmGolem&&e.alive&&e.titanEngaged);
           enemySys.spawnArenaGolem();
-          ui.notice('Arena do Golem · derrote o guardião para ganhar '+ARENA_XP+' XP.',3400);
+          if(!active)ui.notice('Arena do Titã · derrote o guardião para ganhar '+ARENA_XP+' XP.',3400);
         } else if (arenaInside && arenaDistance>REGIONS.arena.r+.55) {
-          arenaInside=false;enemySys.cancelArenaGolem();
+          arenaInside=false;
         }
         explorer.updateRegion();
         // Update combat & enemies
@@ -899,6 +902,7 @@ async function boot() {
         }
       }
       for (const tg of enemySys.telegraphs) {
+        if(tg.titanGuard||tg.titanAttack||tg.titanMove)continue;
         const prog = clamp(tg.t / tg.duration, 0, 1);
         if(tg.length!==undefined){
           const sy=tg.length*.5+tg.r;
@@ -923,6 +927,7 @@ async function boot() {
           alpha: 0.85,
         });
       }
+      titanFX.drawGround(enemySys.titanAttacks??[],time);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
 
@@ -998,6 +1003,8 @@ async function boot() {
         }
       }
 
+      titanFX.drawSolid(enemySys.titanAttacks??[]);
+
       // Enemy projectiles
       for (const pr of enemySys.projectiles) {
         if (!pr.active) continue;
@@ -1037,11 +1044,14 @@ async function boot() {
       }
 
       // Telemetry hook for automated QA
+      const fightTitan=enemySys.enemies.find(e=>e.alive&&e.farmGolem);
       window.__game = {
-        version: 'Beta 0.34', titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
+        version: 'Beta 0.35', titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
         region: regionAt(player.x,player.z).name, arenaXP: progression.state.arenaXp, playerLevel: progression.playerXP.level, totalXP: progression.playerXP.totalXp, playerPoints: progression.playerXP.pointsAvailable,
         farmGolemAlive: enemySys.enemies.some(e=>e.farmGolem&&e.alive), mapOpen:explorer.open,
         meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,
+        titanArena:fightTitan?{x:fightTitan.x,z:fightTitan.z,hp:fightTitan.hp,engaged:!!fightTitan.titanEngaged,returning:!!fightTitan.titanReturning}:null,
+        titanAttacks:(enemySys.titanAttacks??[]).map(a=>({kind:a.kind,phase:a.phase,x:a.x,z:a.z,locked:!!a.locked,projectile:!!a.projectile})),
         danger:enemySys.telegraphs.map(t=>[t.x,t.z,t.r,t.t,t.duration,!!t.training]),
         pivotAge:player.pivot?.age??null, pivotSupport:player.pivot?.side??null, facing:player.rot,
         gravityLenses:lensCount, gravityPixels:optics.copiedPixels,

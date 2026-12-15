@@ -121,7 +121,7 @@ export function createUI(progression, callbacks) {
     updateActions(progression.state.character, combat.state, graft.state, nexus.state, derived, progression.state.modifiersEquipped, activeModal !== null);
 
     // Boss bar
-    const boss = enemySys.enemies.find(e=>e.farmGolem&&e.alive) || enemySys.enemies.find(e=>e.isBoss&&e.alive&&!e.farmGolem);
+    const boss = enemySys.enemies.find(e=>e.farmGolem&&e.alive&&(e.titanEngaged||e.titanReturning)) || enemySys.enemies.find(e=>e.isBoss&&e.alive&&!e.farmGolem);
     const bossPanel = $('boss-panel');
     if (boss) {
       bossPanel.classList.remove('hidden');
@@ -129,7 +129,14 @@ export function createUI(progression, callbacks) {
       $('boss-hp-fill').style.width = `${bpct}%`;
       $('boss-hp-text').textContent = `${Math.ceil(boss.hp)} / ${boss.maxHp} PV`;
       const badge = $('boss-shell-badge');
-      const label=golemShellBadge(progression.state.character,boss.shellActive,boss.shellBrokenTimer);
+      const title=$('boss-name');
+      if(title){
+        const name=boss.farmGolem?'TITÃ PRIMORDIAL · GUARDIÃO DA ARENA':'GOLEM DE TERRACOTA · GUARDIÃO CORROMPIDO';
+        if(title.textContent!==name)title.textContent=name;
+      }
+      const tells={'titan-boulder':'PEDRA ARRANCADA','titan-sweep':'VARRIDA DE BARRO','titan-fissure':'RACHADURA VIVA','titan-charge':'INVESTIDA DE TERRACOTA'};
+      const alternate=boss.farmGolem&&((boss.titanReturning&&'VOLTANDO AO DOMÍNIO')||tells[boss.titanMove?.kind]);
+      const label=alternate||golemShellBadge(progression.state.character,boss.shellActive,boss.shellBrokenTimer);
       if(badge.textContent!==label)badge.textContent=label;
       badge.className = boss.shellActive ? 'shell-badge hardened' : 'shell-badge broken';
     } else {

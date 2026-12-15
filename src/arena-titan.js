@@ -3,6 +3,7 @@ import {parseGLB,loadImageTexture} from './glb.js';
 import {clamp,matTRS,mix,mul,smooth} from './math.js';
 import {H} from './world.js?v=029';
 import {splitTitanSurface} from './titan-seams.js?v=032';
+import {TITAN_HEIGHT,titanFingerRig,titanFingerWeights,titanGrip,titanSkillPose} from './titan-fingers.js?v=035';
 import {computeEnemyPoses} from './enemy_anim.js?v=029';
 
 // Bind coordinates are measured on the Titã, not on the interchangeable Golem pieces.
@@ -15,8 +16,10 @@ export const titanRig = [
  ['leg_R',-1,[ .157,.450,-.032]],
  ['forearm_L',2,[-.396,.567,-.054]],
  ['forearm_R',3,[ .396,.567,-.054]],
+ ...titanFingerRig,
 ];
-export function titanWeights(x,y,z=0,group=0){
+export function titanWeights(x,y,z=0,group=0,withFingers=false){
+ if(withFingers){const hand=titanFingerWeights(x,y,z,group);if(hand)return hand;}
  if(group===2||group===3){
   const elbow=1-smooth(.515,.620,y);
   return {joints:[group,group+4,0,0],weights:[1-elbow,elbow,0,0]};
@@ -45,10 +48,10 @@ export async function loadArenaTitan(renderer) {
  }
  const surface=splitTitanSurface(p,n,uv,idx,groups), c=new Float32Array(surface.p.length);
  for(let i=0;i<surface.p.length;i+=3){
-  const {joints,weights}=titanWeights(surface.p[i],surface.p[i+1],surface.p[i+2],surface.pieces[i/3]);
+  const {joints,weights}=titanWeights(surface.p[i],surface.p[i+1],surface.p[i+2],surface.pieces[i/3],true);
   const w0=Math.round(weights[0]*255),w1=Math.min(255-w0,Math.round(weights[1]*255));
   const w2=Math.min(255-w0-w1,Math.round(weights[2]*255));
-  c[i]=joints[0]+8*joints[1]+64*joints[2]+512*joints[3];
+  c[i]=joints[0]+32*joints[1]+1024*joints[2]+32768*joints[3];
   c[i+1]=w0+256*w1;c[i+2]=w2;
  }
  return {mesh:renderer.mesh({p:surface.p,n:surface.n,uv:surface.uv,c},surface.idx),texture,matrices:new Float32Array(titanRig.length*16)};
@@ -71,19 +74,24 @@ function titanSlamContact(e){
 export function titanMatrices(titan,poses,e={}){
  const impact=e.dying?0:titanSlamContact(e);
  const jointMatrices=[];
- for(let i=0;i<titanRig.length;i++){
-  const [name,parent,pivot]=titanRig[i];
+ const grip=titanGrip(e,impact);
+ const articulated=!!e.titanMove;
+ poses=titanSkillPose(poses,e);
+ for(let i=0;i<Math.min(titanRig.length,titan.matrices.length/16);i++){
+  const [name,parent,pivot,flex]=titanRig[i];
   let q=poses[name];
   if(i===0&&impact){
    q={...q,dy:mix(q?.dy??0,-.27-(e.hopY||0)/(e.scale||1),impact),
     rx:mix(q?.rx??0,.88,impact),ry:mix(q?.ry??0,0,impact),rz:mix(q?.rz??0,0,impact)};
   }else if(i===2||i===3){
    // Inherit the same attack cues; fit the range to this model's shoulders.
-   q={rx:mix(clamp((q?.rx??0)*.63,-1.43,1.0),-1.03,impact),
-    ry:mix(q?.ry??0,0,impact),rz:mix(clamp((q?.rz??0)*.68,-.78,.78),i===2?.10:-.10,impact)};
+   q={rx:mix(clamp((q?.rx??0)*(articulated?.91:.63),-1.84,1.0),-1.03,impact),
+    ry:mix(q?.ry??0,0,impact),rz:mix(clamp((q?.rz??0)*(articulated?.87:.68),-1.03,1.03),i===2?.10:-.10,impact)};
+  }else if(i>=8){
+   q={rx:flex*grip};
   }else if(i>=6){
    const bend=.08*(e.moving||0)+.16*(e.attackBlend||0)-.09*(e.slamSquash||0);
-   q={rx:mix(-bend,-.09,impact)};
+   q={rx:mix(q?.rx??-bend,-.09,impact)};
   }
   const local=aroundPivot(pivot,q), m=parent<0?local:mul(jointMatrices[parent],local);
   jointMatrices.push(m);
@@ -98,14 +106,14 @@ export function drawArenaTitan(renderer,titan,e,time){
  if(e.dying){
    const p=1-clamp(e.deathTimer/.56,0,1);
    const recoil=smooth(0,.21,p)*(1-smooth(.26,.53,p)),buckle=smooth(.16,.77,p),settle=smooth(.64,1,p);
-   const s=e.scale*(1+.28*buckle+.12*settle-.055*recoil),sy=e.scale*mix(1,.115,.83*buckle)*(1-.27*settle);
+   const s=e.scale*(1+.28*buckle+.12*settle-.055*recoil),sy=e.scale*TITAN_HEIGHT*mix(1,.115,.83*buckle)*(1-.27*settle);
    root=matTRS(e.x,H(e.x,e.z)+.035*recoil,e.z,-.34*recoil+.48*buckle,e.rot+.32*buckle,
       (e.id%2?1:-1)*(.16*recoil+.24*buckle),s,sy,s);
    poses={head:{rx:-recoil*.28+buckle*.79},arm_L:{rz:buckle*.92+recoil*.20},
      arm_R:{rz:-buckle*.84-recoil*.23},leg_L:{rx:buckle*.35},leg_R:{rx:buckle*.35}};
    tint=[1,.72,.38];tintAmt=recoil*.34+buckle*.34;crack=1;glow=.22+recoil*.52+settle*.18;
  }else{
-   root=matTRS(e.x,H(e.x,e.z)+(e.hopY||0),e.z,0,e.rot,0,e.scale,e.scale,e.scale);
+   root=matTRS(e.x,H(e.x,e.z)+(e.hopY||0),e.z,0,e.rot,0,e.scale,e.scale*TITAN_HEIGHT,e.scale);
    glow+=(e.attackBlend||0)*(.36+Math.sin(time*22)*.14);
    if(e.hitFlash>0){tint=[1,.92,.8];tintAmt=.52;glow+=.48;}
  }

@@ -1,6 +1,7 @@
-# Clay Magic — Os Moldados (Beta 0.34 (prévia))
+# Clay Magic — Os Moldados (Beta 0.35)
 
-Prévia 0.34: pancada do Titã sincronizada, colisão do cajado do Nexus corrigida e XP compartilhado com atributos na Mesa. A arena mantém 100 XP; Moldados dão 12 e Magos Rachados, 24. Testes: `node --test tests/*.test.mjs`. O GitHub Pages principal continua na Beta 0.33.
+O Titã Primordial da arena ganhou dedos articulados, 12% a mais de altura e quatro ataques novos, sorteados conforme a distância. Ele persegue além do círculo e volta ao domínio se você se afastar demais. A arena mantém 100 XP; o Golem da história não mudou. Testes: `node --test tests/*.test.mjs`.
+
 Action RPG 3D em estética de argila (*stop-motion clay*) para navegador web (PC e Mobile via WebGL1 puro, zero dependências externas), com modelos 3D esculpidos no **Blender 5.2**.
 
 ![Modelos esculpidos no Blender](./blender/preview_models.png)

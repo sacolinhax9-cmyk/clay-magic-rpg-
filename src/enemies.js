@@ -2,6 +2,7 @@ import { TAU, mix } from './math.js';
 import { H, PORTAL_POS, WORLD_LIMIT } from './world.js?v=029';
 import { REGIONS } from './overworld.js?v=029';
 import { sfx } from './audio.js';
+import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=035';
 
 const PROJ_POOL_SIZE = 32;
 const DROP_POOL_SIZE = 28;
@@ -104,6 +105,7 @@ export function createEnemySystem(world, progression, callbacks) {
   }));
 
   const telegraphs = [];
+  const titan = createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks});
 
   function spawnEnemy(kind, x, z, patrolRadius = 3.2) {
     const tpl = ENEMY_TEMPLATES[kind];
@@ -199,7 +201,7 @@ export function createEnemySystem(world, progression, callbacks) {
     if(e?.alive)return e;
     if(e)enemies.splice(enemies.indexOf(e),1);
     e=spawnEnemy('golem',REGIONS.arena.x,REGIONS.arena.z-1.55,0);
-    Object.assign(e,{zone:REGIONS.arena,farmGolem:true,clayDrop:0,aiState:'chase',attackCD:1.8});
+    Object.assign(e,{zone:REGIONS.arena,farmGolem:true,titanEngaged:true,clayDrop:0,aiState:'chase',attackCD:1.8});
     return e;
   }
   function cancelArenaGolem() {
@@ -312,13 +314,13 @@ export function createEnemySystem(world, progression, callbacks) {
     for (let i = telegraphs.length - 1; i >= 0; i--) {
       if (telegraphs[i].owner === enemy) telegraphs.splice(i, 1);
     }
-    if (enemy.farmGolem) enemy.farmSlamRemaining = null;
+    if (enemy.farmGolem) titan.clear(enemy);
     enemy.stun = Math.max(enemy.stun, seconds);
     return attacking;
   }
 
   function applyDamage(enemy, rawAmount, opts = {}) {
-    if (!enemy || !enemy.alive || enemy.allyTime > 0) return 0;
+    if (!enemy || !enemy.alive || enemy.allyTime > 0 || (enemy.farmGolem && (enemy.titanReturning || !enemy.titanEngaged))) return 0;
     let dmg = rawAmount;
     let resisted = false;
 
@@ -354,6 +356,7 @@ export function createEnemySystem(world, progression, callbacks) {
 
     if (enemy.hp <= 0) {
       enemy.alive = false;
+      if(enemy.farmGolem)titan.clear(enemy);
       enemy.dying = true;
       enemy.deathTimer = 0.56;
       enemy.cracks = 0;
@@ -369,7 +372,11 @@ export function createEnemySystem(world, progression, callbacks) {
     const x = e.x + dx;
     const z = e.z + dz;
     if (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) return false;
-    if(e.zone && Math.hypot(x-e.zone.x,z-e.zone.z)>e.zone.r-.15) return false;
+    if(e.zone){
+      const limit=e.farmGolem?TITAN_LEASH.boss:e.zone.r-.15;
+      const d=Math.hypot(x-e.zone.x,z-e.zone.z);
+      if(d>limit && (!e.farmGolem||!e.titanReturning||d>=Math.hypot(e.x-e.zone.x,e.z-e.zone.z)))return false;
+    }
     const obstacle = world.collide(x, z, e.radius * (e.isBoss ? 0.6 : 0.75),e.zone?H(x,z):0);
     if (obstacle) {
       // A pull can leave the enemy partly inside a trunk. Allow only outward steps.
@@ -489,7 +496,7 @@ export function createEnemySystem(world, progression, callbacks) {
       if (tg.arenaSlam) tg.owner.farmSlamRemaining = Math.max(0,tg.duration-tg.t);
       if (tg.t >= tg.duration) {
         if (tg.onTrigger && tg.owner.alive && !(tg.owner.allyTime>0) && tg.owner.stun <= 0) {
-          tg.onTrigger();
+          if (!tg.arenaSlam || titan.valid(tg.owner,player)) tg.onTrigger(damagePlayer);
         }
         if (tg.arenaSlam) tg.owner.farmSlamRemaining = null;
         telegraphs.splice(i, 1);
@@ -558,6 +565,11 @@ export function createEnemySystem(world, progression, callbacks) {
       const targetStrike = e.aiState === 'lunge' ? 1 : 0;
       e.attackBlend = mix(e.attackBlend, targetAttack, Math.min(1, dt * 8));
       e.strikeBlend = mix(e.strikeBlend, targetStrike, Math.min(1, dt * 14));
+
+      if (e.farmGolem && (e.stun<=0 || e.titanReturning || !titan.valid(e,player))) {
+        titan.update(e,player,dt,damagePlayer);
+        continue;
+      }
 
       if (e.stun > 0) {
         e.moving = mix(e.moving, 0, Math.min(1, dt * 8));
@@ -881,6 +893,7 @@ export function createEnemySystem(world, progression, callbacks) {
     projectiles,
     clayDrops,
     telegraphs,
+    titanAttacks:titan.attacks,
     populateForest,
     spawnBoss,
     spawnArenaGolem,

@@ -10,21 +10,106 @@ uniform vec4 uHeroBody, uMageHem;
 uniform vec4 uHeroWalkBody;
 uniform float uHeroShoulder;
 uniform float uTitanSkin;
-uniform mat4 uTitanBones[8];
+uniform mat4 uTitanBones[24];
 uniform float uAnim, uMove, uPlayer, uAttack, uStrike, uHurt, uStun;
 varying mediump vec3 vN, vW, vColor, vLocal;
 varying mediump vec2 vUV;
 
 ${waistShader}
 mat4 titanBone(float i){
-  if(i<.5)return uTitanBones[0];
-  if(i<1.5)return uTitanBones[1];
-  if(i<2.5)return uTitanBones[2];
-  if(i<3.5)return uTitanBones[3];
-  if(i<4.5)return uTitanBones[4];
-  if(i<5.5)return uTitanBones[5];
-  if(i<6.5)return uTitanBones[6];
-  return uTitanBones[7];
+  if(i<11.5){
+    if(i<5.5){
+      if(i<2.5){
+        if(i<1.5){
+          if(i<0.5){
+            return uTitanBones[0];
+          }else{
+            return uTitanBones[1];
+          }
+        }else{
+          return uTitanBones[2];
+        }
+      }else{
+        if(i<4.5){
+          if(i<3.5){
+            return uTitanBones[3];
+          }else{
+            return uTitanBones[4];
+          }
+        }else{
+          return uTitanBones[5];
+        }
+      }
+    }else{
+      if(i<8.5){
+        if(i<7.5){
+          if(i<6.5){
+            return uTitanBones[6];
+          }else{
+            return uTitanBones[7];
+          }
+        }else{
+          return uTitanBones[8];
+        }
+      }else{
+        if(i<10.5){
+          if(i<9.5){
+            return uTitanBones[9];
+          }else{
+            return uTitanBones[10];
+          }
+        }else{
+          return uTitanBones[11];
+        }
+      }
+    }
+  }else{
+    if(i<17.5){
+      if(i<14.5){
+        if(i<13.5){
+          if(i<12.5){
+            return uTitanBones[12];
+          }else{
+            return uTitanBones[13];
+          }
+        }else{
+          return uTitanBones[14];
+        }
+      }else{
+        if(i<16.5){
+          if(i<15.5){
+            return uTitanBones[15];
+          }else{
+            return uTitanBones[16];
+          }
+        }else{
+          return uTitanBones[17];
+        }
+      }
+    }else{
+      if(i<20.5){
+        if(i<19.5){
+          if(i<18.5){
+            return uTitanBones[18];
+          }else{
+            return uTitanBones[19];
+          }
+        }else{
+          return uTitanBones[20];
+        }
+      }else{
+        if(i<22.5){
+          if(i<21.5){
+            return uTitanBones[21];
+          }else{
+            return uTitanBones[22];
+          }
+        }else{
+          return uTitanBones[23];
+        }
+      }
+    }
+  }
 }
 void main() {
   vec3 p = aPos;
@@ -124,10 +209,10 @@ void main() {
     float ids=aColor.x, pair=aColor.y;
     vec4 w=vec4(mod(pair,256.),floor(pair/256.),aColor.z,0.)/255.;
     w.w=max(0.,1.-w.x-w.y-w.z);
-    mat4 bone=w.x*titanBone(mod(ids,8.))+
-      w.y*titanBone(mod(floor(ids/8.),8.))+
-      w.z*titanBone(mod(floor(ids/64.),8.))+
-      w.w*titanBone(floor(ids/512.));
+    mat4 bone=w.x*titanBone(mod(ids,32.));
+    if(w.y>.001)bone+=w.y*titanBone(mod(floor(ids/32.),32.));
+    if(w.z>.001)bone+=w.z*titanBone(mod(floor(ids/1024.),32.));
+    if(w.w>.001)bone+=w.w*titanBone(floor(ids/32768.));
     p=(bone*vec4(p,1.)).xyz;
     n=normalize(mat3(bone)*n);
   }

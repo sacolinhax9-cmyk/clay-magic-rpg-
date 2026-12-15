@@ -69,7 +69,7 @@ test('real arena gauntlets reach the ground on the damage frame in both phases a
  assert.ok(fists.every(f=>f.length>100));
  const flat={collide:()=>false,tracePath:(x,z,a,b,d)=>({x:x+a*d,z:z+b*d,dist:d})};
  for(const hz of [30,60])for(const enraged of [false,true]){
-  const sys=createEnemySystem(flat,{state:{}},{});
+  const sys=createEnemySystem(flat,{state:{}},{titanRandom:()=>.999});
   const e=sys.spawnArenaGolem();
   const player={x:e.x,z:e.z+1.6,jump:0};
   e.phase=0;e.attackCD=0;
