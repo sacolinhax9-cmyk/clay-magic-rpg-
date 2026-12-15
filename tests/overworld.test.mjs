@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {CORE_EDGE,EXPLORE_LIMIT,REGIONS,outerHeight,outerTrail,regionAt} from '../src/overworld.js';
+import {CORE_EDGE,EXPLORE_LIMIT,REGIONS,outerHeight,outerTrail,regionAt} from '../src/overworld.js?v=029';
 import {H,FRAGMENT_DEFS,createWorld} from '../src/world.js';
 import {createProgression} from '../src/progression.js';
 import {createEnemySystem} from '../src/enemies.js';

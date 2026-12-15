@@ -204,7 +204,7 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
     for (const { e, ax, az, d } of nearby) {
       if (d > e.radius && ax * x + az * z < 0.3) continue;
       hit = true;
-      enemySys.applyDamage(e, (heavy ? 24 : 13) * stats.damageMult, {
+      enemySys.applyDamage(e, (heavy ? 24 : 13) * (stats.meleeDamageMult ?? stats.damageMult), {
         addCrack: heavy ? 1 : 0, color: '#ffdb87', tag: heavy ? 'Impacto!' : '',
       });
       if (e.alive && !(e.allyTime>0) && !e.isBoss) {

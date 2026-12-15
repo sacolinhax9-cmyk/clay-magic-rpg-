@@ -1407,3 +1407,10 @@ body[data-nexus-blocked] #nexus-world-status { display:block; }
 @media(max-height:450px) and (min-width:540px){#explorer-map{width:min(730px,calc(100vw - 24px))}
  #explorer-map section{display:grid;grid-template-columns:1fr 1fr;gap:8px 15px}#explorer-graphic{grid-column:1;grid-row:1/4;height:77dvh;margin:0}
  #explorer-map header,#explorer-map .map-summary,#explorer-map .map-guide{grid-column:2}}
+
+.xp-line{display:flex;align-items:center;gap:.45rem;font-size:.69rem;margin-top:.2rem;white-space:nowrap;color:#f5dc9e}
+.xp-line progress{flex:1;max-width:6rem;min-width:1.2rem;height:.28rem;accent-color:#ddbe76}
+.altar-tabs{display:flex;flex-wrap:wrap;gap:.5rem;margin:.8rem 0}
+.altar-tabs button{font:inherit;background:#30243a;color:#fbedd5;border:1px solid #a28b9a;border-radius:.55rem;padding:.6rem .75rem;min-height:42px}
+.altar-tabs button[aria-pressed=true]{background:#604457;border-color:#eed097}
+.altar-card section[hidden]{display:none}

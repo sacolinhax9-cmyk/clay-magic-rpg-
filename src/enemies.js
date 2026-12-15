@@ -312,6 +312,7 @@ export function createEnemySystem(world, progression, callbacks) {
     for (let i = telegraphs.length - 1; i >= 0; i--) {
       if (telegraphs[i].owner === enemy) telegraphs.splice(i, 1);
     }
+    if (enemy.farmGolem) enemy.farmSlamRemaining = null;
     enemy.stun = Math.max(enemy.stun, seconds);
     return attacking;
   }
@@ -485,10 +486,12 @@ export function createEnemySystem(world, progression, callbacks) {
     for (let i = telegraphs.length - 1; i >= 0; i--) {
       const tg = telegraphs[i];
       tg.t += dt;
+      if (tg.arenaSlam) tg.owner.farmSlamRemaining = Math.max(0,tg.duration-tg.t);
       if (tg.t >= tg.duration) {
         if (tg.onTrigger && tg.owner.alive && !(tg.owner.allyTime>0) && tg.owner.stun <= 0) {
           tg.onTrigger();
         }
+        if (tg.arenaSlam) tg.owner.farmSlamRemaining = null;
         telegraphs.splice(i, 1);
       }
     }
@@ -537,6 +540,7 @@ export function createEnemySystem(world, progression, callbacks) {
       e.stun = Math.max(0, e.stun - dt);
       e.attackCD = Math.max(0, e.attackCD - dt);
       e.slamSquash = Math.max(0, e.slamSquash - dt * 1.8);
+      if (e.farmSlamImpact > 0) e.farmSlamImpact = Math.max(0, e.farmSlamImpact - dt);
       if (e.cracks > 0) {
         e.crackTimer -= dt;
         if (e.crackTimer <= 0) e.cracks = 0;
@@ -762,8 +766,9 @@ export function createEnemySystem(world, progression, callbacks) {
             e.aiState = 'windup';
             e.aiTimer = phase2 ? 0.82 : 1.05;
             e.attackCD = phase2 ? 2.4 : 3.1;
-            telegraphs.push({
+            const slam = {
               owner: e,
+              arenaSlam: !!e.farmGolem,
               x: slamX,
               z: slamZ,
               r: slamRadius,
@@ -772,6 +777,7 @@ export function createEnemySystem(world, progression, callbacks) {
               onTrigger: () => {
                 sfx.bossSlam();
                 e.slamSquash = 0.45;
+                if (e.farmGolem) e.farmSlamImpact = .40;
                 callbacks.onShake?.(0.35);
                 callbacks.onBossSlamFX?.(slamX, slamZ, slamRadius);
                 const pd = Math.hypot(player.x - slamX, player.z - slamZ);
@@ -779,7 +785,9 @@ export function createEnemySystem(world, progression, callbacks) {
                   damagePlayer(phase2 ? e.damage + 6 : e.damage, slamX, slamZ);
                 }
               },
-            });
+            };
+            telegraphs.push(slam);
+            if (e.farmGolem) e.farmSlamRemaining = slam.duration;
           } else {
             const count = phase2 ? 5 : 3;
             const baseAng = Math.atan2(dx, dz);

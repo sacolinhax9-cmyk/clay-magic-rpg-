@@ -253,7 +253,7 @@ export function createEnxerto(renderer, world, enemySys, progression, callbacks)
       sfx.noise(0.13, 0.10, 1100);
       if (enemy) {
         storeImpulse(player, 1);
-        enemySys.applyDamage(enemy, 15 * stats.damageMult, { color: '#fff1b6' });
+        enemySys.applyDamage(enemy, 15 * (stats.meleeDamageMult ?? stats.damageMult), { color: '#fff1b6' });
         callbacks.onShake?.(0.065);
       }
     } else if (id === 'spell') {
@@ -284,7 +284,7 @@ export function createEnxerto(renderer, world, enemySys, progression, callbacks)
     // Only start the garden cooldown on release. Maleabilidade also speeds up Rebote.
     if (id !== 'ultimate') {
       const speed = id === 'dash' ? stats.moveSpeedMult : 1;
-      state.cd[id] = COGUMELA_SKILLS[id].cooldown * stats.cdMult / speed;
+      state.cd[id] = COGUMELA_SKILLS[id].cooldown * stats.cdMult / speed * (id === 'dash' ? (stats.dodgeCooldownMult ?? 1) : 1);
     }
     state.castCount++;
     return true;

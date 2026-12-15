@@ -3,28 +3,28 @@ import { createGardenBloom } from './garden-bloom.js?v=029';
 import { createMageMotion } from './mage-motion.js';
 import { createSpellVFX } from './spell-vfx.js?v=029';
 import { takeoffSource, updateGait, updatePivot } from './locomotion.js';
-import { createNexusEffectModel, createNexus } from './nexus.js?v=029';
+import { createNexusEffectModel, createNexus } from './nexus.js?v=034';
 import { createOriginalNexus } from './nexus-original.js';
 import { createNexusCombo } from './nexus-combo.js';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective } from './math.js';
 import { createRenderer } from './gl.js?v=031';
 import { loadAllAssets } from './glb.js';
 import { ALTAR_POS, ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, createWorld } from './world.js?v=029';
-import { createProgression } from './progression.js?v=029';
+import { createProgression } from './progression.js?v=034';
 import { createTraining } from './training.js';
 import { MELEE_CONTACT } from './melee-pose.js';
 import { ACTION_DURATION, recoilAt } from './animation-preview.js';
-import { createEnemySystem } from './enemies.js?v=029';
+import { createEnemySystem } from './enemies.js?v=034';
 import { drawArticulatedEnemy } from './enemy_anim.js?v=029';
-import { createCombatSystem } from './combat.js?v=029';
-import { createUI } from './ui.js?v=029';
-import { createEnxerto } from './enxerto.js?v=029';
+import { createCombatSystem } from './combat.js?v=034';
+import { createUI } from './ui.js?v=034';
+import { createEnxerto } from './enxerto.js?v=034';
 import { loadCogumela } from './cogumela.js?v=033';
 import { createStage, makeShrine, SHRINE } from './stage.js?v=029';
-import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=029';
+import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=034';
 import { ARENA_XP, REGIONS, regionAt } from './overworld.js?v=029';
 import { createExplorerMap } from './explorer-map.js?v=029';
-import { loadArenaTitan, drawArenaTitan } from './arena-titan.js?v=032';
+import { loadArenaTitan, drawArenaTitan } from './arena-titan.js?v=034';
 import { sfx } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -158,6 +158,7 @@ async function boot() {
       }
     }
 
+    const levelNotice = ({levels,level,points}) => levels ? ` · Nível ${level}! +${points} pontos de atributo.` : '';
     enemySys = createEnemySystem(world, progression, {
       onNotice: (txt) => ui?.notice(txt),
       trainingActive:training.active,
@@ -176,9 +177,9 @@ async function boot() {
           progression.save();
           ui?.notice('Mago de Treino derrotado! Ato 2 iniciado: recupere os 8 Fragmentos Arcanos!');
         } else if (enemy.farmGolem) {
-          progression.awardArenaXP(ARENA_XP);
+          const xp = progression.awardXP(ARENA_XP, true);
           sfx.fragment();
-          ui?.notice('+'+ARENA_XP+' XP de Arena! Saia do círculo e entre de novo para repetir.',4600);
+          ui?.notice('+'+ARENA_XP+' XP de Arena! Saia do círculo e entre de novo para repetir.'+levelNotice(xp),4600);
         } else if (enemy.isBoss) {
           progression.state.quest.bossDefeated = true;
           progression.state.quest.act = 4;
@@ -186,7 +187,9 @@ async function boot() {
           sfx.fragment();
           ui?.notice('VITÓRIA! Golem de Terracota derrotado — a Floresta dos Moldados foi salva!', 5500);
         } else {
-          ui?.notice(`${enemy.name} derrotado! (+${enemy.clayDrop} Argila Bruta)`);
+          const amount = enemy.kind === 'rachado' ? 24 : enemy.kind === 'errante' ? 12 : 0;
+          const xp = progression.awardXP(amount);
+          ui?.notice(`${enemy.name} derrotado! +${enemy.clayDrop} Argila${xp.gained ? ' · +'+xp.gained+' XP' : ''}${levelNotice(xp)}`);
         }
       },
     });
@@ -214,6 +217,7 @@ async function boot() {
         const maxHp = progression.getDerivedStats().maxHp;
         player.hp = Math.min(maxHp, player.hp + 25);
       },
+      onPlayerStatChanged: () => { player.hp = Math.min(player.hp, progression.getDerivedStats().maxHp); },
       onHealFull: healPlayerFull,
       onDialogueAction: (actId) => {
         if (actId === 'start_test') {
@@ -428,12 +432,12 @@ async function boot() {
           (hero==='nexus'&&nexus.state.fields.some(f=>f.id==='ultimate'&&f.t<.75)))return;
         const combo=hero==='nexus'?nexusCombo.take():hero==='mage'?combat.state.combo:0;
         if(combo===null)return;
-        let nearby=enemySys.enemies.filter(e=>e.alive&&!(e.allyTime>0)&&Math.abs(player.y-H(e.x,e.z))<e.scale+.1&&
+        const nearby=hero==='nexus'?nexus.meleeTarget(player):enemySys.enemies.filter(e=>e.alive&&!(e.allyTime>0)&&Math.abs(player.y-H(e.x,e.z))<e.scale+.1&&
           Math.hypot(e.x-player.x,e.z-player.z)<2.25).sort((a,b)=>
           Math.hypot(a.x-player.x,a.z-player.z)-Math.hypot(b.x-player.x,b.z-player.z))[0];
         if(nearby){
           const x=nearby.x-player.x,z=nearby.z-player.z,d=Math.hypot(x,z);
-          if(d>.01&&!world.tracePath(player.x,player.z,x/d,z/d,Math.max(0,d-nearby.radius),{radius:.08,curY:player.y}).hitObstacle)
+          if(d>.01&&(hero==='nexus'||!world.tracePath(player.x,player.z,x/d,z/d,Math.max(0,d-nearby.radius),{radius:.08,curY:player.y}).hitObstacle))
             player.rot=Math.atan2(x,z);
         }
         action={id,progress:0,hit:false,hero,combo};
@@ -1034,8 +1038,8 @@ async function boot() {
 
       // Telemetry hook for automated QA
       window.__game = {
-        version: 'Beta 0.33', titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
-        region: regionAt(player.x,player.z).name, arenaXP: progression.state.arenaXp,
+        version: 'Beta 0.34', titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
+        region: regionAt(player.x,player.z).name, arenaXP: progression.state.arenaXp, playerLevel: progression.playerXP.level, totalXP: progression.playerXP.totalXp, playerPoints: progression.playerXP.pointsAvailable,
         farmGolemAlive: enemySys.enemies.some(e=>e.farmGolem&&e.alive), mapOpen:explorer.open,
         meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,
         danger:enemySys.telegraphs.map(t=>[t.x,t.z,t.r,t.t,t.duration,!!t.training]),

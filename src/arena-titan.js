@@ -62,17 +62,28 @@ function aroundPivot([x,y,z],q){
  return m;
 }
 
+// The arena damage telegraph is the clock: reuse its exact deadline even at low FPS.
+function titanSlamContact(e){
+ if(e.farmSlamRemaining!=null && e.stun<=0) return 1-smooth(.035,.22,e.farmSlamRemaining);
+ return smooth(0,.32,e.farmSlamImpact||0);
+}
+
 export function titanMatrices(titan,poses,e={}){
+ const impact=e.dying?0:titanSlamContact(e);
  const jointMatrices=[];
  for(let i=0;i<titanRig.length;i++){
   const [name,parent,pivot]=titanRig[i];
   let q=poses[name];
-  if(i===2||i===3){
+  if(i===0&&impact){
+   q={...q,dy:mix(q?.dy??0,-.27-(e.hopY||0)/(e.scale||1),impact),
+    rx:mix(q?.rx??0,.88,impact),ry:mix(q?.ry??0,0,impact),rz:mix(q?.rz??0,0,impact)};
+  }else if(i===2||i===3){
    // Inherit the same attack cues; fit the range to this model's shoulders.
-   q={rx:clamp((q?.rx??0)*.63,-1.43,1.0),ry:q?.ry,rz:clamp((q?.rz??0)*.68,-.78,.78)};
+   q={rx:mix(clamp((q?.rx??0)*.63,-1.43,1.0),-1.03,impact),
+    ry:mix(q?.ry??0,0,impact),rz:mix(clamp((q?.rz??0)*.68,-.78,.78),i===2?.10:-.10,impact)};
   }else if(i>=6){
    const bend=.08*(e.moving||0)+.16*(e.attackBlend||0)-.09*(e.slamSquash||0);
-   q={rx:-bend};
+   q={rx:mix(-bend,-.09,impact)};
   }
   const local=aroundPivot(pivot,q), m=parent<0?local:mul(jointMatrices[parent],local);
   jointMatrices.push(m);

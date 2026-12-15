@@ -1,15 +1,16 @@
+import { PLAYER_STATS } from './player-xp.js?v=034';
 import { projectToScreen } from './math.js';
-import { MODIFIER_DEFS, STAT_DEFS } from './progression.js?v=029';
+import { MODIFIER_DEFS, STAT_DEFS } from './progression.js?v=034';
 import { FRAGMENT_DEFS, H } from './world.js?v=029';
 import { getElderDialogue, getQuestStatus } from './story.js?v=029';
-import { createActionBar, HEROES } from './characters.js?v=029';
+import { createActionBar, HEROES } from './characters.js?v=034';
 import { sfx } from './audio.js';
 import { questBearing, selectQuestTarget } from './quest-navigation.js?v=029';
 
 export function altarDashCooldown(hero, stats) {
   const base = HEROES[hero].skills.dash.cooldown;
-  if (hero === 'nexus') return base * stats.cdMult;
-  if (hero === 'cogumela') return base * stats.cdMult / stats.moveSpeedMult;
+  if (hero === 'nexus') return base * stats.cdMult * (stats.dodgeCooldownMult ?? 1);
+  if (hero === 'cogumela') return base * stats.cdMult * (stats.dodgeCooldownMult ?? 1) / stats.moveSpeedMult;
   return stats.dashRechargeTime;
 }
 
@@ -98,6 +99,14 @@ export function createUI(progression, callbacks) {
 
   function updateHUD(player, combat, enemySys, graft, nexus) {
     const derived = progression.getDerivedStats();
+    const xp = progression.playerXP;
+    const levelBar = $('player-xp-bar');
+    if (xp && levelBar && levelBar.dataset.total !== String(xp.totalXp)) {
+      levelBar.dataset.total = String(xp.totalXp);
+      $('player-xp-label').textContent = `Nv. ${xp.level} · ${xp.xpIntoLevel}/${xp.xpForNextLevel} XP`;
+      $('player-xp-progress').max = Math.max(1,xp.xpForNextLevel);
+      $('player-xp-progress').value = xp.xpIntoLevel;
+    }
     const hpPct = Math.max(0, Math.min(100, (player.hp / derived.maxHp) * 100));
     $('player-hp-text').textContent = `${Math.ceil(player.hp)} / ${derived.maxHp} PV`;
     $('player-hp-fill').style.width = `${hpPct}%`;
@@ -220,7 +229,50 @@ export function createUI(progression, callbacks) {
   }
 
   // ---- SCULPTING TABLE MODAL ("Mesa de Escultura") ----
+  let altarSection = 'bake';
+  function chooseAltarSection(section) {
+    altarSection = section;
+    for (const name of ['bake','xp']) {
+      const selected = section === name;
+      const tab = $('altar-tab-'+name), panel = $('altar-pane-'+name);
+      if (tab && panel) { tab.setAttribute('aria-pressed',String(selected)); panel.hidden = !selected; }
+    }
+  }
+  $('altar-tab-bake')?.addEventListener('click',() => chooseAltarSection('bake'));
+  $('altar-tab-xp')?.addEventListener('click',() => chooseAltarSection('xp'));
+  function renderXP() {
+    const xp = progression.playerXP, grid = $('altar-xp-grid');
+    if (!xp || !grid) return;
+    $('altar-xp-points').textContent = `Nv. ${xp.level} · ${xp.pointsAvailable} pontos livres · Vale para os três personagens.`;
+    const warning = $('altar-save-warning');
+    if (warning) warning.hidden = !progression.saveProtected;
+    grid.replaceChildren();
+    for (const [key,def] of Object.entries(PLAYER_STATS)) {
+      const rank = progression.state.playerXp.stats[key];
+      const card = document.createElement('div');
+      card.className = 'forge-card';
+      card.innerHTML = `<div class="fc-head"><span class="fc-title"></span><span class="fc-lvl"></span></div><p class="fc-desc"></p><button class="fc-btn" type="button"></button>`;
+      card.querySelector('.fc-title').textContent = def.label;
+      card.querySelector('.fc-lvl').textContent = `${rank}/${def.cap}`;
+      card.querySelector('.fc-desc').textContent = def.description;
+      const button = card.querySelector('button');
+      const maximum = rank >= def.cap;
+      const percentage = n => `${key === 'vigor' ? '−' : '+'}${Math.round(n * def.increment * 1000)/10}%`;
+      button.textContent = maximum ? 'Máximo' : `1 ponto · ${percentage(rank)} → ${percentage(rank+1)}`;
+      button.disabled = maximum || !xp.pointsAvailable || progression.saveProtected;
+      button.onclick = () => {
+        button.disabled = true;
+        if (progression.spendPlayerPoint(key)) { sfx.upgrade(); callbacks.onPlayerStatChanged?.(); }
+        renderAltarModal();
+        grid.querySelector('[data-stat="'+key+'"] button:not(:disabled)')?.focus({preventScroll:true});
+      };
+      card.dataset.stat = key;
+      grid.appendChild(card);
+    }
+  }
   function renderAltarModal() {
+    chooseAltarSection(altarSection);
+    renderXP();
     const derived = progression.getDerivedStats();
     const hero = progression.state.character;
     const dash = HEROES[hero].skills.dash;

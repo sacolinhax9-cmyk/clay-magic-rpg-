@@ -25,13 +25,30 @@ export function createNexusEffectModel(renderer) {
   };
 }
 
+// Nexus melee is horizontal for reach but cannot land between different floors
+// or through solid scenery. Sample at strike height so a walkable slope does
+// not act like a wall. This does not affect the targeting of spells.
+function meleeReachable(world,p,e,d){
+  if(Math.abs((e.y??H(e.x,e.z))-(p.y??H(p.x,p.z)))>1.25)return false;
+  if(d<=.12)return true;
+  const steps=Math.ceil(d/.10);
+  const start=p.y??H(p.x,p.z),end=e.y??H(e.x,e.z);
+  for(let i=1;i<steps;i++){
+    const f=i/steps;
+    if(world.collide(p.x+(e.x-p.x)*f,p.z+(e.z-p.z)*f,.035,start+(end-start)*f+.56))return false;
+  }
+  return true;
+}
+
 export function createNexus(world, enemies, progression, model, notify, onImpact) {
   const state={cd:{}, fields:[], density:0, castCount:0, targetId:null};
   for(const id of Object.keys(NEXUS_SKILLS))state.cd[id]=0;
   const alive=()=>enemies.enemies.filter(e=>e.alive&&!(e.allyTime>0));
   const distance=(e,p)=>Math.hypot(e.x-p.x,e.z-p.z);
   const target=(p,max=10)=>alive().filter(e=>distance(e,p)<max).sort((a,b)=>distance(a,p)-distance(b,p))[0];
-  const damage=(e,n)=>enemies.applyDamage(e,n*progression.getDerivedStats().damageMult,{color:'#e3c1ff'});
+  const meleeTarget=p=>alive().map(e=>[e,distance(e,p)]).filter(([,d])=>d<2.1)
+    .sort((a,b)=>a[1]-b[1]).find(([e,d])=>meleeReachable(world,p,e,d))?.[0];
+  const damage=(e,n,melee=false)=>{const stats=progression.getDerivedStats(); enemies.applyDamage(e,n*(melee ? (stats.meleeDamageMult ?? stats.damageMult) : stats.damageMult),{color:'#e3c1ff'});};
   const push=(e,x,z,amount)=>{
     const d=Math.hypot(x,z);if(d<.001)return;
     const length=Math.min(d,Math.abs(amount));
@@ -45,11 +62,11 @@ export function createNexus(world, enemies, progression, model, notify, onImpact
   };
   function cast(id,p,dir,preferred){
     if(state.cd[id]>0||state.fields.some(f=>f.id==='ultimate'&&f.t<.75))return false;
-    const e=id==='spell'&&preferred?.alive&&distance(preferred,p)<10?preferred:target(p,id==='melee'?2.1:10);
+    const e=id==='melee'?meleeTarget(p):id==='spell'&&preferred?.alive&&distance(preferred,p)<10?preferred:target(p);
     if(id==='exile'&&!e){notify('Aproxime-se de um alvo para usar Massa Infinita.');return false;}
     if(id==='melee'){
       state.cd.melee=.38;state.castCount++;
-      if(e){p.rot=Math.atan2(e.x-p.x,e.z-p.z);damage(e,15);state.density=Math.min(100,state.density+8);sfx.playerHit();}
+      if(e){p.rot=Math.atan2(e.x-p.x,e.z-p.z);damage(e,15,true);state.density=Math.min(100,state.density+8);sfx.playerHit();}
       return true;
     }
     const charged=state.density>=100, boost=charged?1.4:1;
@@ -63,7 +80,8 @@ export function createNexus(world, enemies, progression, model, notify, onImpact
       const pos=world.tracePath(p.x,p.z,ax,az,4.8*boost,{radius:.29,curY:p.y});
       Object.assign(f,{startX:p.x,startZ:p.z,endX:pos.x,endZ:pos.z});p.rot=Math.atan2(ax,az);
     }else p.rot=a;
-    state.fields.push(f);state.cd[id]=NEXUS_SKILLS[id].cooldown*progression.getDerivedStats().cdMult;
+    state.fields.push(f);const stats=progression.getDerivedStats();
+    state.cd[id]=NEXUS_SKILLS[id].cooldown*stats.cdMult*(id==='dash'?(stats.dodgeCooldownMult??1):1);
     state.castCount++;
     if(id==='spell')sfx.tone(247,64,.31,'sine',.13);
     if(id==='dash')sfx.noise(.16,.11,1550);
@@ -102,5 +120,5 @@ export function createNexus(world, enemies, progression, model, notify, onImpact
     state.fields=state.fields.filter(f=>f.t<f.life);
   }
   function reset(){state.fields=[]; state.density=0; state.castCount=0; state.targetId=null; for(const id of Object.keys(state.cd))state.cd[id]=0;}
-  return {state,cast,update,reset,renderFX:t=>state.fields.forEach(f=>model.drawField(f,t))};
+  return {state,cast,update,reset,meleeTarget,renderFX:t=>state.fields.forEach(f=>model.drawField(f,t))};
 }

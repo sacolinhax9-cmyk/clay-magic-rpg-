@@ -1,5 +1,5 @@
-import { NEXUS_SKILLS } from './nexus.js?v=029';
-import { COGUMELA_SKILLS } from './enxerto.js?v=029';
+import { NEXUS_SKILLS } from './nexus.js?v=034';
+import { COGUMELA_SKILLS } from './enxerto.js?v=034';
 
 export const KEY_MAP = { melee: 'J', spell: 'Q', dash: 'E', exile: 'R', ultimate: 'F' };
 
@@ -194,8 +194,8 @@ export function createActionBar() {
       // O botão de golpe mantém a captura do ponteiro durante a recarga.
       button.classList.toggle('has-mod', !isCogumela && !singular && !!modified[id]);
       if (id !== 'melee') {
-        const max = singular ? info.skills[id].cooldown*stats.cdMult : isCogumela
-          ? info.skills[id].cooldown * stats.cdMult / (id === 'dash' ? stats.moveSpeedMult : 1)
+        const max = singular ? info.skills[id].cooldown*stats.cdMult*(id==='dash'?(stats.dodgeCooldownMult??1):1) : isCogumela
+          ? info.skills[id].cooldown * stats.cdMult / (id === 'dash' ? stats.moveSpeedMult/(stats.dodgeCooldownMult??1) : 1)
           : lengths[id];
         button.querySelector('.cd-fill').style.height = Math.min(100, 100 * cd / max).toFixed(1) + '%';
       }

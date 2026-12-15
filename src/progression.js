@@ -1,3 +1,4 @@
+import { allocatePlayerStat, createPlayerXP, grantPlayerXP, playerStatBonuses, playerXPSummary } from './player-xp.js?v=034';
 import { FRAGMENT_DEFS } from './world.js?v=029';
 
 const SAVE_KEY = 'clay_magic_os_moldados_v1';
@@ -55,6 +56,7 @@ function createDefaultState() {
     version: 1,
     character: 'mage',
     arenaXp: 0,
+    playerXp: createPlayerXP(),
     rawClay: 0,
     fragments: FRAGMENT_DEFS.map(() => false),
     stats: {
@@ -83,19 +85,28 @@ function createDefaultState() {
 }
 
 export function createProgression() {
+  let preserveInvalidSave = false;
   let state = loadState();
+  let summary = playerXPSummary(state.playerXp);
+  let bonuses = playerStatBonuses(state.playerXp);
+  const refreshXP = () => { summary = playerXPSummary(state.playerXp); bonuses = playerStatBonuses(state.playerXp); };
 
   function loadState() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return createDefaultState();
       const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Save inválido');
+      if (!parsed.playerXp) {
+        try { if (!localStorage.getItem(SAVE_KEY + '_before_xp')) localStorage.setItem(SAVE_KEY + '_before_xp', raw); } catch {}
+      }
       const def = createDefaultState();
       return {
         ...def,
         character: ['mage','cogumela','nexus'].includes(parsed.character) ? parsed.character : 'mage',
         rawClay: Number(parsed.rawClay) || 0,
-        arenaXp: Math.max(0,Math.floor(Number(parsed.arenaXp)||0)),
+        arenaXp: Number.isSafeInteger(Number(parsed.arenaXp)) ? Math.max(0,Number(parsed.arenaXp)) : 0,
+        playerXp: createPlayerXP(parsed.playerXp, parsed.arenaXp),
         fragments: def.fragments.map((_, i) => Boolean(parsed.fragments?.[i])),
         stats: {
           maleabilidade: Math.min(5, Math.max(0, Number(parsed.stats?.maleabilidade) || 0)),
@@ -107,11 +118,13 @@ export function createProgression() {
         quest: { ...def.quest, ...(parsed.quest || {}) },
       };
     } catch {
+      preserveInvalidSave = true;
       return createDefaultState();
     }
   }
 
   function save() {
+    if (preserveInvalidSave) return;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(state));
     } catch {
@@ -121,6 +134,8 @@ export function createProgression() {
 
   function reset() {
     state = createDefaultState();
+    preserveInvalidSave = false;
+    refreshXP();
     save();
     return state;
   }
@@ -139,7 +154,25 @@ export function createProgression() {
     return true;
   }
 
-  function awardArenaXP(amount) { state.arenaXp+=amount;save();return state.arenaXp; }
+  function awardXP(amount, arena=false) {
+    const before = summary;
+    state.playerXp = grantPlayerXP(state.playerXp, amount);
+    refreshXP();
+    if (arena && summary.totalXp > before.totalXp) state.arenaXp += summary.totalXp - before.totalXp;
+    if (summary.totalXp !== before.totalXp) save();
+    return { gained: summary.totalXp - before.totalXp, levels: summary.level - before.level, level: summary.level, points: summary.pointsEarned - before.pointsEarned };
+  }
+
+  function awardArenaXP(amount) { awardXP(amount, true); return state.arenaXp; }
+
+  function spendPlayerPoint(key) {
+    const next = allocatePlayerStat(state.playerXp, key);
+    if (state.playerXp === next) return false;
+    state.playerXp = next;
+    refreshXP();
+    save();
+    return true;
+  }
 
   function addClay(amount) {
     state.rawClay += amount;
@@ -188,10 +221,12 @@ export function createProgression() {
     }
     const { maleabilidade, densidade, potencia } = state.stats;
     return {
-      maxHp: 100 + densidade * 22 + fragHp,
-      damageMult: 1 + potencia * 0.18 + fragDmg,
+      maxHp: Math.round((100 + densidade * 22 + fragHp) * bonuses.maxHealthMultiplier),
+      damageMult: (1 + potencia * 0.18 + fragDmg) * bonuses.abilityDamageMultiplier,
+      meleeDamageMult: (1 + potencia * 0.18 + fragDmg) * bonuses.meleeDamageMultiplier,
+      dodgeCooldownMult: bonuses.dodgeCooldownMultiplier,
       moveSpeedMult: 1 + maleabilidade * 0.08,
-      dashRechargeTime: Math.max(3.2, 7.5 - maleabilidade * 0.85),
+      dashRechargeTime: Math.max(3.2, (7.5 - maleabilidade * 0.85) * bonuses.dodgeCooldownMultiplier),
       cdMult: Math.max(0.55, 1 - fragCd),
       damageReduction: Math.min(0.42, densidade * 0.07),
       fragHp,
@@ -210,6 +245,10 @@ export function createProgression() {
     collectFragment,
     addClay,
     awardArenaXP,
+    awardXP,
+    get playerXP() { return summary; },
+    get saveProtected() { return preserveInvalidSave; },
+    spendPlayerPoint,
     upgradeStat,
     toggleOrBuyModifier,
     getDerivedStats,

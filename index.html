@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-  <title>Clay Magic • Beta 0.33</title>
-  <link rel="stylesheet" href="./styles.css?v=029" />
+  <title>Clay Magic • Beta 0.34</title>
+  <link rel="stylesheet" href="./styles.css?v=034" />
   <style>#dash.needs-enxerto .skill-body small{color:#ffd99e} #dash.needs-enxerto .skill-body svg{opacity:.55}</style>
 </head>
 <body>
@@ -29,7 +29,7 @@
     <header>
       <div class="hud-left">
         <div class="logo">CLAY MAGIC</div>
-        <div class="sub">OS MOLDADOS · BETA 0.33</div>
+        <div class="sub">OS MOLDADOS · BETA 0.34</div>
 
         <div class="panel player-panel">
           <div class="bar-row">
@@ -37,6 +37,7 @@
             <b id="player-hp-text">100 / 100 PV</b>
           </div>
           <div class="hpbar"><div id="player-hp-fill"></div></div>
+          <div id="player-xp-bar" class="xp-line"><span id="player-xp-label">Nv. 1 · 0/60 XP</span><progress id="player-xp-progress" value="0" max="60" aria-label="XP até o próximo nível"></progress></div>
           <div id="impulse" class="hidden">
             <span>Impulso</span>
             <span id="impulse-pips"><i></i><i></i><i></i><i></i><i></i></span>
@@ -179,7 +180,12 @@
       </div>
       <div id="altar-summary" class="altar-summary"></div>
 
-      <h3>Cozimento — Atributos</h3>
+      <div class="altar-tabs" aria-label="Abas da Mesa">
+        <button type="button" id="altar-tab-bake" aria-controls="altar-pane-bake" aria-pressed="true">Cozimento</button>
+        <button type="button" id="altar-tab-xp" aria-controls="altar-pane-xp" aria-pressed="false">Atributos de nível</button>
+      </div>
+      <section id="altar-pane-bake" aria-label="Cozimento">
+      <h3>Melhorias com Argila Bruta</h3>
       <div id="altar-stats" class="forge-grid"></div>
 
       <h3>Modificadores do Mago</h3>
@@ -188,6 +194,12 @@
       <h3>Fragmentos Arcanos Coletados</h3>
       <div id="altar-frags" class="frag-list"></div>
 
+      </section>
+      <section id="altar-pane-xp" aria-label="Atributos de nível" hidden>
+        <p id="altar-xp-points" aria-live="polite"></p>
+        <p id="altar-save-warning" hidden>Não foi possível ler o save original. Ele foi preservado e não será sobrescrito sem reiniciar manualmente.</p>
+        <div id="altar-xp-grid" class="forge-grid"></div>
+      </section>
       <div class="modal-footer">
         <span class="save-hint">Progresso salvo automaticamente no navegador.</span>
         <button id="altar-reset-save" class="danger-btn">Reiniciar Save</button>
@@ -219,6 +231,6 @@
   </div>
 
   <script type="application/json" id="nexus-web-manifest" data-profile="mobile">{"count":12,"size":10543676}</script>
-  <script type="module" src="./src/main.js?v=033"></script>
+  <script type="module" src="./src/main.js?v=034"></script>
 </body>
 </html>
