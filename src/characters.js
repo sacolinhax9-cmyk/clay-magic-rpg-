@@ -1,5 +1,6 @@
 import { NEXUS_SKILLS } from './nexus.js?v=034';
 import { COGUMELA_SKILLS } from './enxerto.js?v=034';
+import { getCustomSkillForSlot, getHeroEquippedSkills } from './dark-blades.js';
 
 export const KEY_MAP = { melee: 'J', spell: 'Q', dash: 'E', exile: 'R', ultimate: 'F' };
 
@@ -143,21 +144,29 @@ export function createActionBar() {
   const pips = [...$('impulse-pips').children];
   let previous;
 
-  return function updateActions(hero, mage, graft, nexus, stats, mods, paused) {
+  return function updateActions(hero, mage, graft, nexus, stats, mods, paused, equippedSkills = null, darkBlades = null) {
     const isCogumela = hero === 'cogumela';
     const singular = hero==='nexus';
     const garden = graft.garden;
     const info = HEROES[hero];
-    if (previous !== hero) {
-      previous = hero;
+    const heroEquipped = getHeroEquippedSkills(equippedSkills, hero);
+    const customUlt = getCustomSkillForSlot(heroEquipped, 'ultimate', hero);
+    const layoutKey = `${hero}:${heroEquipped.spell || 'default'}:${heroEquipped.dash || 'default'}:${heroEquipped.exile || 'default'}:${heroEquipped.ultimate || 'default'}`;
+    if (previous !== layoutKey) {
+      previous = layoutKey;
       document.body.dataset.hero = hero;
       $('hero-name').textContent = info.name;
       $('impulse').classList.toggle('hidden', !isCogumela);
       for (const button of buttons) {
         const id = button.id;
-        const skill = info.skills[id];
+        const custom = getCustomSkillForSlot(heroEquipped, id, hero);
+        const skill = custom || info.skills[id];
+        const svgHtml = custom?.glyph
+          ? `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${custom.glyph}"/></svg>`
+          : glyph(hero, id);
         button.innerHTML = `<kbd class="hotkey">${KEY_MAP[id]}</kbd><i class="mod-dot">⚡</i>
-          <div class="cd-fill"></div><div class="skill-body">${glyph(hero, id)}<b></b><small></small></div>`;
+          <div class="cd-fill"></div><div class="skill-body">${svgHtml}<b></b><small></small></div>`;
+        button.classList.toggle('custom-dark-blades', custom?.id === 'mil_laminas');
         button.title = (skill.fullName || skill.name) + ' · ' + skill.description;
         button.setAttribute('aria-label', skill.fullName || skill.name);
         button.setAttribute('aria-keyshortcuts', KEY_MAP[id]);
@@ -168,41 +177,48 @@ export function createActionBar() {
       for (const [i, pip] of pips.entries()) pip.classList.toggle('filled', i < count);
       $('impulse-count').textContent = count + '/5';
     }
-    const cds = singular ? nexus.cd : isCogumela ? graft.cd : {
+    const cds = singular ? { ...nexus.cd } : isCogumela ? { ...graft.cd } : {
       melee: mage.meleeCD, spell: mage.rasuraCD, dash: mage.dashRecharge,
       exile: mage.exileCD, ultimate: mage.ultimateCD,
     };
+    if (customUlt?.id === 'mil_laminas' && darkBlades) {
+      cds.ultimate = darkBlades.cd;
+    }
     if(singular) $('hero-name').textContent = 'Nexus · '+nexus.density+'%';
     const lengths = { spell: 1.35 * stats.cdMult, dash: stats.dashRechargeTime,
       exile: 5.4 * stats.cdMult, ultimate: 15.5 * stats.cdMult };
     const modified = { spell: mods.rasuraPerfurante, dash: mods.avancoExplosivo, exile: mods.exilioGravitacional };
     for (const button of buttons) {
       const id = button.id;
+      const custom = getCustomSkillForSlot(heroEquipped, id, hero);
       const cd = cds[id];
-      const release = isCogumela && garden && id === 'ultimate';
-      const label = release ? 'Liberar' : info.skills[id].name;
+      const release = !custom && isCogumela && garden && id === 'ultimate';
+      const label = release ? 'Liberar' : (custom ? custom.name : info.skills[id].name);
       let extra = '';
       if (id === 'dash' && !isCogumela && !singular && !cd) extra = mage.dashCharges + '/5';
       if (id === 'melee' && !isCogumela && !singular && mage.combo) extra = mage.combo + '/3';
       if (id === 'dash' && isCogumela) extra = graft.reboteCharges ? graft.reboteCharges + (graft.reboteCharges===1 ? ' carga' : ' cargas') : 'Use Enxerto';
       button.classList.toggle('needs-enxerto',isCogumela && id==='dash' && !graft.reboteCharges);
       if (release) extra = garden.remaining.toFixed(1) + 's';
+      if (custom?.id === 'mil_laminas' && darkBlades?.active) extra = 'ATIVO';
       const title = cd > 0 && id !== 'melee' ? cd.toFixed(1) + 's' : label;
       const name = button.querySelector('b'), detail = button.querySelector('small');
       if (name.textContent !== title) name.textContent = title;
       if (detail.textContent !== extra) detail.textContent = extra;
       // O botão de golpe mantém a captura do ponteiro durante a recarga.
-      button.classList.toggle('has-mod', !isCogumela && !singular && !!modified[id]);
+      button.classList.toggle('has-mod', !custom && !isCogumela && !singular && !!modified[id]);
       if (id !== 'melee') {
-        const max = singular ? info.skills[id].cooldown*stats.cdMult*(id==='dash'?(stats.dodgeCooldownMult??1):1) : isCogumela
+        const max = custom
+          ? custom.cooldown * stats.cdMult
+          : singular ? info.skills[id].cooldown*stats.cdMult*(id==='dash'?(stats.dodgeCooldownMult??1):1) : isCogumela
           ? info.skills[id].cooldown * stats.cdMult / (id === 'dash' ? stats.moveSpeedMult/(stats.dodgeCooldownMult??1) : 1)
           : lengths[id];
         button.querySelector('.cd-fill').style.height = Math.min(100, 100 * cd / max).toFixed(1) + '%';
       }
-      button.disabled = paused || !!mage.ultimate || (id !== 'melee' && (cd > 0 || (!isCogumela && !singular && id === 'dash' && mage.dashLock > 0)));
+      button.disabled = paused || !!mage.ultimate || (id !== 'melee' && (cd > 0 || (custom?.id === 'mil_laminas' && !!darkBlades?.active) || (!isCogumela && !singular && id === 'dash' && mage.dashLock > 0)));
       button.classList.toggle('recovering', id === 'melee' && cd > 0);
       button.classList.toggle('release', !!release);
-      if (id === 'ultimate') button.setAttribute('aria-label', release ? 'Liberar Jardim' : info.skills[id].fullName || label);
+      if (id === 'ultimate') button.setAttribute('aria-label', release ? 'Liberar Jardim' : (custom ? custom.fullName : info.skills[id].fullName || label));
     }
   };
 }

@@ -149,6 +149,24 @@ class SoundEngine {
   talk() {
     this.tone(310, 370, 0.09, 'sine', 0.08);
   }
+
+  darkBladesCast() {
+    this.tone(140, 58, 0.42, 'sawtooth', 0.16);
+    this.tone(520, 880, 0.28, 'triangle', 0.11, 0.04);
+    this.noise(0.28, 0.14, 1900, 0.02);
+  }
+
+  darkBladesWave(idx = 0) {
+    const pitch = 560 + (idx % 4) * 95;
+    this.tone(pitch, pitch * 0.42, 0.13, 'sawtooth', 0.085);
+    this.noise(0.09, 0.09, 2600);
+  }
+
+  darkBladesFinisher() {
+    this.tone(180, 38, 0.55, 'sawtooth', 0.22);
+    this.tone(740, 190, 0.40, 'triangle', 0.15, 0.03);
+    this.noise(0.38, 0.19, 1400, 0.02);
+  }
 }
 
 export const sfx = new SoundEngine();

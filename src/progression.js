@@ -51,6 +51,54 @@ export const MODIFIER_DEFS = [
   },
 ];
 
+const HERO_IDS = ['mage', 'cogumela', 'nexus'];
+const SWAPPABLE_SLOTS = ['spell', 'dash', 'exile', 'ultimate'];
+
+function createDefaultHeroSkills() {
+  return {
+    spell: 'default',
+    dash: 'default',
+    exile: 'default',
+    ultimate: 'default',
+  };
+}
+
+function createDefaultEquippedSkills() {
+  return {
+    mage: createDefaultHeroSkills(),
+    cogumela: createDefaultHeroSkills(),
+    nexus: createDefaultHeroSkills(),
+  };
+}
+
+function normalizeEquippedSkills(raw, activeHero) {
+  const result = createDefaultEquippedSkills();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return result;
+
+  // Migrate legacy flat format ({ ultimate: 'mil_laminas' }) into only the active hero
+  const isLegacyFlat = SWAPPABLE_SLOTS.some((slot) => typeof raw[slot] === 'string');
+  if (isLegacyFlat) {
+    const targetHero = HERO_IDS.includes(activeHero) ? activeHero : 'mage';
+    for (const slot of SWAPPABLE_SLOTS) {
+      if (typeof raw[slot] === 'string' && raw[slot]) {
+        result[targetHero][slot] = raw[slot];
+      }
+    }
+    return result;
+  }
+
+  for (const hero of HERO_IDS) {
+    const heroMap = raw[hero];
+    if (!heroMap || typeof heroMap !== 'object') continue;
+    for (const slot of SWAPPABLE_SLOTS) {
+      if (typeof heroMap[slot] === 'string' && heroMap[slot]) {
+        result[hero][slot] = heroMap[slot];
+      }
+    }
+  }
+  return result;
+}
+
 function createDefaultState() {
   return {
     version: 1,
@@ -74,6 +122,7 @@ function createDefaultState() {
       avancoExplosivo: false,
       exilioGravitacional: false,
     },
+    equippedSkills: createDefaultEquippedSkills(),
     quest: {
       act: 1,
       talkedElder: false,
@@ -101,9 +150,10 @@ export function createProgression() {
         try { if (!localStorage.getItem(SAVE_KEY + '_before_xp')) localStorage.setItem(SAVE_KEY + '_before_xp', raw); } catch {}
       }
       const def = createDefaultState();
+      const character = HERO_IDS.includes(parsed.character) ? parsed.character : 'mage';
       return {
         ...def,
-        character: ['mage','cogumela','nexus'].includes(parsed.character) ? parsed.character : 'mage',
+        character,
         rawClay: Number(parsed.rawClay) || 0,
         arenaXp: Number.isSafeInteger(Number(parsed.arenaXp)) ? Math.max(0,Number(parsed.arenaXp)) : 0,
         playerXp: createPlayerXP(parsed.playerXp, parsed.arenaXp),
@@ -115,6 +165,7 @@ export function createProgression() {
         },
         modifiersUnlocked: { ...def.modifiersUnlocked, ...(parsed.modifiersUnlocked || {}) },
         modifiersEquipped: { ...def.modifiersEquipped, ...(parsed.modifiersEquipped || {}) },
+        equippedSkills: normalizeEquippedSkills(parsed.equippedSkills, character),
         quest: { ...def.quest, ...(parsed.quest || {}) },
       };
     } catch {
@@ -235,6 +286,23 @@ export function createProgression() {
     };
   }
 
+  function getEquippedSkills(hero = state.character) {
+    const h = HERO_IDS.includes(hero) ? hero : 'mage';
+    state.equippedSkills = normalizeEquippedSkills(state.equippedSkills, state.character);
+    return state.equippedSkills[h];
+  }
+
+  function equipSkill(slot, skillId, hero = state.character) {
+    if (!SWAPPABLE_SLOTS.includes(slot)) {
+      return { ok: false, reason: 'Slot inválido.' };
+    }
+    const h = HERO_IDS.includes(hero) ? hero : 'mage';
+    state.equippedSkills = normalizeEquippedSkills(state.equippedSkills, state.character);
+    state.equippedSkills[h] = { ...state.equippedSkills[h], [slot]: skillId || 'default' };
+    save();
+    return { ok: true, hero: h, slot, skillId: state.equippedSkills[h][slot] };
+  }
+
   return {
     get state() {
       return state;
@@ -251,6 +319,8 @@ export function createProgression() {
     spendPlayerPoint,
     upgradeStat,
     toggleOrBuyModifier,
+    getEquippedSkills,
+    equipSkill,
     getDerivedStats,
   };
 }

@@ -4,6 +4,7 @@ import { MODIFIER_DEFS, STAT_DEFS } from './progression.js?v=034';
 import { FRAGMENT_DEFS, H } from './world.js?v=029';
 import { getElderDialogue, getQuestStatus } from './story.js?v=029';
 import { createActionBar, HEROES } from './characters.js?v=034';
+import { CUSTOM_SKILLS, SKILL_SLOTS } from './dark-blades.js';
 import { sfx } from './audio.js';
 import { questBearing, selectQuestTarget } from './quest-navigation.js?v=029';
 
@@ -97,7 +98,7 @@ export function createUI(progression, callbacks) {
     btn._flashTimer = setTimeout(() => btn.classList.remove('flash'), 170);
   }
 
-  function updateHUD(player, combat, enemySys, graft, nexus) {
+  function updateHUD(player, combat, enemySys, graft, nexus, darkBlades = null) {
     const derived = progression.getDerivedStats();
     const xp = progression.playerXP;
     const levelBar = $('player-xp-bar');
@@ -118,7 +119,17 @@ export function createUI(progression, callbacks) {
     $('quest-act').textContent = q.actLabel;
     $('quest-obj').textContent = q.objective;
 
-    updateActions(progression.state.character, combat.state, graft.state, nexus.state, derived, progression.state.modifiersEquipped, activeModal !== null);
+    updateActions(
+      progression.state.character,
+      combat.state,
+      graft.state,
+      nexus.state,
+      derived,
+      progression.state.modifiersEquipped,
+      activeModal !== null,
+      progression.state.equippedSkills,
+      darkBlades?.state
+    );
 
     // Boss bar
     const boss = enemySys.enemies.find(e=>e.farmGolem&&e.alive&&(e.titanEngaged||e.titanReturning)) || enemySys.enemies.find(e=>e.isBoss&&e.alive&&!e.farmGolem);
@@ -239,14 +250,76 @@ export function createUI(progression, callbacks) {
   let altarSection = 'bake';
   function chooseAltarSection(section) {
     altarSection = section;
-    for (const name of ['bake','xp']) {
+    for (const name of ['bake','skills','xp']) {
       const selected = section === name;
       const tab = $('altar-tab-'+name), panel = $('altar-pane-'+name);
       if (tab && panel) { tab.setAttribute('aria-pressed',String(selected)); panel.hidden = !selected; }
     }
   }
   $('altar-tab-bake')?.addEventListener('click',() => chooseAltarSection('bake'));
+  $('altar-tab-skills')?.addEventListener('click',() => chooseAltarSection('skills'));
   $('altar-tab-xp')?.addEventListener('click',() => chooseAltarSection('xp'));
+
+  function renderSkillSwap() {
+    const grid = $('altar-skills-grid');
+    if (!grid) return;
+    const hero = progression.state.character;
+    const heroInfo = HEROES[hero];
+    const equipped = progression.getEquippedSkills
+      ? progression.getEquippedSkills(hero)
+      : (progression.state.equippedSkills?.[hero] || { ultimate: 'default' });
+    const hint = $('altar-skills-hint');
+    if (hint) {
+      hint.textContent = `Personagem atual: ${heroInfo.name} · Cada personagem mantém seu próprio kit; habilidades extras abaixo são equipadas individualmente só em ${heroInfo.name}.`;
+    }
+    grid.replaceChildren();
+
+    for (const slotDef of SKILL_SLOTS) {
+      const currentId = equipped[slotDef.slot] || 'default';
+      const defaultSkill = heroInfo.skills[slotDef.slot];
+      const options = [
+        {
+          id: 'default',
+          name: defaultSkill.fullName || defaultSkill.name,
+          desc: defaultSkill.description,
+          badge: `${slotDef.key} · Padrão de ${heroInfo.name}`,
+        },
+        ...Object.values(CUSTOM_SKILLS)
+          .filter((s) => s.slot === slotDef.slot && (!Array.isArray(s.heroes) || s.heroes.includes(hero)))
+          .map((s) => ({
+            id: s.id,
+            name: s.fullName || s.name,
+            desc: s.description,
+            badge: `${slotDef.key} · ${s.category || 'Habilidade Extra'}`,
+          })),
+      ];
+
+      for (const opt of options) {
+        const active = currentId === opt.id;
+        const card = document.createElement('div');
+        card.className = `forge-card ${active ? 'equipped' : ''} ${opt.id === 'mil_laminas' ? 'dark-skill-card' : ''}`;
+        card.innerHTML = `
+          <div class="fc-head">
+            <span class="fc-title">${opt.name}</span>
+            <span class="fc-skill">${opt.badge}</span>
+          </div>
+          <p class="fc-desc">${opt.desc}</p>
+          <button class="fc-btn" type="button" ${active ? 'disabled' : ''}>
+            ${active ? `Equipada em ${heroInfo.name} (${slotDef.key}) ✓` : `Equipar em ${heroInfo.name} (${slotDef.key})`}
+          </button>
+        `;
+        card.querySelector('button').onclick = () => {
+          const res = progression.equipSkill(slotDef.slot, opt.id, hero);
+          if (res.ok) {
+            sfx.upgrade();
+            notice(`${opt.name} equipada no slot ${slotDef.key} de ${heroInfo.name}!`);
+            renderAltarModal();
+          }
+        };
+        grid.appendChild(card);
+      }
+    }
+  }
   function renderXP() {
     const xp = progression.playerXP, grid = $('altar-xp-grid');
     if (!xp || !grid) return;
@@ -279,6 +352,7 @@ export function createUI(progression, callbacks) {
   }
   function renderAltarModal() {
     chooseAltarSection(altarSection);
+    renderSkillSwap();
     renderXP();
     const derived = progression.getDerivedStats();
     const hero = progression.state.character;

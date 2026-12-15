@@ -182,6 +182,7 @@
 
       <div class="altar-tabs" aria-label="Abas da Mesa">
         <button type="button" id="altar-tab-bake" aria-controls="altar-pane-bake" aria-pressed="true">Cozimento</button>
+        <button type="button" id="altar-tab-skills" aria-controls="altar-pane-skills" aria-pressed="false">Habilidades</button>
         <button type="button" id="altar-tab-xp" aria-controls="altar-pane-xp" aria-pressed="false">Atributos de nível</button>
       </div>
       <section id="altar-pane-bake" aria-label="Cozimento">
@@ -194,6 +195,10 @@
       <h3>Fragmentos Arcanos Coletados</h3>
       <div id="altar-frags" class="frag-list"></div>
 
+      </section>
+      <section id="altar-pane-skills" aria-label="Trocar Habilidades" hidden>
+        <p id="altar-skills-hint" class="skills-swap-hint">Cada personagem mantém suas próprias habilidades. As habilidades extras podem ser trocadas individualmente para o personagem atual.</p>
+        <div id="altar-skills-grid" class="forge-grid"></div>
       </section>
       <section id="altar-pane-xp" aria-label="Atributos de nível" hidden>
         <p id="altar-xp-points" aria-live="polite"></p>

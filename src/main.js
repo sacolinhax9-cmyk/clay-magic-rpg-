@@ -18,6 +18,7 @@ import { ACTION_DURATION, recoilAt } from './animation-preview.js';
 import { createEnemySystem } from './enemies.js?v=036';
 import { drawArticulatedEnemy } from './enemy_anim.js?v=029';
 import { createCombatSystem } from './combat.js?v=034';
+import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } from './dark-blades.js';
 import { createUI } from './ui.js?v=035';
 import { createEnxerto } from './enxerto.js?v=034';
 import { loadCogumela } from './cogumela.js?v=033';
@@ -215,6 +216,11 @@ async function boot() {
     });
 
     const nexus = createNexus(world, enemySys, progression, nexusEffects, text => ui?.notice(text),onImpact('nexus'));
+    const darkBlades = createDarkBladesSystem(enemySys, progression, {
+      onNotice: (txt) => ui?.notice(txt),
+      onShake: triggerShake,
+    });
+    const darkBladesVFX = createDarkBladesVFX(renderer);
     ui = createUI(progression, {
       onStatsChanged: () => {
         const maxHp = progression.getDerivedStats().maxHp;
@@ -248,6 +254,8 @@ async function boot() {
         trails.reset();
         blooms.reset();
         combat.reset();
+        darkBlades.state.cd = 0;
+        darkBlades.state.active = null;
         action = null;
         enemySys.populateForest();
         player.x = 0;
@@ -345,7 +353,7 @@ async function boot() {
 
     function openCharacters() {
       if (ui.isModalOpen || menu.isOpen) return;
-      if (combat.state.ultimate || graft.state.garden || nexus.state.fields.length) {
+      if (combat.state.ultimate || graft.state.garden || nexus.state.fields.length || darkBlades.state.active) {
         ui.notice(graft.state.garden ? 'Libere o Jardim com F antes de trocar.' : 'Aguarde o fim da magia para trocar.');
         return;
       }
@@ -457,7 +465,10 @@ async function boot() {
       const preferred=id==='spell'&&training.stage()==='skill'&&exercise&&
         Math.hypot(exercise.x-player.x,exercise.z-player.z)<9.6?exercise:null;
       const target=preferred||enemySys.enemies.find(e=>e.alive&&!(e.allyTime>0)&&e.id===targetId);
-      const ok = hero==='cogumela' ? graft.cast(id, player, dir) : hero==='nexus' ? nexus.cast(id, player, dir, preferred) : mageSkills[id](player, dir, preferred);
+      const customSkill = getCustomSkillForSlot(progression.state.equippedSkills, id, hero);
+      const ok = customSkill?.id === 'mil_laminas'
+        ? darkBlades.cast(player, target)
+        : hero==='cogumela' ? graft.cast(id, player, dir) : hero==='nexus' ? nexus.cast(id, player, dir, preferred) : mageSkills[id](player, dir, preferred);
       if (ok) {
         if(!contact){
           if(hero==='nexus')nexusCombo.reset();
@@ -471,7 +482,7 @@ async function boot() {
         else if(f){tx=f.x;tz=f.z;}
         else if(hero==='cogumela'&&id==='ultimate'){const g=graft.state.garden||oldGarden;tx=g?.x??player.x;tz=g?.z??player.z;}
         else if(id==='melee'){tx=player.x+Math.sin(player.rot)*1.2;tz=player.z+Math.cos(player.rot)*1.2;}
-        if (!(hero==='cogumela'&&id==='exile')) trails.admit(hero,id,origin,[tx,H(tx,tz),tz],player.rot);
+        if (!(hero==='cogumela'&&id==='exile') && customSkill?.id !== 'mil_laminas') trails.admit(hero,id,origin,[tx,H(tx,tz),tz],player.rot);
         if(exercise&&id==='spell'){
           const pulled=f&&Math.hypot(exercise.x-f.x,exercise.z-f.z)<=f.radius;
           training.skill(hero,id,hero==='nexus'?pulled:exercise.hp<exerciseHP);
@@ -787,6 +798,7 @@ async function boot() {
           if (action.progress >= 1) action = null;
         }
         combat.update(dt, player, !mushroom && !isNexus);
+        darkBlades.update(dt, player);
         nexus.update(dt, player, isNexus);
         trails.update(dt);
         graft.update(dt, player, mushroom);
@@ -1039,10 +1051,11 @@ async function boot() {
       const lensCount=optics.render(vp,eye,focus,nexus.state.fields,time);
       if(!lensCount)nexus.renderFX(time);
       trails.render(vp,eye,focus,nexus.state.fields,graft.state.garden);
+      darkBladesVFX.render(vp, darkBlades, time);
 
       // Update HUD & floating 3D projections
       ui.setInteractPrompt(getInteractionContext());
-      ui.updateHUD(player, combat, enemySys, graft, nexus);
+      ui.updateHUD(player, combat, enemySys, graft, nexus, darkBlades);
       if(training.active()){
         $('quest-act').textContent=training.stage()==='dodge'?'TREINO 1/2 · ESQUIVA':'TREINO 2/2 · HABILIDADE';
         $('quest-obj').textContent=training.hint(progression.state.character);
