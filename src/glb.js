@@ -86,8 +86,30 @@ export async function loadGLB(renderer, url) {
  * Returns { parts: { torso, head, arm_L, arm_R, leg_L, leg_R, extra } }
  * where each part has { name, mesh, pivot: [x, y, z] }.
  */
-export async function loadArticulatedGLB(renderer, url) {
-  const { gltf, buildPrimitiveMesh } = await parseGLB(url);
+export function loadImageTexture(gl, url) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      resolve(tex);
+    };
+    img.onerror = () => reject(new Error(`Falha ao carregar textura PNG: ${url}`));
+    img.src = url;
+  });
+}
+
+export async function loadArticulatedGLB(renderer, url, textureUrl = null) {
+  const [{ gltf, buildPrimitiveMesh }, texture] = await Promise.all([
+    parseGLB(url),
+    textureUrl ? loadImageTexture(renderer.gl, textureUrl) : Promise.resolve(null),
+  ]);
   const parts = {};
   const list = [];
 
@@ -101,7 +123,7 @@ export async function loadArticulatedGLB(renderer, url) {
     parts[rawName] = entry;
     list.push(entry);
   }
-  return { parts, list };
+  return { parts, list, texture };
 }
 
 export async function loadRGB565Texture(gl, url, width = 512, height = 512) {
@@ -146,10 +168,10 @@ export async function loadAllAssets(renderer, onStage) {
   ] = await Promise.all([
     loadGLB(renderer, './assets/mage.glb'),
     loadRGB565Texture(renderer.gl, './assets/mage_rgb565.bin', 512, 512),
-    loadArticulatedGLB(renderer, './assets/moldado_errante.glb'),
-    loadArticulatedGLB(renderer, './assets/mago_rachado.glb'),
-    loadArticulatedGLB(renderer, './assets/mago_treino.glb'),
-    loadArticulatedGLB(renderer, './assets/golem_terracota.glb'),
+    loadArticulatedGLB(renderer, './assets/moldado_errante.glb', './assets/moldado_errante.png'),
+    loadArticulatedGLB(renderer, './assets/mago_rachado.glb', './assets/mago_rachado.png'),
+    loadArticulatedGLB(renderer, './assets/mago_treino.glb', './assets/mago_treino.png'),
+    loadArticulatedGLB(renderer, './assets/golem_terracota.glb', './assets/golem_terracota.png'),
     loadGLB(renderer, './assets/anciao_moldado.glb'),
     loadGLB(renderer, './assets/mesa_escultura.glb'),
     loadGLB(renderer, './assets/fragmento_arcano.glb'),

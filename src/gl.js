@@ -125,7 +125,17 @@ void main() {
   float noise = hash(floor(vW * 65.0));
   float clay = sin(vW.x * 24.0 + vW.z * 12.0 + sin(vW.y * 13.0) * 2.0) * 0.015 + (noise - 0.5) * 0.052;
 
-  vec3 col = base * (0.64 + 0.44 * diffuse + fill + clay) + vec3(0.06, 0.05, 0.03) * rim + base * uGlow;
+  // Give Cycles-baked textured characters richer sculptural depth & vivid color punch
+  float amb = mix(0.64, 0.52, uTextured);
+  float difK = mix(0.44, 0.58, uTextured);
+
+  // Let bright saturated emissive accents (glowing eyes, molten cracks, amethyst crystals) stay vivid!
+  float maxC = max(base.r, max(base.g, base.b));
+  float minC = min(base.r, min(base.g, base.b));
+  float emitPop = uTextured * smoothstep(0.76, 0.96, maxC) * smoothstep(0.32, 0.62, maxC - minC);
+
+  vec3 lit = base * (amb + difK * diffuse + fill + clay) + vec3(0.08, 0.065, 0.04) * rim;
+  vec3 col = mix(lit, base * 1.32, emitPop * 0.78) + base * uGlow;
 
   // Dynamic glowing Rachadura crack veins when uCrack > 0
   if (uCrack > 0.01) {

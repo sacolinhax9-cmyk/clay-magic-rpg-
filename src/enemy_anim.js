@@ -188,6 +188,11 @@ export function computeEnemyPoses(e, time) {
 
 export function drawArticulatedEnemy(renderer, rig, e, time) {
   const baseY = H(e.x, e.z);
+  const useTex = rig.texture ? 1 : 0;
+  if (rig.texture) {
+    renderer.gl.activeTexture(renderer.gl.TEXTURE0);
+    renderer.gl.bindTexture(renderer.gl.TEXTURE_2D, rig.texture);
+  }
 
   if (e.dying) {
     // Articulated clay collapse & squash death animation!
@@ -210,6 +215,7 @@ export function drawArticulatedEnemy(renderer, rig, e, time) {
       );
       renderer.draw(part.mesh, mul(rootMat, localMat), {
         player: 0,
+        textured: useTex,
         tint: [1.0, 0.72, 0.38],
         tintAmt: pDeath * 0.72,
         glow: 0.35 + pDeath * 0.75,
@@ -219,7 +225,6 @@ export function drawArticulatedEnemy(renderer, rig, e, time) {
     return;
   }
 
-  const hurtRatio = e.hitFlash > 0 ? e.hitFlash / 0.45 : 0;
   const windupGlow = (e.attackBlend || 0) * (0.36 + Math.sin(time * 22) * 0.14);
   const crackAmt = clamp(e.cracks / 3 + (e.isBoss && !e.shellActive ? 0.78 : 0), 0, 1);
   const rootMat = matTRS(e.x, baseY + (e.hopY || 0), e.z, 0, e.rot, 0, e.scale, e.scale, e.scale);
@@ -240,17 +245,17 @@ export function drawArticulatedEnemy(renderer, rig, e, time) {
       p.sz
     );
 
-    // Extra visual polish: Golem armor plates gleam golden when Casca Dura is active, dim when broken
     const isShell = e.isBoss && part.name === 'extra';
     const isGlowingShard = (e.kind === 'rachado' || e.kind === 'training') && part.name === 'extra';
     const partGlow =
       (e.hitFlash > 0 ? 0.48 : 0.04) +
       windupGlow +
       (isGlowingShard ? 0.42 : 0) +
-      (isShell && e.shellActive ? 0.15 : 0);
+      (isShell && e.shellActive ? 0.12 : 0);
 
     renderer.draw(part.mesh, mul(rootMat, localMat), {
       player: 0,
+      textured: useTex,
       tint: e.hitFlash > 0 ? [1.0, 0.92, 0.8] : isShell && !e.shellActive ? [0.42, 0.22, 0.16] : [1, 1, 1],
       tintAmt: e.hitFlash > 0 ? 0.52 : isShell && !e.shellActive ? 0.55 : 0,
       glow: partGlow,
