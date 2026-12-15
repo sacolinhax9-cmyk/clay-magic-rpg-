@@ -7,7 +7,7 @@ import { takeoffSource, updateGait, updatePivot } from './locomotion.js';
 import { createNexusEffectModel, createNexus } from './nexus.js?v=034';
 import { createOriginalNexus } from './nexus-original.js';
 import { createNexusCombo } from './nexus-combo.js';
-import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective } from './math.js';
+import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective, smooth } from './math.js';
 import { createRenderer } from './gl.js?v=035';
 import { loadAllAssets } from './glb.js';
 import { ALTAR_POS, ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, createWorld } from './world.js?v=029';
@@ -92,7 +92,7 @@ async function boot() {
     let shake = 0;
     let yaw = 0.25;
     let pitch = 0.44;
-    let dist = 7.2;
+    let dist = 7.2, titanFraming=0;
     let camX = player.x;
     let camZ = player.z;
     let joyX = 0;
@@ -809,11 +809,26 @@ async function boot() {
       camZ = mix(camZ, player.z, 1 - Math.exp(-dt * 7));
       const sx = shake > 0 ? (Math.random() - 0.5) * shake * 0.45 : 0;
       const sy = shake > 0 ? (Math.random() - 0.5) * shake * 0.35 : 0;
-      const lookY = player.y + 1.05;
+      // Let the overhead lift read above the boss HUD without turning or taking
+      // over the player's camera. Portrait needs more space than landscape.
+      const throwCue=enemySys.titanAttacks.find(a=>a.kind==='titan-boulder');
+      let wantedFrame=0;
+      if(throwCue&&canvas.width<canvas.height){
+        const dx=throwCue.owner.x-camX,dz=throwCue.owner.z-camZ, range=Math.hypot(dx,dz);
+        const facing=(-Math.sin(yaw)*dx-Math.cos(yaw)*dz)/Math.max(.01,range);
+        const phase=throwCue.t/throwCue.windup;
+        wantedFrame=smooth(.24,.58,phase)*(1-smooth(1.10,1.48,phase))*smooth(.0,.63,facing)*(1-smooth(7.5,11,range));
+      }
+      titanFraming=mix(titanFraming,wantedFrame,1-Math.exp(-dt*14));
+      // The portrait boss bar overlaps raised hands at some zoom levels.
+      // Fade it briefly during the lift; the ground warning remains visible.
+      $('boss-panel').style.opacity=titanFraming>.015?String(1-.97*smooth(.18,.84,titanFraming)):'';
+      const shotDist=dist+2.3*titanFraming;
+      const lookY = player.y + 1.05 + 1.25*titanFraming;
       const eye = [
-        camX + Math.sin(yaw) * Math.cos(pitch) * dist + sx,
-        lookY + Math.sin(pitch) * dist + sy,
-        camZ + Math.cos(yaw) * Math.cos(pitch) * dist,
+        camX + Math.sin(yaw) * Math.cos(pitch) * shotDist + sx,
+        lookY + Math.sin(pitch) * shotDist + sy,
+        camZ + Math.cos(yaw) * Math.cos(pitch) * shotDist,
       ];
       const vp = mul(perspective(PI / 3, canvas.width / canvas.height, 0.1, 80), look(eye, [camX, lookY, camZ]));
 
