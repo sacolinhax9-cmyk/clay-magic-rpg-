@@ -1,4 +1,4 @@
-import { FRAGMENT_DEFS } from './world.js';
+import { FRAGMENT_DEFS } from './world.js?v=029';
 
 const SAVE_KEY = 'clay_magic_os_moldados_v1';
 
@@ -54,6 +54,7 @@ function createDefaultState() {
   return {
     version: 1,
     character: 'mage',
+    arenaXp: 0,
     rawClay: 0,
     fragments: FRAGMENT_DEFS.map(() => false),
     stats: {
@@ -94,6 +95,7 @@ export function createProgression() {
         ...def,
         character: ['mage','cogumela','nexus'].includes(parsed.character) ? parsed.character : 'mage',
         rawClay: Number(parsed.rawClay) || 0,
+        arenaXp: Math.max(0,Math.floor(Number(parsed.arenaXp)||0)),
         fragments: def.fragments.map((_, i) => Boolean(parsed.fragments?.[i])),
         stats: {
           maleabilidade: Math.min(5, Math.max(0, Number(parsed.stats?.maleabilidade) || 0)),
@@ -136,6 +138,8 @@ export function createProgression() {
     save();
     return true;
   }
+
+  function awardArenaXP(amount) { state.arenaXp+=amount;save();return state.arenaXp; }
 
   function addClay(amount) {
     state.rawClay += amount;
@@ -205,6 +209,7 @@ export function createProgression() {
     fragmentCount,
     collectFragment,
     addClay,
+    awardArenaXP,
     upgradeStat,
     toggleOrBuyModifier,
     getDerivedStats,

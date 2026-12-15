@@ -1,5 +1,5 @@
 import { clamp, smooth } from './math.js';
-import { H } from './world.js';
+import { H } from './world.js?v=029';
 
 const V = `
 attribute vec2 corner;

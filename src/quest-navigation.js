@@ -1,4 +1,4 @@
-import { ELDER_POS, PORTAL_POS } from './world.js';
+import { ELDER_POS, PORTAL_POS } from './world.js?v=029';
 
 const horizontalDistance = (from,to) => Math.hypot(to.x-from.x,to.z-from.z);
 
@@ -21,7 +21,7 @@ export function selectQuestTarget({kind, trainingStage, player, enemies, fragmen
     case 'training':
     case 'boss': {
       const target=closest(player,enemies.filter(enemy=>enemy.alive&&
-        (kind==='training'?enemy.kind==='training':enemy.isBoss)));
+        (kind==='training'?enemy.kind==='training':enemy.isBoss&&!enemy.farmGolem)));
       return target?{x:target.x,z:target.z,label:kind==='training'?'Mago de Treino':'Golem de Terracota',arrival:kind==='training'?3:4}:null;
     }
     case 'fragment': {

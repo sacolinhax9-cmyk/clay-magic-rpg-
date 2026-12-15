@@ -1,5 +1,6 @@
 import { TAU, mix } from './math.js';
-import { H, PORTAL_POS, WORLD_LIMIT } from './world.js';
+import { H, PORTAL_POS, WORLD_LIMIT } from './world.js?v=029';
+import { REGIONS } from './overworld.js?v=029';
 import { sfx } from './audio.js';
 
 const PROJ_POOL_SIZE = 32;
@@ -176,23 +177,43 @@ export function createEnemySystem(world, progression, callbacks) {
     if (!progression.state.quest.trainingDefeated) {
       spawnEnemy('training', 0, -4.6, 1.4);
     }
-    spawnEnemy('errante', 6.4, 6.2, 2.8);
-    spawnEnemy('errante', -6.8, 5.8, 2.8);
-    const runner=spawnEnemy('errante', 8.4, -2.5, 1.5);
+    const regional=(kind,x,z,zone)=>{
+      const e=spawnEnemy(kind,x,z,1.05);e.zone=zone;return e;
+    };
+    const woods=REGIONS.woods,ruins=REGIONS.ruins;
+    regional('errante',-27.8,3.5,woods);
+    regional('errante',-28.6,6.4,woods);
+    const runner=regional('errante',-25.8,7.2,woods);
     runner.rusher=true;runner.name='Moldado Investidor';runner.speed=3.12;
     runner.attackRange=4.25;runner.aggroRange=9.4;runner.tint=[.91,.55,.29];runner.tintAmt=.34;
-    spawnEnemy('errante', -7.8, -3.2, 2.6);
-    spawnEnemy('rachado', 5.2, -7.0, 1.6);
-    const flank=spawnEnemy('errante', 8.1, -7.6, 1.1);
+    regional('errante',-24.4,4.0,woods);
+    const flank=regional('errante',-27.8,8.8,woods);
     flank.name='Sentinela do Bosque';flank.flank=1;
-    spawnEnemy('rachado', -5.6, -6.8, 2.2);
-    spawnEnemy('rachado', 0.5, 9.8, 2.4);
+    regional('rachado',27,-6.3,ruins);
+    regional('rachado',28.3,-2.5,ruins);
+    regional('rachado',24.1,-4.5,ruins);
+  }
+
+  function spawnArenaGolem() {
+    let e=enemies.find(e=>e.farmGolem);
+    if(e?.alive)return e;
+    if(e)enemies.splice(enemies.indexOf(e),1);
+    e=spawnEnemy('golem',REGIONS.arena.x,REGIONS.arena.z-1.55,0);
+    Object.assign(e,{zone:REGIONS.arena,farmGolem:true,clayDrop:0,aiState:'chase',attackCD:1.8});
+    return e;
+  }
+  function cancelArenaGolem() {
+    const e=enemies.find(e=>e.farmGolem&&e.alive);
+    if(!e)return;
+    interrupt(e,0);
+    for(const p of projectiles)if(p.owner===e)p.active=false;
+    enemies.splice(enemies.indexOf(e),1);
   }
 
   function spawnBoss() {
-    const existing = enemies.find((e) => e.isBoss && e.alive);
+    const existing = enemies.find((e) => e.isBoss && !e.farmGolem && e.alive);
     if (existing) return existing;
-    const old = enemies.find((e) => e.isBoss);
+    const old = enemies.find((e) => e.isBoss && !e.farmGolem);
     if (old) {
       Object.assign(old, {
         x: 0,
@@ -336,7 +357,7 @@ export function createEnemySystem(world, progression, callbacks) {
       enemy.deathTimer = 0.56;
       enemy.cracks = 0;
       enemy.respawnTimer = enemy.respawnTime;
-      dropClay(enemy.x, enemy.z, enemy.clayDrop);
+      if(enemy.clayDrop>0) dropClay(enemy.x, enemy.z, enemy.clayDrop);
       callbacks.onEnemyDefeated?.(enemy);
     }
 
@@ -347,7 +368,8 @@ export function createEnemySystem(world, progression, callbacks) {
     const x = e.x + dx;
     const z = e.z + dz;
     if (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) return false;
-    const obstacle = world.collide(x, z, e.radius * (e.isBoss ? 0.6 : 0.75));
+    if(e.zone && Math.hypot(x-e.zone.x,z-e.zone.z)>e.zone.r-.15) return false;
+    const obstacle = world.collide(x, z, e.radius * (e.isBoss ? 0.6 : 0.75),e.zone?H(x,z):0);
     if (obstacle) {
       // A pull can leave the enemy partly inside a trunk. Allow only outward steps.
       if (!Array.isArray(obstacle)) return false;
@@ -647,7 +669,8 @@ export function createEnemySystem(world, progression, callbacks) {
       e.hopY = mix(e.hopY, strideHop, Math.min(1, dt * 9));
 
       const homeDist = Math.hypot(e.x - e.homeX, e.z - e.homeZ);
-      const engaged = dist < e.aggroRange && (e.isBoss || homeDist < 12.5);
+      const engaged = dist < e.aggroRange && (e.isBoss || homeDist < 12.5) &&
+        (!e.zone || Math.hypot(player.x-e.zone.x, player.z-e.zone.z) < e.zone.r+.5);
 
       if (!engaged) {
         e.aiState = 'patrol';
@@ -716,7 +739,7 @@ export function createEnemySystem(world, progression, callbacks) {
         if (e.blocked || dist > e.preferredRange + 1.5) {
           const moved = walk(e, dx, dz, dt * e.speed);
           e.moving = mix(e.moving, moved ? 0.8 : 0, Math.min(1, dt * 8));
-        } else if (dist < e.preferredRange - 1.4) {
+        } else if (dist < e.preferredRange - 1.4 && (!e.zone||Math.hypot(e.x-e.zone.x,e.z-e.zone.z)<e.zone.r-.6)) {
           const moved = walk(e, -dx, -dz, dt * e.speed * 0.8);
           e.moving = mix(e.moving, moved ? 0.7 : 0, Math.min(1, dt * 8));
         } else {
@@ -772,7 +795,7 @@ export function createEnemySystem(world, progression, callbacks) {
                 phase2 ? 6.2 : 5.2,
                 e.damage * 0.72,
                 [1.0, 0.56, 0.22],
-                0.34
+                0.34, e
               );
             }
             e.strikeBlend = 1.0;
@@ -798,6 +821,7 @@ export function createEnemySystem(world, progression, callbacks) {
       pr.z += pr.vz * dt;
       if (
         pr.life >= pr.maxLife ||
+        (pr.owner?.zone && Math.hypot(pr.x-pr.owner.zone.x,pr.z-pr.owner.zone.z)>pr.owner.zone.r+.8) ||
         Math.abs(pr.x) > WORLD_LIMIT ||
         Math.abs(pr.z) > WORLD_LIMIT ||
         world.collide(pr.x, pr.z, pr.r * 0.6)
@@ -851,6 +875,8 @@ export function createEnemySystem(world, progression, callbacks) {
     telegraphs,
     populateForest,
     spawnBoss,
+    spawnArenaGolem,
+    cancelArenaGolem,
     spawnTrainingDummy,
     applyDamage,
     interrupt,

@@ -1,7 +1,9 @@
 import { PI, TAU, clamp, color, createRng, mix } from './math.js';
 import { blank, branch, crystal, discRing, ellipsoid, tri, vertex } from './gl.js';
 
-export const WORLD_LIMIT = 18.6;
+import { createOverworld, EXPLORE_LIMIT, outerHeight, outerTrail } from './overworld.js?v=029';
+
+export const WORLD_LIMIT = EXPLORE_LIMIT;
 
 export const ALTAR_POS = { x: 3.1, z: 1.7, radius: 1.05, interactDist: 2.9 };
 export const ELDER_POS = { x: -2.4, z: 2.4, radius: 0.55, interactDist: 3.0 };
@@ -19,7 +21,7 @@ export const FRAGMENT_DEFS = [
 ];
 
 export function H(x, z) {
-  return 0.10 * Math.sin(x * 0.42) * Math.sin(z * 0.38) + 0.04 * Math.cos(z * 0.68 + x * 0.22);
+  return 0.10 * Math.sin(x * 0.42) * Math.sin(z * 0.38) + 0.04 * Math.cos(z * 0.68 + x * 0.22) + outerHeight(x,z);
 }
 
 export function pathDist(x, z) {
@@ -249,14 +251,16 @@ export function createWorld(renderer) {
     const a = (i * TAU) / 24;
     const x = 21.2 * Math.cos(a);
     const z = 21.2 * Math.sin(a);
+    const sx=rnd(2.2,3.8), sy=rnd(1.2,2.8), sz=rnd(2.1,3.2);
+    if (outerTrail(x,z)<3.9) continue;
     ellipsoid(
       world,
       x,
       -0.15,
       z,
-      rnd(2.2, 3.8),
-      rnd(1.2, 2.8),
-      rnd(2.1, 3.2),
+      sx,
+      sy,
+      sz,
       ['85a06a', '799a65', '91ab74'][i % 3],
       a,
       16,
@@ -265,6 +269,7 @@ export function createWorld(renderer) {
   }
 
   const sceneMesh = renderer.mesh(world);
+  const overworld=createOverworld(renderer,H,obstacles);
 
   // Static ground shadows
   const sb = blank();
@@ -373,6 +378,7 @@ export function createWorld(renderer) {
 
   return {
     sceneMesh,
+    overworld,
     staticShadowsMesh,
     shadowMesh,
     portalMesh,
@@ -385,6 +391,6 @@ export function createWorld(renderer) {
     groundHeight,
     collide,
     tracePath,
-    vertexCount: sceneMesh.count,
+    vertexCount: sceneMesh.count+overworld.vertexCount,
   };
 }

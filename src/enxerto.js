@@ -1,6 +1,6 @@
 import { TAU, mat, mix, smooth } from './math.js';
 import { blank, discRing, ellipsoid } from './gl.js';
-import { H } from './world.js';
+import { H } from './world.js?v=029';
 import { sfx } from './audio.js';
 
 const CAPACITY = 5;

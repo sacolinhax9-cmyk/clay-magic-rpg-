@@ -1,5 +1,5 @@
 import { clamp, matTRS, mul, smooth, mix } from './math.js';
-import { H } from './world.js';
+import { H } from './world.js?v=029';
 
 /**
  * Articulated clay animation. Keep clay accents, but blend structural weight continuously.

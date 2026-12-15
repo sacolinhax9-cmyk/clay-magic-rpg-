@@ -153,3 +153,7 @@ Repasse arremessa o primeiro alvo e passa o impulso a um segundo inimigo se houv
 ## Beta 0.28
 
 O Repasse agora dispara um fungo: quem for atingido vira aliado por 6 s e luta contra os outros inimigos. Paredes barram o fungo e o Golem é imune; para quebrar a casca, capture-o no Jardim e libere a força. Rebote só consome impulsos roubados com Enxerto, nunca os de Colheita. A interface mostra as cargas disponíveis.
+
+## Beta 0.29 — Floresta aberta
+
+Área jogável cerca de três vezes maior, com trilhas conectadas e um mapa que abre pelo botão **Mapa** (B). Os Magos Rachados ficam nas Ruínas a leste; os Moldados Errantes habitam o Bosque a oeste; o Mirante dos Esporos fica ao sul. Ao entrar no círculo da **Arena do Golem** ao norte, o combate começa. Cada vitória rende 100 XP de Arena, gravados no save. Saia do círculo e volte para repetir. Esse XP é separado: não altera os atributos nem avança a missão. O Golem da história, o Portal Norte, a clareira inicial e os oito fragmentos continuam no jogo.

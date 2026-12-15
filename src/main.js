@@ -1,27 +1,29 @@
-import { createGravityOptics } from './gravity-optics.js';
-import { createGardenBloom } from './garden-bloom.js';
-import { createMageMotion } from './mage-motion.js?v=025';
-import { createSpellVFX } from './spell-vfx.js';
+import { createGravityOptics } from './gravity-optics.js?v=029';
+import { createGardenBloom } from './garden-bloom.js?v=029';
+import { createMageMotion } from './mage-motion.js';
+import { createSpellVFX } from './spell-vfx.js?v=029';
 import { takeoffSource, updateGait, updatePivot } from './locomotion.js';
-import { createNexusEffectModel, createNexus } from './nexus.js?v=028';
-import { createOriginalNexus } from './nexus-original.js?v=026';
-import { createNexusCombo } from './nexus-combo.js?v=026';
+import { createNexusEffectModel, createNexus } from './nexus.js?v=029';
+import { createOriginalNexus } from './nexus-original.js';
+import { createNexusCombo } from './nexus-combo.js';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective } from './math.js';
-import { createRenderer } from './gl.js?v=025';
+import { createRenderer } from './gl.js';
 import { loadAllAssets } from './glb.js';
-import { ALTAR_POS, ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, createWorld } from './world.js';
-import { createProgression } from './progression.js';
+import { ALTAR_POS, ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, createWorld } from './world.js?v=029';
+import { createProgression } from './progression.js?v=029';
 import { createTraining } from './training.js';
 import { MELEE_CONTACT } from './melee-pose.js';
-import { ACTION_DURATION, recoilAt } from './animation-preview.js?v=026';
-import { createEnemySystem } from './enemies.js?v=028';
-import { drawArticulatedEnemy } from './enemy_anim.js';
-import { createCombatSystem } from './combat.js?v=028';
-import { createUI } from './ui.js?v=028';
-import { createEnxerto } from './enxerto.js?v=028';
-import { loadCogumela } from './cogumela.js?v=026';
-import { createStage, makeShrine, SHRINE } from './stage.js?v=026';
-import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=028';
+import { ACTION_DURATION, recoilAt } from './animation-preview.js';
+import { createEnemySystem } from './enemies.js?v=029';
+import { drawArticulatedEnemy } from './enemy_anim.js?v=029';
+import { createCombatSystem } from './combat.js?v=029';
+import { createUI } from './ui.js?v=029';
+import { createEnxerto } from './enxerto.js?v=029';
+import { loadCogumela } from './cogumela.js';
+import { createStage, makeShrine, SHRINE } from './stage.js?v=029';
+import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=029';
+import { ARENA_XP, REGIONS, regionAt } from './overworld.js?v=029';
+import { createExplorerMap } from './explorer-map.js?v=029';
 import { sfx } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -103,6 +105,8 @@ async function boot() {
     let pinch = null;
 
     let ui = null;
+    let arenaInside=false;
+    const explorer=createExplorerMap(player,progression,()=>clearInput());
     let combat = null;
     let enemySys = null;
 
@@ -164,6 +168,10 @@ async function boot() {
           if (progression.state.quest.act < 2) progression.state.quest.act = 2;
           progression.save();
           ui?.notice('Mago de Treino derrotado! Ato 2 iniciado: recupere os 8 Fragmentos Arcanos!');
+        } else if (enemy.farmGolem) {
+          progression.awardArenaXP(ARENA_XP);
+          sfx.fragment();
+          ui?.notice('+'+ARENA_XP+' XP de Arena! Saia do círculo e entre de novo para repetir.',4600);
         } else if (enemy.isBoss) {
           progression.state.quest.bossDefeated = true;
           progression.state.quest.act = 4;
@@ -219,6 +227,7 @@ async function boot() {
       },
       onResetSave: () => {
         progression.reset();
+        arenaInside=false;
         graft.reset();
         nexus.reset();
         nexusCombo.reset();
@@ -489,6 +498,8 @@ async function boot() {
     window.addEventListener('keydown', (e) => {
       sfx.unlock();
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (explorer.open) { if(e.code==='KeyB'&&!e.repeat)explorer.close();return; }
+      if(e.code==='KeyB'&&!e.repeat&&!ui.isModalOpen&&!menu.isOpen){explorer.show();return;}
       if (menu.isOpen) {
         if (e.code === 'KeyP' && !e.repeat) menu.close();
         if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
@@ -658,7 +669,7 @@ async function boot() {
 
       const derived = progression.getDerivedStats();
 
-      if (!ui.isModalOpen && (!isNexus || original.ready)) {
+      if (!ui.isModalOpen && !explorer.open && (!isNexus || original.ready)) {
         if(isNexus)nexusCombo.update(dt);
         // Player movement
         let ix = joyX + (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
@@ -741,6 +752,15 @@ async function boot() {
           }
         }
 
+        const arenaDistance=Math.hypot(player.x-REGIONS.arena.x,player.z-REGIONS.arena.z);
+        if (!arenaInside && arenaDistance<4.65) {
+          arenaInside=true;
+          enemySys.spawnArenaGolem();
+          ui.notice('Arena do Golem · derrote o guardião para ganhar '+ARENA_XP+' XP.',3400);
+        } else if (arenaInside && arenaDistance>REGIONS.arena.r+.55) {
+          arenaInside=false;enemySys.cancelArenaGolem();
+        }
+        explorer.updateRegion();
         // Update combat & enemies
         if (action) {
           action.progress += dt / durations[action.id];
@@ -792,7 +812,8 @@ async function boot() {
       gl.uniform1i(U.uTex, 0);
 
       // Static forest terrain & props (classic massinha look)
-      renderer.draw(world.sceneMesh, identity, {});
+      world.overworld.draw(camX,camZ);
+      if(Math.max(Math.abs(camX),Math.abs(camZ))<48)renderer.draw(world.sceneMesh, identity, {});
 
       // Blender-sculpted Central Sculpting Table / Kiln Altar
       const altarY = H(ALTAR_POS.x, ALTAR_POS.z);
@@ -823,7 +844,7 @@ async function boot() {
 
       // Northern Portal energy curtain (glows once 8/8 fragments collected)
       if (progression.fragmentCount() === 8) {
-        const bossAlive = enemySys.enemies.some((e) => e.isBoss && e.alive);
+        const bossAlive = enemySys.enemies.some((e) => e.isBoss && !e.farmGolem && e.alive);
         renderer.draw(
           world.portalMesh,
           mat(PORTAL_POS.x, 1.08, PORTAL_POS.z, 0, 1.3, 1.18, 0.14),
@@ -1004,7 +1025,9 @@ async function boot() {
 
       // Telemetry hook for automated QA
       window.__game = {
-        version: 'Beta 0.28',
+        version: 'Beta 0.29',
+        region: regionAt(player.x,player.z).name, arenaXP: progression.state.arenaXp,
+        farmGolemAlive: enemySys.enemies.some(e=>e.farmGolem&&e.alive), mapOpen:explorer.open,
         meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,
         danger:enemySys.telegraphs.map(t=>[t.x,t.z,t.r,t.t,t.duration,!!t.training]),
         pivotAge:player.pivot?.age??null, pivotSupport:player.pivot?.side??null, facing:player.rot,

@@ -1384,3 +1384,26 @@ body[data-nexus-blocked] #nexus-world-status { display:block; }
   .quest-route-arrow { width:14px; height:14px; font-size:11px; }
 }
 .quest-expanded .quest-route-label { white-space:normal; }
+
+/* Explorer atlas: separate layer, no displacement of HUD or controls. */
+.top-tools{flex-wrap:wrap;justify-content:flex-end}
+#open-explorer-map{background:#edcf91;color:#412f22;font-weight:800}
+#region-entry{position:fixed;top:16%;left:50%;transform:translate(-50%,-9px);z-index:8;pointer-events:none;
+  border:1px solid #ecd4ae66;border-radius:24px;padding:7px 17px;background:#293d2ded;color:#fff2d2;
+  text-align:center;white-space:nowrap;opacity:0;transition:opacity .24s,transform .24s;box-shadow:0 5px 14px #28322333}
+#region-entry.visible{opacity:1;transform:translate(-50%,0)}
+#explorer-map{color:#f6e4be;border:1px solid #c4a575;border-radius:18px;background:#302a25;padding:0;max-width:calc(100vw - 24px);max-height:calc(100dvh - 16px);width:min(470px,calc(100vw - 24px));
+  overflow:auto;box-shadow:0 18px 70px #1e1717a8}
+#explorer-map::backdrop{background:#172018bb}
+#explorer-map section{padding:13px 16px 12px}
+#explorer-map header{position:static;display:flex;justify-content:space-between;align-items:center;gap:10px;pointer-events:auto}
+#explorer-map h2{margin:3px 0 0;font-size:22px;color:#fff0ca}
+#explorer-map small{font-size:10px;letter-spacing:.14em;color:#dbc196}
+#close-explorer-map{min-width:40px;min-height:36px;border-radius:10px;border:1px solid #dbb88766;color:#f8e5c7;background:#675039;font-weight:900}
+#explorer-graphic{display:block;width:100%;height:min(53dvh,360px);margin:8px auto;background:#45483b;border-radius:12px}
+.map-label{font-size:9px;font-weight:800;fill:#fff5d7;stroke:#354134;stroke-width:3;paint-order:stroke;stroke-linejoin:round}
+.map-summary{display:flex;justify-content:space-between;gap:8px;margin:8px 0 0;font-size:13px}
+#map-xp{color:#ffca85;white-space:nowrap}.map-guide{font-size:11px;margin:7px 0 0;color:#dccab1}
+@media(max-height:450px) and (min-width:540px){#explorer-map{width:min(730px,calc(100vw - 24px))}
+ #explorer-map section{display:grid;grid-template-columns:1fr 1fr;gap:8px 15px}#explorer-graphic{grid-column:1;grid-row:1/4;height:77dvh;margin:0}
+ #explorer-map header,#explorer-map .map-summary,#explorer-map .map-guide{grid-column:2}}

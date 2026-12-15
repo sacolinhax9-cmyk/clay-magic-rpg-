@@ -1,6 +1,6 @@
 import { blank, ellipsoid } from './gl.js';
 import { clamp, mat, TAU } from './math.js';
-import { H } from './world.js';
+import { H } from './world.js?v=029';
 import { sfx } from './audio.js';
 
 export const NEXUS_SKILLS = {

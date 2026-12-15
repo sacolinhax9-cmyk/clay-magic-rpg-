@@ -1,10 +1,10 @@
 import { projectToScreen } from './math.js';
-import { MODIFIER_DEFS, STAT_DEFS } from './progression.js';
-import { FRAGMENT_DEFS, H } from './world.js';
-import { getElderDialogue, getQuestStatus } from './story.js?v=028';
-import { createActionBar, HEROES } from './characters.js?v=028';
+import { MODIFIER_DEFS, STAT_DEFS } from './progression.js?v=029';
+import { FRAGMENT_DEFS, H } from './world.js?v=029';
+import { getElderDialogue, getQuestStatus } from './story.js?v=029';
+import { createActionBar, HEROES } from './characters.js?v=029';
 import { sfx } from './audio.js';
-import { questBearing, selectQuestTarget } from './quest-navigation.js';
+import { questBearing, selectQuestTarget } from './quest-navigation.js?v=029';
 
 export function altarDashCooldown(hero, stats) {
   const base = HEROES[hero].skills.dash.cooldown;
@@ -112,7 +112,7 @@ export function createUI(progression, callbacks) {
     updateActions(progression.state.character, combat.state, graft.state, nexus.state, derived, progression.state.modifiersEquipped, activeModal !== null);
 
     // Boss bar
-    const boss = enemySys.enemies.find((e) => e.isBoss && e.alive);
+    const boss = enemySys.enemies.find(e=>e.farmGolem&&e.alive) || enemySys.enemies.find(e=>e.isBoss&&e.alive&&!e.farmGolem);
     const bossPanel = $('boss-panel');
     if (boss) {
       bossPanel.classList.remove('hidden');
