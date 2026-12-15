@@ -9,11 +9,21 @@ uniform mat4 uVP, uModel;
 uniform vec4 uHeroBody, uMageHem;
 uniform vec4 uHeroWalkBody;
 uniform float uHeroShoulder;
+uniform float uTitanSkin;
+uniform mat4 uTitanBones[6];
 uniform float uAnim, uMove, uPlayer, uAttack, uStrike, uHurt, uStun;
 varying mediump vec3 vN, vW, vColor, vLocal;
 varying mediump vec2 vUV;
 
 ${waistShader}
+mat4 titanBone(float i){
+  if(i<.5)return uTitanBones[0];
+  if(i<1.5)return uTitanBones[1];
+  if(i<2.5)return uTitanBones[2];
+  if(i<3.5)return uTitanBones[3];
+  if(i<4.5)return uTitanBones[4];
+  return uTitanBones[5];
+}
 void main() {
   vec3 p = aPos;
   vec3 n = aNorm;
@@ -108,11 +118,16 @@ void main() {
     }
   }
 
+  if(uTitanSkin>.5){
+    mat4 a=titanBone(aColor.x), b=titanBone(aColor.y);
+    p=mix((a*vec4(p,1.)).xyz,(b*vec4(p,1.)).xyz,aColor.z);
+    n=normalize(mix(mat3(a)*n,mat3(b)*n,aColor.z));
+  }
   vec4 world = uModel * vec4(p, 1.0);
   vec3 nn = normalize(mat3(uModel) * n);
   vW = world.xyz;
   vN = normalize(nn);
-  vColor = aColor;
+  vColor = uTitanSkin>.5?vec3(1.0):aColor;
   vUV = aUV;
   vLocal = aPos;
   gl_Position = uVP * world;
@@ -235,7 +250,7 @@ export function createRenderer(canvas) {
   for (const k of [
     'uVP', 'uModel', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
     'uTex', 'uTextured', 'uShadow', 'uGlow',
-    'uEye', 'uTint', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uMageLegClip',
+    'uEye', 'uTint', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uMageLegClip', 'uTitanSkin', 'uTitanBones[0]',
   ]) {
     U[k] = gl.getUniformLocation(prog, k);
   }
@@ -267,13 +282,16 @@ export function createRenderer(canvas) {
     return m;
   }
 
-  let lastMageLegClip = null;
+  let lastMageLegClip = null, lastTitanSkin=false;
   function draw(m, matrix, opts = {}) {
     const clip = opts.mageLegClip ?? null;
     if (clip !== lastMageLegClip) {
       gl.uniform2f(U.uMageLegClip, clip ?? 0, clip === null ? 0 : 1);
       lastMageLegClip = clip;
     }
+    const skin=!!opts.titanSkin;
+    if(skin!==lastTitanSkin){gl.uniform1f(U.uTitanSkin,skin?1:0);lastTitanSkin=skin;}
+    if(skin)gl.uniformMatrix4fv(U['uTitanBones[0]'],false,opts.titanSkin);
     gl.uniformMatrix4fv(U.uModel, false, matrix);
     gl.uniform1f(U.uPlayer, opts.player || 0);
     if((opts.player||0)>=4.5){
