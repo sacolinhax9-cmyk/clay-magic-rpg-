@@ -4,22 +4,84 @@ const VERT_SRC = `
 attribute vec3 aPos, aNorm, aColor;
 attribute vec2 aUV;
 uniform mat4 uVP, uModel;
-uniform float uAnim, uMove, uPlayer;
+uniform float uAnim, uMove, uPlayer, uAttack, uStrike, uHurt, uStun;
 varying mediump vec3 vN, vW, vColor, vLocal;
 varying mediump vec2 vUV;
 
 void main() {
   vec3 p = aPos;
+  vec3 n = aNorm;
+
   if (uPlayer > 0.5) {
     float w = sin(uAnim);
-    float low = 1.0 - smoothstep(0.05, 0.43, p.y);
-    p.z += low * 0.035 * uMove * sin(uAnim + sign(p.x) * 1.57);
-    p.x += 0.012 * uMove * w * p.y;
-    p.z += 0.045 * uMove * p.y;
-    p.y *= 1.0 + 0.014 * sin(uAnim * 0.5) * (1.0 - uMove * 0.4);
+    float w2 = cos(uAnim);
+    float low = 1.0 - smoothstep(0.05, 0.42, p.y);
+    float mid = smoothstep(0.25, 0.72, p.y);
+    float hi = smoothstep(0.55, 0.95, p.y);
+
+    if (uPlayer < 1.5) {
+      // Style 1: Player / Elder lively stop-motion walk & idle breath
+      p.z += low * 0.04 * uMove * sin(uAnim + sign(p.x) * 1.57);
+      p.x += 0.015 * uMove * w * p.y;
+      p.z += 0.05 * uMove * p.y;
+      p.y *= 1.0 + 0.018 * sin(uAnim * 0.5) * (1.0 - uMove * 0.35);
+    } else if (uPlayer < 2.5) {
+      // Style 2: Moldado Errante heavy gorilla stomp, hunched shoulder heave & arm swing
+      float stepL = sin(uAnim + sign(p.x) * 1.57);
+      p.z += low * 0.065 * uMove * stepL;
+      p.y += max(0.0, stepL) * 0.03 * uMove * low;
+      // Wide arm sway & heavy shoulder roll
+      p.z += smoothstep(0.24, 0.42, abs(p.x)) * sin(uAnim + sign(p.x) * 1.57) * 0.075 * (0.25 + uMove);
+      p.x += w * 0.025 * mid * (0.35 + uMove);
+      p.y *= 1.0 + 0.03 * sin(uAnim * 0.7);
+    } else if (uPlayer < 3.5) {
+      // Style 3: Mago Rachado eerie floating hover, flowing robe & hat sway
+      p.y += 0.035 * sin(uAnim * 0.9) + 0.05 * uAttack;
+      p.x += sin(uAnim * 0.8 + p.y * 4.0) * 0.024 * (0.4 + mid);
+      p.z += cos(uAnim * 0.7 + p.y * 3.0) * 0.022 * low;
+      // Hat tip / upper tilt
+      p.x += hi * sin(uAnim * 1.1) * 0.035;
+    } else {
+      // Style 4: Golem de Terracota seismic stomp, breathing furnace chest & towering smash
+      float stomp = abs(sin(uAnim));
+      p.y *= 1.0 + 0.035 * sin(uAnim * 0.55) - 0.025 * stomp * uMove;
+      p.x *= 1.0 + 0.028 * sin(uAnim * 0.55) * mid;
+      p.z += low * 0.055 * uMove * sin(uAnim + sign(p.x) * 1.57);
+      p.z += smoothstep(0.35, 0.55, abs(p.x)) * sin(uAnim + sign(p.x) * 1.57) * 0.06 * uMove;
+    }
+
+    // Windup telegraph animation: lean back, puff chest & tremble with energy
+    if (uAttack > 0.01) {
+      p.z -= uAttack * 0.14 * mid;
+      p.y *= 1.0 + uAttack * 0.11;
+      p.x *= 1.0 + uAttack * 0.07 * mid;
+      p.x += sin(uAnim * 7.5 + p.y * 10.0) * 0.016 * uAttack;
+    }
+
+    // Active strike / lunge forward punch
+    if (uStrike > 0.01) {
+      p.z += uStrike * 0.24 * mid;
+      p.y *= 1.0 - uStrike * 0.09;
+    }
+
+    // Elastic clay recoil when hit
+    if (uHurt > 0.01) {
+      float recoil = sin(uHurt * 9.42);
+      p.z -= uHurt * 0.10 * mid;
+      p.x += recoil * 0.055 * mid;
+      p.y *= 1.0 - uHurt * 0.14;
+      p.x *= 1.0 + uHurt * 0.10;
+    }
+
+    // Dizzy circular sway while stunned
+    if (uStun > 0.01) {
+      p.x += sin(uAnim * 2.2) * 0.075 * hi * uStun;
+      p.z += cos(uAnim * 2.2) * 0.055 * hi * uStun;
+    }
   }
+
   vec4 world = uModel * vec4(p, 1.0);
-  vec3 nn = normalize(mat3(uModel) * aNorm);
+  vec3 nn = normalize(mat3(uModel) * n);
   vW = world.xyz;
   vN = normalize(nn);
   vColor = aColor;
@@ -34,21 +96,44 @@ precision mediump float;
 varying mediump vec3 vN, vW, vColor, vLocal;
 varying mediump vec2 vUV;
 uniform sampler2D uTex;
-uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha;
-uniform vec3 uEye, uTint;
+uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha, uSky, uTime, uSpec;
+uniform vec3 uEye, uTint, uKilnPos, uPortalPos;
 
 float hash(vec3 p) {
   return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 }
 
 void main() {
+  // Stylized matte pastel clay sky dome with soft warm diorama sun
+  if (uSky > 0.5) {
+    vec3 dir = normalize(vW - uEye);
+    float h = clamp(dir.y * 1.45 + 0.08, 0.0, 1.0);
+    vec3 horizon = vec3(0.76, 0.84, 0.72);
+    vec3 midSky  = vec3(0.67, 0.82, 0.75);
+    vec3 zenith  = vec3(0.55, 0.74, 0.78);
+    vec3 sky = mix(horizon, midSky, smoothstep(0.0, 0.38, h));
+    sky = mix(sky, zenith, smoothstep(0.32, 0.95, h));
+
+    vec3 sunDir = normalize(vec3(-0.55, 0.58, 0.42));
+    float sdot = max(dot(dir, sunDir), 0.0);
+    sky += vec3(0.98, 0.93, 0.76) * pow(sdot, 9.0) * 0.22;
+    sky += vec3(1.0, 0.96, 0.85) * smoothstep(0.991, 0.996, sdot) * 0.55;
+    gl_FragColor = vec4(sky, 1.0);
+    return;
+  }
+
+  // Soft contact shadow discs
   if (uShadow > 0.5) {
-    float a = 1.0 - smoothstep(0.12, 1.0, length(vUV * 2.0 - 1.0));
-    gl_FragColor = vec4(0.13, 0.20, 0.13, a * 0.36);
+    float d = length(vUV * 2.0 - 1.0);
+    float a = (1.0 - smoothstep(0.10, 1.0, d));
+    gl_FragColor = vec4(0.13, 0.20, 0.14, a * a * 0.40);
     return;
   }
 
   vec3 n = normalize(vN);
+  vec3 viewDir = normalize(uEye - vW);
+  vec3 sunDir = normalize(vec3(-0.55, 0.95, 0.45));
+
   vec3 base = vColor;
   if (uTextured > 0.5) {
     base = texture2D(uTex, vUV).rgb;
@@ -57,33 +142,68 @@ void main() {
     base = mix(base, uTint, uTintAmt);
   }
 
-  float diffuse = max(dot(n, normalize(vec3(-0.55, 1.0, 0.45))), 0.0);
-  float fill = max(dot(n, normalize(vec3(0.6, 0.35, -0.5))), 0.0) * 0.14;
-  float rim = pow(1.0 - max(dot(n, normalize(uEye - vW)), 0.0), 3.0);
-  float noise = hash(floor(vW * 65.0));
-  float clay = sin(vW.x * 24.0 + vW.z * 12.0 + sin(vW.y * 13.0) * 2.0) * 0.015 + (noise - 0.5) * 0.052;
+  // Authentic matte modeling-clay (massinha) lighting: soft wrap diffuse + cozy diorama bounce
+  float ndl = max(dot(n, sunDir), 0.0);
+  float wrapDiff = max(dot(n, sunDir) * 0.55 + 0.45, 0.0);
+  vec3 hemi = mix(vec3(0.60, 0.56, 0.49), vec3(0.75, 0.82, 0.79), n.y * 0.5 + 0.5);
+  vec3 sunCol = vec3(1.02, 0.96, 0.86) * (0.42 * ndl + 0.16 * wrapDiff);
 
-  vec3 col = base * (0.64 + 0.44 * diffuse + fill + clay) + vec3(0.06, 0.05, 0.03) * rim + base * uGlow;
+  // Signature hand-kneaded massinha thumbprint texture & soft tactile grain
+  float noise = hash(floor(vW * 62.0));
+  float thumb = sin(vW.x * 24.0 + vW.z * 12.0 + sin(vW.y * 14.0) * 2.1) * 0.018;
+  float clay = thumb + (noise - 0.5) * 0.058;
+
+  // Velvety matte clay sheen (only crisp specular on arcane crystals via uSpec)
+  vec3 halfVec = normalize(sunDir + viewDir);
+  float matteSheen = pow(max(dot(n, halfVec), 0.0), 7.0) * 0.055;
+  float crystalSpec = pow(max(dot(n, halfVec), 0.0), 22.0) * max(0.0, uSpec - 0.5) * 0.45;
+
+  // Soft warm pastel rim light (signature clay miniature look)
+  float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 2.8);
+  vec3 rimCol = vec3(0.11, 0.10, 0.06) * rim;
+
+  // Gentle ground contact occlusion
+  float groundAO = mix(0.89, 1.0, smoothstep(-0.04, 0.36, vW.y));
+
+  // Warm flickering firelight from the Sculpting Altar Kiln
+  float dKiln = distance(vW, uKilnPos);
+  float kilnAtt = 1.0 / (1.0 + dKiln * dKiln * 0.30);
+  float flicker = 0.93 + 0.07 * sin(uTime * 8.0 + vW.x * 2.0);
+  vec3 kilnLight = vec3(1.0, 0.60, 0.26) * kilnAtt * flicker * 0.34;
+
+  // Arcane violet glow near the Northern Portal
+  float dPortal = distance(vW, uPortalPos);
+  float portalAtt = 1.0 / (1.0 + dPortal * dPortal * 0.20);
+  vec3 portalLight = vec3(0.66, 0.46, 0.96) * portalAtt * 0.22;
+
+  vec3 col = base * (hemi * 0.64 + sunCol + clay) * groundAO
+           + vec3(1.0, 0.96, 0.88) * (matteSheen + crystalSpec)
+           + rimCol
+           + base * (kilnLight + portalLight)
+           + base * uGlow;
 
   // Dynamic glowing Rachadura crack veins when uCrack > 0
   if (uCrack > 0.01) {
     float v1 = abs(sin(vLocal.x * 26.0 + vLocal.y * 18.0 + sin(vLocal.z * 21.0) * 1.8));
     float v2 = abs(cos(vLocal.z * 24.0 - vLocal.y * 15.0 + cos(vLocal.x * 19.0) * 1.6));
     float vein = smoothstep(0.14, 0.02, min(v1, v2));
-    vec3 crackCol = mix(vec3(0.95, 0.42, 1.0), vec3(1.0, 0.85, 0.42), uCrack * 0.5);
-    col = mix(col, crackCol * 1.35, vein * uCrack * 0.9);
+    float pulse = 0.85 + 0.15 * sin(uTime * 9.0);
+    vec3 crackCol = mix(vec3(0.95, 0.42, 1.0), vec3(1.0, 0.86, 0.42), uCrack * 0.55);
+    col = mix(col, crackCol * 1.40 * pulse, vein * uCrack * 0.90);
   }
 
-  float fog = smoothstep(23.0, 56.0, distance(uEye, vW));
-  col = mix(col, vec3(0.72, 0.81, 0.69), fog * 0.88);
+  // Signature sage-pastel clay diorama fog
+  float fog = smoothstep(23.0, 58.0, distance(uEye, vW));
+  col = mix(col, vec3(0.75, 0.83, 0.72), fog * 0.88);
+
   gl_FragColor = vec4(col, uAlpha);
 }
 `;
 
 export function createRenderer(canvas) {
   const gl =
-    canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'default' }) ||
-    canvas.getContext('experimental-webgl', { alpha: false, antialias: false });
+    canvas.getContext('webgl', { alpha: false, antialias: true, powerPreference: 'high-performance' }) ||
+    canvas.getContext('experimental-webgl', { alpha: false, antialias: true });
   if (!gl) {
     throw new Error('WebGL indisponível neste navegador.');
   }
@@ -122,9 +242,9 @@ export function createRenderer(canvas) {
   }
   const U = {};
   for (const k of [
-    'uVP', 'uModel', 'uAnim', 'uMove', 'uPlayer',
-    'uTex', 'uTextured', 'uShadow', 'uGlow',
-    'uEye', 'uTint', 'uTintAmt', 'uCrack', 'uAlpha',
+    'uVP', 'uModel', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
+    'uTex', 'uTextured', 'uShadow', 'uGlow', 'uSky', 'uTime', 'uSpec',
+    'uEye', 'uTint', 'uTintAmt', 'uCrack', 'uAlpha', 'uKilnPos', 'uPortalPos',
   ]) {
     U[k] = gl.getUniformLocation(prog, k);
   }
@@ -159,9 +279,15 @@ export function createRenderer(canvas) {
   function draw(m, matrix, opts = {}) {
     gl.uniformMatrix4fv(U.uModel, false, matrix);
     gl.uniform1f(U.uPlayer, opts.player || 0);
+    gl.uniform1f(U.uAttack, opts.attack || 0);
+    gl.uniform1f(U.uStrike, opts.strike || 0);
+    gl.uniform1f(U.uHurt, opts.hurt || 0);
+    gl.uniform1f(U.uStun, opts.stun || 0);
     gl.uniform1f(U.uTextured, opts.textured || 0);
     gl.uniform1f(U.uShadow, opts.shadow || 0);
     gl.uniform1f(U.uGlow, opts.glow || 0);
+    gl.uniform1f(U.uSky, opts.sky || 0);
+    gl.uniform1f(U.uSpec, opts.spec || 0);
     gl.uniform1f(U.uTintAmt, opts.tintAmt || 0);
     gl.uniform1f(U.uCrack, opts.crack || 0);
     gl.uniform1f(U.uAlpha, opts.alpha !== undefined ? opts.alpha : 1.0);
@@ -198,8 +324,8 @@ export function createRenderer(canvas) {
   function resize() {
     const scale = Math.min(
       window.devicePixelRatio || 1,
-      1.2,
-      Math.sqrt(1100000 / Math.max(1, window.innerWidth * window.innerHeight))
+      1.35,
+      Math.sqrt(1450000 / Math.max(1, window.innerWidth * window.innerHeight))
     );
     const w = Math.max(1, Math.round(window.innerWidth * scale));
     const h = Math.max(1, Math.round(window.innerHeight * scale));
@@ -227,6 +353,13 @@ export function tri(b, p, q, r, c, n1, n2, n3) {
   vertex(b, p, n1 || n, c);
   vertex(b, q, n2 || n, c);
   vertex(b, r, n3 || n, c);
+}
+
+export function triCols(b, p, q, r, c1, c2, c3, n1, n2, n3) {
+  const n = norm(cross(sub(q, p), sub(r, p)));
+  vertex(b, p, n1 || n, c1);
+  vertex(b, q, n2 || n, c2);
+  vertex(b, r, n3 || n, c3);
 }
 
 export function ellipsoid(b, x, y, z, sx, sy, sz, hex, rot = 0, seg = 12, rings = 8, rough = 0.035) {
@@ -283,7 +416,7 @@ export function branch(b, a, z, r1, r2, h, seg = 10) {
 
 export function crystal(b, x, y, z, s, hex) {
   const c = typeof hex === 'string' ? color(hex) : hex;
-  const tip = c.map((v) => Math.min(1, v * 1.15));
+  const tip = c.map((v) => Math.min(1, v * 1.18));
   for (let j = 0; j < 6; j++) {
     const a = (j * TAU) / 6;
     const d = ((j + 1) * TAU) / 6;

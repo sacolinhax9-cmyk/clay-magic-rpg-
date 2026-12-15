@@ -231,17 +231,23 @@ async function boot() {
       }
     }
 
-    // ---- BIND CONTROLS (PC + MOBILE) ----
+    // ---- BIND CONTROLS (PC + MOBILE + FULL SHORTCUTS) ----
+    function triggerSkill(id, fn) {
+      sfx.unlock();
+      if (ui.isModalOpen) return;
+      if (fn()) ui.flashSkill(id);
+    }
+
     const skillBindings = [
-      ['spell', () => { sfx.unlock(); combat.castRasura(player); }],
-      ['dash', () => { sfx.unlock(); combat.castDash(player, getMoveInputDir()); }],
-      ['exile', () => { sfx.unlock(); combat.castExile(player); }],
-      ['ultimate', () => { sfx.unlock(); combat.castColapso(player); }],
+      ['spell', () => triggerSkill('spell', () => combat.castRasura(player))],
+      ['dash', () => triggerSkill('dash', () => combat.castDash(player, getMoveInputDir()))],
+      ['exile', () => triggerSkill('exile', () => combat.castExile(player))],
+      ['ultimate', () => triggerSkill('ultimate', () => combat.castColapso(player))],
     ];
     for (const [id, fn] of skillBindings) {
       $(id).onpointerdown = (e) => {
         e.preventDefault();
-        if (!ui.isModalOpen) fn();
+        fn();
       };
     }
     $('interact-btn').onpointerdown = (e) => {
@@ -250,7 +256,8 @@ async function boot() {
     };
     $('btn-altar-quick').onclick = () => {
       sfx.unlock();
-      ui.openAltar();
+      if (ui.isModalOpen) ui.closeModals();
+      else ui.openAltar();
     };
 
     window.addEventListener('keydown', (e) => {
@@ -259,19 +266,42 @@ async function boot() {
         ui.closeModals();
         return;
       }
+      if (e.code === 'KeyM' && !e.repeat) {
+        if (ui.isModalOpen) ui.closeModals();
+        else ui.openAltar();
+        return;
+      }
+      if (e.code === 'KeyV' && !e.repeat) {
+        $('btn-audio').click();
+        return;
+      }
       keys.add(e.code);
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') $('run').classList.add('active');
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
         e.preventDefault();
       }
       if (e.repeat || ui.isModalOpen) return;
-      if (e.code === 'Space') jump();
-      else if (e.code === 'KeyQ') combat.castRasura(player);
-      else if (e.code === 'KeyE') combat.castDash(player, getMoveInputDir());
-      else if (e.code === 'KeyR') combat.castExile(player);
-      else if (e.code === 'KeyF') combat.castColapso(player);
-      else if (e.code === 'KeyT' || e.code === 'Enter') triggerInteract();
+      if (e.code === 'Space') {
+        jump();
+        ui.flashSkill('jump');
+      } else if (e.code === 'KeyQ' || e.code === 'Digit1') {
+        triggerSkill('spell', () => combat.castRasura(player));
+      } else if (e.code === 'KeyE' || e.code === 'Digit2') {
+        triggerSkill('dash', () => combat.castDash(player, getMoveInputDir()));
+      } else if (e.code === 'KeyR' || e.code === 'Digit3') {
+        triggerSkill('exile', () => combat.castExile(player));
+      } else if (e.code === 'KeyF' || e.code === 'Digit4') {
+        triggerSkill('ultimate', () => combat.castColapso(player));
+      } else if (e.code === 'KeyT' || e.code === 'Enter') {
+        triggerInteract();
+      } else if (e.code === 'KeyC') {
+        $('settings').click();
+      }
     });
-    window.addEventListener('keyup', (e) => keys.delete(e.code));
+    window.addEventListener('keyup', (e) => {
+      keys.delete(e.code);
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') $('run').classList.remove('active');
+    });
     window.addEventListener('blur', () => {
       keys.clear();
       run = false;
@@ -481,45 +511,61 @@ async function boot() {
         lookY + Math.sin(pitch) * dist + sy,
         camZ + Math.cos(yaw) * Math.cos(pitch) * dist,
       ];
-      const vp = mul(perspective(PI / 3, canvas.width / canvas.height, 0.1, 80), look(eye, [camX, lookY, camZ]));
+      const vp = mul(perspective(PI / 3, canvas.width / canvas.height, 0.1, 140), look(eye, [camX, lookY, camZ]));
 
       // ---- RENDER SCENE ----
-      gl.clearColor(0.72, 0.81, 0.69, 1);
+      gl.clearColor(0.76, 0.86, 0.78, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
       gl.uniformMatrix4fv(U.uVP, false, vp);
       gl.uniform3fv(U.uEye, eye);
+      gl.uniform1f(U.uTime, time);
+      gl.uniform3f(U.uKilnPos, ALTAR_POS.x, H(ALTAR_POS.x, ALTAR_POS.z) + 1.0, ALTAR_POS.z);
+      gl.uniform3f(U.uPortalPos, PORTAL_POS.x, 1.3, PORTAL_POS.z);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, assets.mageTex);
       gl.uniform1i(U.uTex, 0);
 
+      // Atmospheric Clay Sky Dome (sunlit sky gradient + warm clay sun)
+      gl.depthMask(false);
+      renderer.draw(world.skyMesh, mat(eye[0], eye[1] - 4, eye[2]), { sky: 1 });
+      gl.depthMask(true);
+
+      // Drifting sculpted clay clouds
+      for (const cl of world.clouds) {
+        const a = cl.angle + time * cl.speed;
+        const cx = Math.cos(a) * cl.radius;
+        const cz = Math.sin(a) * cl.radius;
+        renderer.draw(world.cloudMesh, mat(cx, cl.y, cz, -a, cl.scale, cl.scale * 0.85, cl.scale), { glow: 0.18 });
+      }
+
       // Static forest terrain & props
-      renderer.draw(world.sceneMesh, identity, {});
+      renderer.draw(world.sceneMesh, identity, { spec: 0.15 });
 
       // Blender-sculpted Central Sculpting Table / Kiln Altar
       const altarY = H(ALTAR_POS.x, ALTAR_POS.z);
       renderer.draw(
         assets.mesa,
         mat(ALTAR_POS.x, altarY, ALTAR_POS.z, -0.45, 1.15, 1.15, 1.15),
-        { glow: 0.08 + Math.sin(time * 3.5) * 0.04 }
+        { glow: 0.12 + Math.sin(time * 4.5) * 0.05, spec: 0.35 }
       );
 
       // Blender-sculpted Elder NPC (Ancião Moldado)
       const elderY = H(ELDER_POS.x, ELDER_POS.z);
       const elderRot = Math.atan2(player.x - ELDER_POS.x, player.z - ELDER_POS.z);
       gl.uniform1f(U.uAnim, Math.floor(time * 2.5 * 12) / 12);
-      gl.uniform1f(U.uMove, 0.06);
+      gl.uniform1f(U.uMove, 0.08);
       renderer.draw(
         assets.anciao,
-        mat(ELDER_POS.x, elderY, ELDER_POS.z, elderRot, 1.52, 1.52, 1.52),
-        { player: 1, glow: 0.05 }
+        mat(ELDER_POS.x, elderY, ELDER_POS.z, elderRot, 1.54, 1.54, 1.54),
+        { player: 1, glow: 0.05, spec: 0.22 }
       );
       // Floating quest marker crystal above Elder when relevant
       if (!progression.state.quest.talkedElder || progression.fragmentCount() === 8) {
         renderer.draw(
           combat.fxMesh,
-          mat(ELDER_POS.x, elderY + 1.95 + Math.sin(time * 3.2) * 0.1, ELDER_POS.z, time * 2, 0.12, 0.16, 0.12),
-          { tint: [1.0, 0.85, 0.35], tintAmt: 0.9, glow: 0.85 }
+          mat(ELDER_POS.x, elderY + 1.98 + Math.sin(time * 3.2) * 0.1, ELDER_POS.z, time * 2, 0.12, 0.16, 0.12),
+          { tint: [1.0, 0.85, 0.35], tintAmt: 0.9, glow: 0.95 }
         );
       }
 
@@ -530,7 +576,7 @@ async function boot() {
           world.portalMesh,
           mat(PORTAL_POS.x, 1.08, PORTAL_POS.z, 0, 1.3, 1.18, 0.14),
           {
-            glow: 0.65 + Math.sin(time * 3) * 0.15,
+            glow: 0.72 + Math.sin(time * 3) * 0.16,
             tint: bossAlive ? [1.0, 0.42, 0.22] : [0.68, 0.52, 1.0],
             tintAmt: 0.55,
           }
@@ -553,21 +599,19 @@ async function boot() {
         }
       }
       for (const e of enemySys.enemies) {
-        if (!e.alive) continue;
-        const sr = e.isBoss ? 1.55 : 0.62;
+        if (!e.alive && !e.dying) continue;
+        const sr = (e.isBoss ? 1.58 : 0.65) * (e.dying ? 1 + (1 - e.deathTimer / 0.56) * 0.4 : 1);
         renderer.draw(world.shadowMesh, mat(e.x, H(e.x, e.z) + 0.045, e.z, 0, sr, 1, sr), { shadow: 1 });
-        // Lock-on ring around current auto-selected target
-        if (e.id === combat.state.targetId) {
+        if (e.alive && e.id === combat.state.targetId) {
           const lr = e.radius * 1.45 + Math.sin(time * 6) * 0.06;
           renderer.draw(world.groundRingMesh, mat(e.x, H(e.x, e.z) + 0.08, e.z, time, lr, 1, lr), {
-            glow: 0.9,
+            glow: 0.95,
             tint: e.cracks > 0 ? [0.95, 0.55, 1.0] : [1.0, 0.9, 0.55],
-            tintAmt: 0.75,
-            alpha: 0.78,
+            tintAmt: 0.78,
+            alpha: 0.82,
           });
         }
       }
-      // Enemy telegraphed AoE danger rings
       for (const tg of enemySys.telegraphs) {
         const prog = clamp(tg.t / tg.duration, 0, 1);
         const curR = tg.r * (0.28 + 0.72 * prog);
@@ -587,15 +631,28 @@ async function boot() {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
 
-      // Blender-sculpted Arcane Fragments
+      // Blender-sculpted Arcane Fragments (with crisp crystal sheen)
       for (let i = 0; i < world.fragments.length; i++) {
         const f = world.fragments[i];
         if (progression.state.fragments[f.id]) continue;
         renderer.draw(
           assets.fragmento,
-          mat(f.x, f.y + 0.18 + Math.sin(time * 2.6 + i) * 0.1, f.z, time * 1.0 + i, 0.82, 0.82, 0.82),
-          { glow: 0.32 }
+          mat(f.x, f.y + 0.18 + Math.sin(time * 2.6 + i) * 0.1, f.z, time * 1.0 + i, 0.85, 0.85, 0.85),
+          { glow: 0.36, spec: 0.95 }
         );
+      }
+
+      // Floating forest fireflies & arcane dust motes
+      for (const ff of world.fireflies) {
+        const fy = H(ff.x, ff.z) + ff.baseY + Math.sin(time * ff.speed + ff.phase) * 0.42;
+        const fx = ff.x + Math.cos(time * ff.speed * 0.7 + ff.phase) * 0.55;
+        const fz = ff.z + Math.sin(time * ff.speed * 0.6 + ff.phase) * 0.55;
+        const pulse = 0.042 + 0.02 * Math.sin(time * 4.0 + ff.phase);
+        renderer.draw(combat.fxMesh, mat(fx, fy, fz, time, pulse), {
+          tint: ff.color,
+          tintAmt: 0.95,
+          glow: 1.5,
+        });
       }
 
       // Raw Clay Drops
@@ -603,14 +660,14 @@ async function boot() {
         if (!d.active) continue;
         renderer.draw(
           world.clayDropMesh,
-          mat(d.x, d.y + Math.sin(time * 5 + d.x) * 0.05, d.z, time * 2.2, 1.1, 1.1, 1.1),
-          { glow: 0.35 }
+          mat(d.x, d.y + Math.sin(time * 5 + d.x) * 0.05, d.z, time * 2.2, 1.12, 1.12, 1.12),
+          { glow: 0.38, spec: 0.55 }
         );
       }
 
       // Player Character (Mage)
       const bob = Math.abs(Math.sin(player.phase)) * 0.055 * player.moving;
-      const syPlayer = 1.62 * (1 - 0.018 * Math.cos(player.phase * 2) * player.moving);
+      const syPlayer = 1.62 * (1 - 0.02 * Math.cos(player.phase * 2) * player.moving);
       gl.uniform1f(U.uAnim, Math.floor(player.phase * 12) / 12);
       gl.uniform1f(U.uMove, player.moving);
       renderer.draw(
@@ -619,35 +676,79 @@ async function boot() {
         {
           player: 1,
           textured: 1,
+          hurt: player.hitFlash > 0 ? player.hitFlash / 0.4 : 0,
           tint: [1.0, 0.35, 0.28],
           tintAmt: player.hitFlash > 0 ? 0.65 : 0,
           glow: player.invuln > 0.15 ? 0.25 : 0,
+          spec: 0.32,
         }
       );
 
-      // Enemies (Blender-sculpted Moldado Errante, Mago Rachado, Golem de Terracota!)
+      // Enemies (HQ Blender-sculpted + expressive per-enemy animations + clay death squash!)
       for (const e of enemySys.enemies) {
-        if (!e.alive) continue;
+        if (!e.alive && !e.dying) continue;
         const meshObj = assets[e.meshKey];
-        const squash = e.hitFlash > 0 ? 0.86 + 0.14 * (1 - e.hitFlash / 0.42) : 1;
-        const windupGlow = e.aiState === 'windup' ? 0.45 + Math.sin(time * 22) * 0.2 : 0;
-        const shellGleam = e.isBoss && e.shellActive ? 0.14 : 0;
-        const crackAmt = e.cracks / 3 + (e.isBoss && !e.shellActive ? 0.75 : 0);
+
+        if (e.dying) {
+          // Clay squash-and-crumble death animation
+          const pDeath = 1 - clamp(e.deathTimer / 0.56, 0, 1);
+          const sxz = e.scale * (1 + pDeath * 0.48);
+          const sy = e.scale * Math.max(0.06, 1 - pDeath * 0.94);
+          gl.uniform1f(U.uAnim, Math.floor(e.phase * 12) / 12);
+          gl.uniform1f(U.uMove, 0);
+          renderer.draw(
+            meshObj,
+            mat(e.x, H(e.x, e.z), e.z, e.rot + pDeath * 1.4, sxz, sy, sxz),
+            {
+              player: 0,
+              tint: [1.0, 0.72, 0.38],
+              tintAmt: pDeath * 0.75,
+              glow: 0.4 + pDeath * 0.8,
+              crack: 1.0,
+            }
+          );
+          continue;
+        }
+
+        const hurtRatio = e.hitFlash > 0 ? e.hitFlash / 0.45 : 0;
+        const squashY = 1 - hurtRatio * 0.12 - e.slamSquash * 0.26 + e.attackBlend * 0.08;
+        const stretchXZ = 1 + hurtRatio * 0.08 + e.slamSquash * 0.22;
+        const windupGlow = e.attackBlend * (0.42 + Math.sin(time * 22) * 0.18);
+        const shellGleam = e.isBoss && e.shellActive ? 0.16 : 0;
+        const crackAmt = e.cracks / 3 + (e.isBoss && !e.shellActive ? 0.78 : 0);
 
         gl.uniform1f(U.uAnim, Math.floor(e.phase * 12) / 12);
         gl.uniform1f(U.uMove, e.stun > 0 ? 0 : e.moving);
 
         renderer.draw(
           meshObj,
-          mat(e.x, H(e.x, e.z), e.z, e.rot, e.scale, e.scale * squash, e.scale),
+          mat(e.x, H(e.x, e.z) + e.hopY, e.z, e.rot, e.scale * stretchXZ, e.scale * squashY, e.scale * stretchXZ),
           {
-            player: 1,
+            player: e.animStyle,
+            attack: e.attackBlend,
+            strike: e.strikeBlend,
+            hurt: hurtRatio,
+            stun: e.stun > 0 ? 1 : 0,
             tint: e.hitFlash > 0 ? [1.0, 0.92, 0.8] : e.tint,
             tintAmt: e.hitFlash > 0 ? 0.55 : e.tintAmt,
             glow: (e.hitFlash > 0 ? 0.45 : 0.06) + windupGlow + shellGleam,
             crack: clamp(crackAmt, 0, 1),
+            spec: e.isBoss ? 0.55 : 0.35,
           }
         );
+
+        // Dizzy golden stars orbiting stunned enemy head
+        if (e.stun > 0) {
+          for (let s = 0; s < 3; s++) {
+            const sa = time * 5.2 + (s * TAU) / 3;
+            const sr = e.radius * 0.85;
+            renderer.draw(
+              combat.fxMesh,
+              mat(e.x + Math.cos(sa) * sr, H(e.x, e.z) + e.scale * 1.12, e.z + Math.sin(sa) * sr, sa, 0.075),
+              { tint: [1.0, 0.92, 0.36], tintAmt: 0.95, glow: 1.5 }
+            );
+          }
+        }
 
         // Visual orbiting Rachadura crack shards around marked enemies
         for (let k = 0; k < e.cracks; k++) {

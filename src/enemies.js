@@ -10,8 +10,9 @@ export const ENEMY_TEMPLATES = {
     kind: 'training',
     name: 'Mago de Treino',
     meshKey: 'magoRachado',
+    animStyle: 3,
     maxHp: 110,
-    scale: 1.55,
+    scale: 1.56,
     radius: 0.52,
     speed: 1.65,
     aggroRange: 9.5,
@@ -20,31 +21,33 @@ export const ENEMY_TEMPLATES = {
     damage: 10,
     clayDrop: 18,
     tint: [0.82, 0.78, 0.96],
-    tintAmt: 0.28,
+    tintAmt: 0.24,
     respawnTime: 0,
   },
   errante: {
     kind: 'errante',
     name: 'Moldado Errante',
     meshKey: 'errante',
+    animStyle: 2,
     maxHp: 95,
-    scale: 1.32,
+    scale: 1.36,
     radius: 0.55,
     speed: 2.35,
     aggroRange: 9.0,
-    attackRange: 2.3,
+    attackRange: 2.35,
     damage: 14,
     clayDrop: 12,
     tint: [0.55, 0.36, 0.28],
-    tintAmt: 0.08,
+    tintAmt: 0.04,
     respawnTime: 26,
   },
   rachado: {
     kind: 'rachado',
     name: 'Mago Rachado',
     meshKey: 'magoRachado',
+    animStyle: 3,
     maxHp: 85,
-    scale: 1.58,
+    scale: 1.60,
     radius: 0.5,
     speed: 1.9,
     aggroRange: 10.5,
@@ -53,16 +56,17 @@ export const ENEMY_TEMPLATES = {
     damage: 16,
     clayDrop: 15,
     tint: [0.6, 0.35, 0.8],
-    tintAmt: 0.05,
+    tintAmt: 0.03,
     respawnTime: 30,
   },
   golem: {
     kind: 'golem',
     name: 'Golem de Terracota',
     meshKey: 'golem',
+    animStyle: 4,
     isBoss: true,
     maxHp: 460,
-    scale: 2.85,
+    scale: 2.88,
     radius: 1.15,
     speed: 1.85,
     aggroRange: 14.0,
@@ -70,7 +74,7 @@ export const ENEMY_TEMPLATES = {
     damage: 24,
     clayDrop: 60,
     tint: [0.95, 0.45, 0.22],
-    tintAmt: 0.06,
+    tintAmt: 0.04,
     respawnTime: 0,
   },
 };
@@ -79,7 +83,6 @@ export function createEnemySystem(world, progression, callbacks) {
   const enemies = [];
   let nextId = 1;
 
-  // Object-pooled enemy projectiles
   const projectiles = Array.from({ length: PROJ_POOL_SIZE }, () => ({
     active: false,
     x: 0, y: 0, z: 0,
@@ -91,7 +94,6 @@ export function createEnemySystem(world, progression, callbacks) {
     color: [0.85, 0.42, 1.0],
   }));
 
-  // Object-pooled Raw Clay drops
   const clayDrops = Array.from({ length: DROP_POOL_SIZE }, () => ({
     active: false,
     x: 0, y: 0, z: 0,
@@ -100,7 +102,6 @@ export function createEnemySystem(world, progression, callbacks) {
     age: 0,
   }));
 
-  // Ground telegraph warnings (e.g. Golem slam or Errante lunge)
   const telegraphs = [];
 
   function spawnEnemy(kind, x, z, patrolRadius = 3.2) {
@@ -110,6 +111,7 @@ export function createEnemySystem(world, progression, callbacks) {
       kind: tpl.kind,
       name: tpl.name,
       meshKey: tpl.meshKey,
+      animStyle: tpl.animStyle,
       isBoss: !!tpl.isBoss,
       homeX: x,
       homeZ: z,
@@ -131,13 +133,20 @@ export function createEnemySystem(world, progression, callbacks) {
       respawnTime: tpl.respawnTime,
       respawnTimer: 0,
       alive: true,
+      dying: false,
+      deathTimer: 0,
       phase: Math.random() * TAU,
       moving: 0,
       hitFlash: 0,
       stun: 0,
-      cracks: 0,       // 0..3 Rachadura marks
+      cracks: 0,
       crackTimer: 0,
-      // AI state machine
+      // Expressive animation channels
+      attackBlend: 0,
+      strikeBlend: 0,
+      slamSquash: 0,
+      hopY: 0,
+      // AI state
       aiState: 'patrol',
       aiTimer: 1.0 + Math.random() * 1.5,
       patrolRadius,
@@ -145,7 +154,6 @@ export function createEnemySystem(world, progression, callbacks) {
       attackCD: 1.2 + Math.random() * 0.8,
       lungeDirX: 0,
       lungeDirZ: 0,
-      // Boss Hard Shell ("Casca Dura")
       shellActive: !!tpl.isBoss,
       shellBrokenTimer: 0,
       bossAttackIndex: 0,
@@ -156,16 +164,13 @@ export function createEnemySystem(world, progression, callbacks) {
 
   function populateForest() {
     enemies.length = 0;
-    // Act 1 tutorial enemy (only if not yet defeated)
     if (!progression.state.quest.trainingDefeated) {
       spawnEnemy('training', 0, -4.6, 1.4);
     }
-    // Patrolling Moldados Errantes (melee)
     spawnEnemy('errante', 6.4, 6.2, 2.8);
     spawnEnemy('errante', -6.8, 5.8, 2.8);
     spawnEnemy('errante', 8.4, -2.5, 2.5);
     spawnEnemy('errante', -7.8, -3.2, 2.6);
-    // Corrupted Magos Rachados (ranged)
     spawnEnemy('rachado', 5.2, -7.0, 2.2);
     spawnEnemy('rachado', -5.6, -6.8, 2.2);
     spawnEnemy('rachado', 0.5, 9.8, 2.4);
@@ -181,6 +186,8 @@ export function createEnemySystem(world, progression, callbacks) {
         z: PORTAL_POS.z + 2.6,
         hp: old.maxHp,
         alive: true,
+        dying: false,
+        deathTimer: 0,
         stun: 0,
         cracks: 0,
         shellActive: true,
@@ -188,6 +195,9 @@ export function createEnemySystem(world, progression, callbacks) {
         aiState: 'chase',
         attackCD: 1.8,
         hitFlash: 0,
+        attackBlend: 0,
+        strikeBlend: 0,
+        slamSquash: 0,
       });
       return old;
     }
@@ -198,8 +208,8 @@ export function createEnemySystem(world, progression, callbacks) {
     const existing = enemies.find((e) => e.kind === 'training');
     if (existing) {
       Object.assign(existing, {
-        x: 0, z: -4.6, hp: existing.maxHp, alive: true, stun: 0, cracks: 0, hitFlash: 0,
-        aiState: 'patrol', attackCD: 1.5,
+        x: 0, z: -4.6, hp: existing.maxHp, alive: true, dying: false, deathTimer: 0,
+        stun: 0, cracks: 0, hitFlash: 0, aiState: 'patrol', attackCD: 1.5,
       });
       return existing;
     }
@@ -248,6 +258,7 @@ export function createEnemySystem(world, progression, callbacks) {
     enemy.shellActive = false;
     enemy.shellBrokenTimer = 9.0;
     enemy.stun = Math.max(enemy.stun, 2.2);
+    enemy.slamSquash = 0.38;
     sfx.shellBreak();
     callbacks.onFloatingText?.(enemy.x, H(enemy.x, enemy.z) + 3.2, enemy.z, 'CASCA QUEBRADA!', '#ffd86b');
     callbacks.onNotice?.(`Casca do Golem quebrada (${reasonLabel})! Ataque agora!`);
@@ -267,13 +278,13 @@ export function createEnemySystem(world, progression, callbacks) {
         dmg *= 0.35;
         resisted = true;
       } else {
-        dmg *= 1.4; // exposed molten core bonus
+        dmg *= 1.4;
       }
     }
 
     const finalDmg = Math.max(1, Math.round(dmg));
     enemy.hp = Math.max(0, enemy.hp - finalDmg);
-    enemy.hitFlash = 0.42;
+    enemy.hitFlash = 0.45;
 
     if (opts.addCrack && enemy.hp > 0) {
       enemy.cracks = Math.min(3, enemy.cracks + opts.addCrack);
@@ -292,6 +303,8 @@ export function createEnemySystem(world, progression, callbacks) {
 
     if (enemy.hp <= 0) {
       enemy.alive = false;
+      enemy.dying = true;
+      enemy.deathTimer = 0.56;
       enemy.cracks = 0;
       enemy.respawnTimer = enemy.respawnTime;
       dropClay(enemy.x, enemy.z, enemy.clayDrop);
@@ -302,7 +315,6 @@ export function createEnemySystem(world, progression, callbacks) {
   }
 
   function update(dt, player, damagePlayer) {
-    // Update telegraphs
     for (let i = telegraphs.length - 1; i >= 0; i--) {
       const tg = telegraphs[i];
       tg.t += dt;
@@ -314,8 +326,16 @@ export function createEnemySystem(world, progression, callbacks) {
       }
     }
 
-    // Update enemies
     for (const e of enemies) {
+      if (e.dying) {
+        e.deathTimer -= dt;
+        if (e.deathTimer <= 0) {
+          e.dying = false;
+          e.deathTimer = 0;
+        }
+        continue;
+      }
+
       if (!e.alive) {
         if (e.respawnTime > 0) {
           e.respawnTimer -= dt;
@@ -327,6 +347,9 @@ export function createEnemySystem(world, progression, callbacks) {
             e.stun = 0;
             e.cracks = 0;
             e.aiState = 'patrol';
+            e.attackBlend = 0;
+            e.strikeBlend = 0;
+            e.slamSquash = 0;
           }
         }
         continue;
@@ -335,6 +358,7 @@ export function createEnemySystem(world, progression, callbacks) {
       e.hitFlash = Math.max(0, e.hitFlash - dt);
       e.stun = Math.max(0, e.stun - dt);
       e.attackCD = Math.max(0, e.attackCD - dt);
+      e.slamSquash = Math.max(0, e.slamSquash - dt * 1.8);
       if (e.cracks > 0) {
         e.crackTimer -= dt;
         if (e.crackTimer <= 0) e.cracks = 0;
@@ -347,77 +371,104 @@ export function createEnemySystem(world, progression, callbacks) {
         }
       }
 
+      // Smoothly decay animation channels
+      const targetAttack = e.aiState === 'windup' ? 1 : 0;
+      const targetStrike = e.aiState === 'lunge' ? 1 : 0;
+      e.attackBlend = mix(e.attackBlend, targetAttack, Math.min(1, dt * 8));
+      e.strikeBlend = mix(e.strikeBlend, targetStrike, Math.min(1, dt * 14));
+
       const dx = player.x - e.x;
       const dz = player.z - e.z;
       const dist = Math.hypot(dx, dz);
 
       if (e.stun > 0) {
         e.moving = mix(e.moving, 0, Math.min(1, dt * 8));
-        e.phase += dt * 1.5;
+        e.hopY = mix(e.hopY, 0, Math.min(1, dt * 10));
+        e.phase += dt * 4.5;
         continue;
       }
 
-      // Windup or active lunge
       if (e.aiState === 'windup') {
         e.rot = Math.atan2(dx, dz);
-        e.moving = 0.2;
+        e.moving = 0.25;
         e.aiTimer -= dt;
+        // Expressive telegraph lift
+        if (e.kind === 'rachado' || e.kind === 'training') {
+          e.hopY = mix(e.hopY, 0.28, Math.min(1, dt * 6));
+        } else if (e.isBoss) {
+          e.hopY = mix(e.hopY, 0.35, Math.min(1, dt * 4));
+        }
         if (e.aiTimer <= 0) {
           if (e.kind === 'errante') {
             e.aiState = 'lunge';
-            e.aiTimer = 0.32;
+            e.aiTimer = 0.34;
             const l = dist > 0.01 ? dist : 1;
             e.lungeDirX = dx / l;
             e.lungeDirZ = dz / l;
+            e.hopY = 0.22;
           } else if (e.kind === 'rachado' || e.kind === 'training') {
             const spd = e.kind === 'training' ? 4.4 : 5.6;
             fireProjectile(
               e.x,
-              H(e.x, e.z) + 1.15,
+              H(e.x, e.z) + 1.2,
               e.z,
               dx,
               dz,
               spd,
               e.damage,
-              e.kind === 'training' ? [0.76, 0.65, 1.0] : [0.92, 0.36, 1.0]
+              e.kind === 'training' ? [0.76, 0.65, 1.0] : [0.95, 0.38, 1.0]
             );
+            e.strikeBlend = 1.0;
             e.aiState = 'chase';
             e.attackCD = e.kind === 'training' ? 2.6 : 2.3;
           } else if (e.isBoss) {
+            e.slamSquash = 0.42;
+            e.hopY = 0;
             e.aiState = 'chase';
           }
         }
-        e.phase += dt * 12;
+        e.phase += dt * 13;
         continue;
       }
 
       if (e.aiState === 'lunge') {
         e.aiTimer -= dt;
-        const step = dt * 7.8;
+        e.hopY = Math.sin((e.aiTimer / 0.34) * Math.PI) * 0.36;
+        const step = dt * 8.0;
         const nx = clamp(e.x + e.lungeDirX * step, -WORLD_LIMIT, WORLD_LIMIT);
         const nz = clamp(e.z + e.lungeDirZ * step, -WORLD_LIMIT, WORLD_LIMIT);
         if (!world.collide(nx, e.z, e.radius * 0.7)) e.x = nx;
         if (!world.collide(e.x, nz, e.radius * 0.7)) e.z = nz;
         if (Math.hypot(player.x - e.x, player.z - e.z) < e.radius + 0.65 && player.jump < 0.75) {
           damagePlayer(e.damage, e.x, e.z);
+          e.slamSquash = 0.28;
           e.aiState = 'chase';
           e.attackCD = 1.85;
         }
         if (e.aiTimer <= 0) {
+          e.slamSquash = 0.22;
+          e.hopY = 0;
           e.aiState = 'chase';
           e.attackCD = 1.65;
         }
         e.moving = 1;
-        e.phase += dt * 16;
+        e.phase += dt * 18;
         continue;
       }
 
-      // Check aggro
+      // Return hop smoothly to grounded stride bounce
+      const strideHop =
+        e.kind === 'errante'
+          ? Math.abs(Math.sin(e.phase)) * 0.14 * e.moving
+          : e.isBoss
+          ? Math.abs(Math.sin(e.phase)) * 0.11 * e.moving
+          : Math.sin(e.phase * 0.75) * 0.05 + 0.06;
+      e.hopY = mix(e.hopY, strideHop, Math.min(1, dt * 9));
+
       const homeDist = Math.hypot(e.x - e.homeX, e.z - e.homeZ);
       const engaged = dist < e.aggroRange && (e.isBoss || homeDist < 12.5);
 
       if (!engaged) {
-        // Calm patrol around home clearing
         e.aiState = 'patrol';
         e.aiTimer -= dt;
         if (e.aiTimer <= 0) {
@@ -435,18 +486,19 @@ export function createEnemySystem(world, progression, callbacks) {
           const nz = clamp(e.z + (pdz / pd) * step, -WORLD_LIMIT, WORLD_LIMIT);
           if (!world.collide(nx, e.z, e.radius * 0.75)) e.x = nx;
           if (!world.collide(e.x, nz, e.radius * 0.75)) e.z = nz;
-          e.rot = Math.atan2(pdx, pdz);
-          e.moving = 0.5;
-          e.phase += dt * 6;
+          const targetRot = Math.atan2(pdx, pdz);
+          e.rot += Math.atan2(Math.sin(targetRot - e.rot), Math.cos(targetRot - e.rot)) * Math.min(1, dt * 8);
+          e.moving = mix(e.moving, 0.55, Math.min(1, dt * 8));
+          e.phase += dt * 7;
         } else {
-          e.moving = 0;
-          e.phase += dt * 2;
+          e.moving = mix(e.moving, 0, Math.min(1, dt * 6));
+          e.phase += dt * 2.4;
         }
         continue;
       }
 
-      // Engaged combat AI
-      e.rot = Math.atan2(dx, dz);
+      const targetRot = Math.atan2(dx, dz);
+      e.rot += Math.atan2(Math.sin(targetRot - e.rot), Math.cos(targetRot - e.rot)) * Math.min(1, dt * 10);
 
       if (e.kind === 'errante') {
         if (dist <= e.attackRange && e.attackCD <= 0) {
@@ -466,29 +518,28 @@ export function createEnemySystem(world, progression, callbacks) {
           const nz = clamp(e.z + (dz / dist) * step, -WORLD_LIMIT, WORLD_LIMIT);
           if (!world.collide(nx, e.z, e.radius * 0.75)) e.x = nx;
           if (!world.collide(e.x, nz, e.radius * 0.75)) e.z = nz;
-          e.moving = 0.9;
-          e.phase += dt * 10;
+          e.moving = mix(e.moving, 0.95, Math.min(1, dt * 8));
+          e.phase += dt * 11;
         }
       } else if (e.kind === 'rachado' || e.kind === 'training') {
-        // Keep comfortable casting range
         if (dist < e.preferredRange - 1.4) {
           const step = dt * e.speed * 0.8;
           const nx = clamp(e.x - (dx / dist) * step, -WORLD_LIMIT, WORLD_LIMIT);
           const nz = clamp(e.z - (dz / dist) * step, -WORLD_LIMIT, WORLD_LIMIT);
           if (!world.collide(nx, e.z, e.radius * 0.75)) e.x = nx;
           if (!world.collide(e.x, nz, e.radius * 0.75)) e.z = nz;
-          e.moving = 0.65;
+          e.moving = mix(e.moving, 0.7, Math.min(1, dt * 8));
         } else if (dist > e.preferredRange + 1.5) {
           const step = dt * e.speed;
           const nx = clamp(e.x + (dx / dist) * step, -WORLD_LIMIT, WORLD_LIMIT);
           const nz = clamp(e.z + (dz / dist) * step, -WORLD_LIMIT, WORLD_LIMIT);
           if (!world.collide(nx, e.z, e.radius * 0.75)) e.x = nx;
           if (!world.collide(e.x, nz, e.radius * 0.75)) e.z = nz;
-          e.moving = 0.75;
+          e.moving = mix(e.moving, 0.8, Math.min(1, dt * 8));
         } else {
-          e.moving = 0.15;
+          e.moving = mix(e.moving, 0.2, Math.min(1, dt * 6));
         }
-        e.phase += dt * (e.moving > 0.3 ? 8 : 2.5);
+        e.phase += dt * (e.moving > 0.3 ? 8.5 : 3.2);
 
         if (dist <= e.attackRange && e.attackCD <= 0) {
           e.aiState = 'windup';
@@ -499,7 +550,6 @@ export function createEnemySystem(world, progression, callbacks) {
         if (e.attackCD <= 0) {
           const pattern = e.bossAttackIndex++ % 2;
           if (pattern === 0 || dist < 4.0) {
-            // Telegraphed Terracotta Ground Slam AoE
             const slamRadius = phase2 ? 4.1 : 3.35;
             const slamX = e.x;
             const slamZ = e.z;
@@ -515,6 +565,7 @@ export function createEnemySystem(world, progression, callbacks) {
               duration: e.aiTimer,
               onTrigger: () => {
                 sfx.bossSlam();
+                e.slamSquash = 0.45;
                 callbacks.onShake?.(0.35);
                 callbacks.onBossSlamFX?.(slamX, slamZ, slamRadius);
                 const pd = Math.hypot(player.x - slamX, player.z - slamZ);
@@ -524,7 +575,6 @@ export function createEnemySystem(world, progression, callbacks) {
               },
             });
           } else {
-            // 3-way (or 5-way in phase 2) Terracotta Ember Volley
             const count = phase2 ? 5 : 3;
             const baseAng = Math.atan2(dx, dz);
             const spread = 0.34;
@@ -542,6 +592,7 @@ export function createEnemySystem(world, progression, callbacks) {
                 0.34
               );
             }
+            e.strikeBlend = 1.0;
             sfx.bossSlam();
             e.attackCD = phase2 ? 2.5 : 3.2;
           }
@@ -551,13 +602,12 @@ export function createEnemySystem(world, progression, callbacks) {
           const nz = clamp(e.z + (dz / dist) * step, -WORLD_LIMIT + 0.6, WORLD_LIMIT - 0.6);
           if (!world.collide(nx, e.z, e.radius * 0.6)) e.x = nx;
           if (!world.collide(e.x, nz, e.radius * 0.6)) e.z = nz;
-          e.moving = 0.85;
-          e.phase += dt * 7;
+          e.moving = mix(e.moving, 0.9, Math.min(1, dt * 8));
+          e.phase += dt * 7.5;
         }
       }
     }
 
-    // Update projectiles
     for (const pr of projectiles) {
       if (!pr.active) continue;
       pr.life += dt;
@@ -578,7 +628,6 @@ export function createEnemySystem(world, progression, callbacks) {
       }
     }
 
-    // Update Raw Clay drops (bounce + magnetic pickup)
     for (const d of clayDrops) {
       if (!d.active) continue;
       d.age += dt;

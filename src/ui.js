@@ -33,13 +33,31 @@ export function createUI(progression, callbacks) {
     floatingTexts.push({ wx, wy, wz, t: 0, life: 1.05, el });
   }
 
-  function setSkillButton(id, icon, name, cd, extra = '', disabled = false) {
-    const html = `<span>${icon}</span>${cd > 0 ? cd.toFixed(1) + 's' : name}${extra}`;
+  function setSkillButton(id, icon, name, cd, maxCd = 1, extra = '', disabled = false, hasMod = false) {
+    const btn = $(id);
+    const body = btn.querySelector('.skill-body');
+    const html = `<span>${icon}</span><b>${cd > 0 ? cd.toFixed(1) + 's' : name}</b>${extra}`;
     if (spellLabels[id] !== html) {
-      $(id).innerHTML = html;
+      body.innerHTML = html;
       spellLabels[id] = html;
     }
-    $(id).disabled = disabled || cd > 0;
+    btn.disabled = disabled || cd > 0;
+    const fill = btn.querySelector('.cd-fill');
+    if (fill) {
+      const pct = cd > 0 && maxCd > 0 ? Math.min(100, (cd / maxCd) * 100) : 0;
+      fill.style.height = `${pct.toFixed(1)}%`;
+    }
+    btn.classList.toggle('has-mod', hasMod);
+    const dot = btn.querySelector('.mod-dot');
+    if (dot) dot.textContent = hasMod ? '⚡' : '';
+  }
+
+  function flashSkill(id) {
+    const btn = $(id);
+    if (!btn) return;
+    btn.classList.add('flash');
+    clearTimeout(btn._flashTimer);
+    btn._flashTimer = setTimeout(() => btn.classList.remove('flash'), 170);
   }
 
   function updateHUD(player, combat, enemySys) {
@@ -54,19 +72,22 @@ export function createUI(progression, callbacks) {
     $('quest-act').textContent = q.actLabel;
     $('quest-obj').textContent = q.objective;
 
-    // Skills
+    // Skills with hotkey badges, cooldown fill & equipped modifier indicators
+    const mods = progression.state.modifiersEquipped;
     const locked = !!combat.state.ultimate || activeModal !== null;
-    setSkillButton('spell', '◈', 'RASURA', combat.state.rasuraCD, '', locked);
+    setSkillButton('spell', '◈', 'RASURA', combat.state.rasuraCD, 1.35 * derived.cdMult, '', locked, mods.rasuraPerfurante);
     setSkillButton(
       'dash',
       '»',
       'AVANÇO',
       combat.state.dashRecharge,
+      derived.dashRechargeTime,
       combat.state.dashRecharge ? '' : `<small>${combat.state.dashCharges}/5</small>`,
-      locked || combat.state.dashLock > 0
+      locked || combat.state.dashLock > 0,
+      mods.avancoExplosivo
     );
-    setSkillButton('exile', '↗', 'EXÍLIO', combat.state.exileCD, '', locked);
-    setSkillButton('ultimate', '✦', 'COLAPSO', combat.state.ultimateCD, '', locked);
+    setSkillButton('exile', '↗', 'EXÍLIO', combat.state.exileCD, 5.4 * derived.cdMult, '', locked, mods.exilioGravitacional);
+    setSkillButton('ultimate', '✦', 'COLAPSO', combat.state.ultimateCD, 15.5 * derived.cdMult, '', locked, false);
 
     // Boss bar
     const boss = enemySys.enemies.find((e) => e.isBoss && e.alive);
@@ -305,7 +326,7 @@ export function createUI(progression, callbacks) {
 
   $('btn-audio').onclick = () => {
     const muted = sfx.toggleMute();
-    $('btn-audio').textContent = muted ? 'Som ✕' : 'Som ♪';
+    $('btn-audio').innerHTML = muted ? 'Som ✕ <kbd>V</kbd>' : 'Som ♪ <kbd>V</kbd>';
   };
 
   return {
@@ -314,6 +335,7 @@ export function createUI(progression, callbacks) {
     },
     notice,
     spawnFloatingText,
+    flashSkill,
     updateHUD,
     setInteractPrompt,
     updateProjections,

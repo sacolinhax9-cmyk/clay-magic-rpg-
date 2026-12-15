@@ -46,9 +46,9 @@
           </div>
         </div>
         <div class="top-tools">
-          <button id="btn-altar-quick" class="tool-btn" title="Abrir Mesa de Escultura">Mesa ⚒</button>
-          <button id="settings" class="tool-btn">Câmera ↻</button>
-          <button id="btn-audio" class="tool-btn">Som ♪</button>
+          <button id="btn-altar-quick" class="tool-btn" title="Abrir Mesa de Escultura (M)">Mesa ⚒ <kbd>M</kbd></button>
+          <button id="settings" class="tool-btn" title="Centralizar Câmera (C)">Câmera ↻ <kbd>C</kbd></button>
+          <button id="btn-audio" class="tool-btn" title="Alternar Som (V)">Som ♪ <kbd>V</kbd></button>
           <div id="fps"></div>
         </div>
       </div>
@@ -72,14 +72,14 @@
       <div class="joy" id="joy"><div id="knob"></div></div>
       <div class="buttons">
         <div class="magicpad">
-          <button id="spell" class="magic"><span>◈</span>RASURA</button>
-          <button id="dash" class="magic"><span>»</span>AVANÇO <small id="charges">5/5</small></button>
-          <button id="exile" class="magic"><span>↗</span>EXÍLIO</button>
-          <button id="ultimate" class="magic"><span>✦</span>COLAPSO</button>
+          <button id="spell" class="magic" data-key="Q"><kbd class="hotkey">Q</kbd><i class="mod-dot"></i><div class="cd-fill"></div><div class="skill-body"><span>◈</span><b>RASURA</b></div></button>
+          <button id="dash" class="magic" data-key="E"><kbd class="hotkey">E</kbd><i class="mod-dot"></i><div class="cd-fill"></div><div class="skill-body"><span>»</span><b>AVANÇO</b><small id="charges">5/5</small></div></button>
+          <button id="exile" class="magic" data-key="R"><kbd class="hotkey">R</kbd><i class="mod-dot"></i><div class="cd-fill"></div><div class="skill-body"><span>↗</span><b>EXÍLIO</b></div></button>
+          <button id="ultimate" class="magic" data-key="F"><kbd class="hotkey">F</kbd><i class="mod-dot"></i><div class="cd-fill"></div><div class="skill-body"><span>✦</span><b>COLAPSO</b></div></button>
         </div>
         <div class="physical">
-          <button id="run"><span>»</span>CORRER</button>
-          <button id="jump"><span>↑</span>PULAR</button>
+          <button id="run"><kbd class="hotkey">SHIFT</kbd><span>»</span>CORRER</button>
+          <button id="jump"><kbd class="hotkey">ESPAÇO</kbd><span>↑</span>PULAR</button>
         </div>
       </div>
     </div>

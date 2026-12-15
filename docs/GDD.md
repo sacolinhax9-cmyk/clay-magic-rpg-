@@ -1,6 +1,7 @@
 # Clay Magic — Os Moldados (Game Design Document)
 
-**Versão Base:** Alpha 0.4 (`legacy/Clay_Magic_Alpha_0_4.html`)  
+**Versão Base:** Alpha 0.4 → Beta 0.7 (WebGL1 modular + Blender 5.2)  
+**Direção de Arte Travada:** *Stop-Motion Massinha Fosca* (acabamento aveludado de argila moldada à mão, granulação tátil, iluminação suave de diorama pastel, animação quantizada em 12 fps e brilho reservado apenas aos cristais arcanos/runas)  
 **Gênero:** Action RPG 3D de Exploração e Combate em Zonas  
 **Plataforma:** Navegador Web (PC e Mobile via WebGL)  
 **Referências de Escopo:** *Zelda* clássico, *Tunic*, *Hades* (adaptado para 3D leve)

@@ -245,6 +245,20 @@ header {
   font-size: 11px;
   padding: 7px 11px;
   border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tool-btn kbd {
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 240, 196, 0.22);
+  border: 1px solid rgba(255, 240, 196, 0.45);
+  color: #ffe9ad;
 }
 
 #fps {
@@ -405,12 +419,14 @@ button:active,
 .magicpad {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  gap: 8px;
 }
 
 .magicpad button.magic {
-  width: 84px;
-  height: 64px;
+  position: relative;
+  overflow: hidden;
+  width: 94px;
+  height: 70px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -419,15 +435,82 @@ button:active,
   font-size: 10px;
   line-height: 1.1;
   padding: 5px;
-  border-radius: 15px;
-  background: rgba(79, 62, 120, 0.88);
-  border-color: #c6a7ff;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(96, 74, 146, 0.92), rgba(62, 46, 102, 0.92));
+  border-color: #d6bcff;
   white-space: nowrap;
+}
+
+.magicpad button.magic .skill-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+
+.magicpad button.magic .cd-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: rgba(14, 12, 22, 0.58);
+  pointer-events: none;
+  z-index: 1;
+  transition: height 0.08s linear;
+}
+
+.hotkey {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  z-index: 3;
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: rgba(20, 26, 22, 0.85);
+  border: 1px solid rgba(255, 240, 190, 0.65);
+  color: #ffe9a8;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.mod-dot {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  z-index: 3;
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1;
+  color: #a9ffcf;
+  text-shadow: 0 0 6px #4dff9e;
+  display: none;
+}
+
+.magicpad button.magic.has-mod .mod-dot {
+  display: block;
+}
+
+.magicpad button.magic.flash {
+  transform: scale(0.94);
+  box-shadow: 0 0 16px rgba(255, 232, 150, 0.95), 0 2px 0 rgba(34, 52, 40, 0.6);
+  border-color: #fff6cf !important;
 }
 
 .magicpad button span {
   font-size: 21px;
   line-height: 1;
+}
+
+.magicpad button b {
+  font-size: 9.5px;
+  letter-spacing: 0.4px;
 }
 
 .magicpad button small {
@@ -436,22 +519,22 @@ button:active,
 }
 
 .magicpad #dash {
-  background: rgba(39, 92, 108, 0.88);
+  background: linear-gradient(180deg, rgba(46, 112, 130, 0.92), rgba(30, 74, 90, 0.92));
   border-color: #93e9ff;
 }
 
 .magicpad #exile {
-  background: rgba(108, 70, 93, 0.88);
+  background: linear-gradient(180deg, rgba(132, 82, 114, 0.92), rgba(88, 52, 76, 0.92));
   border-color: #ffa2db;
 }
 
 .magicpad #ultimate {
-  background: rgba(132, 96, 48, 0.92);
+  background: linear-gradient(180deg, rgba(162, 114, 52, 0.95), rgba(112, 74, 34, 0.95));
   border-color: #ffe8a1;
 }
 
 .magicpad button:disabled {
-  opacity: 0.48;
+  opacity: 0.68;
   transform: none;
 }
 
@@ -463,17 +546,28 @@ button:active,
 
 #jump,
 #run {
-  width: 68px;
-  height: 68px;
+  position: relative;
+  width: 72px;
+  height: 70px;
   display: grid;
   place-content: center;
   gap: 2px;
-  font-size: 10px;
+  font-size: 9.5px;
+  padding-top: 16px;
 }
 
 #run {
-  width: 60px;
-  height: 60px;
+  width: 66px;
+  height: 64px;
+}
+
+#jump .hotkey,
+#run .hotkey {
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 8px;
+  padding: 2px 4px;
 }
 
 #jump span,
