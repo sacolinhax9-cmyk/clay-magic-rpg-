@@ -1,6 +1,6 @@
 import { matTRS, mix, smooth } from './math.js';
 import { nexusMotion, waistShader, walkTorso } from './locomotion.js';
-import { meleePose } from './melee-pose.js';
+import { nexusComboPose } from './nexus-combo.js';
 import { nexusCastPose, nexusRecoil, nexusSupportFoot } from './nexus-pose.js';
 
 export function createOriginalNexus(renderer, assets, nexusInfo) {
@@ -78,6 +78,15 @@ async function loadOriginalNexus(blob, profile='original'){
       upper=waistRotate(upper-hinge,turn)+hinge;
       pn=waistRotate(pn,turn);
     }
+    // Only the low rear garment yields when a heel sweeps back. The
+    // calibrated bind-space mask excludes the boots and the staff.
+    if (pos.z<-.074 && y<.40) {
+      float rearStep=max(0.,-mix(feet.x,feet.z,bootSide));
+      float drape=smoothstep(.074,.128,-pos.z)*(1.-smoothstep(.19,.40,y))*(1.-prop);
+      float clearance=smoothstep(.043,.102,rearStep);
+      float behind=-.080-rearStep;
+      upper.z-=drape*clearance*min(.20,max(0.,upper.z-behind));
+    }
     if (abs(walkBody.x)+abs(walkBody.y)+abs(walkBody.z)+abs(walkBody.w)>.0001) {
       // Use the undistorted mesh height: passing through a lifted stride
       // cannot bring a boot into the thorax mask. The outboard grip and
@@ -106,7 +115,7 @@ async function loadOriginalNexus(blob, profile='original'){
  function draw(p,time,action,progress,vp,eye){
   const n=nexusOriginal;if(!n)return false;
   const m=nexusMotion(p,time);
-  const cast=nexusCastPose(action,progress), strike=meleePose(action,progress), recoil=nexusRecoil(p);
+  const cast=nexusCastPose(action,progress), strike=nexusComboPose(action,progress,p.visualCombo), recoil=nexusRecoil(p);
   const l=nexusSupportFoot(m.left,-1,cast,strike,m.air), r=nexusSupportFoot(m.right,1,cast,strike,m.air);
   const locomote=1-Math.max(strike.weight,cast.duet);
   const walk=action?null:walkTorso(p,time);
@@ -119,16 +128,16 @@ async function loadOriginalNexus(blob, profile='original'){
   const model=matTRS(p.x,p.y,p.z,0,p.rot,0,1.62,1.62,1.62);
   gl.useProgram(n.program);
   gl.uniform3f(n.un.staff,
-    -.42*strike.load+.61*strike.hit+.33*strike.follow+.55*cast.staffPitch+.18*cast.staffElbow+.15*recoil,
-    .21*strike.load-.17*strike.hit-.23*strike.follow+.62*cast.staffYaw,
-    -.16*strike.load+.27*strike.follow+.34*cast.staffLateral);
+    strike.staffPitch+.55*cast.staffPitch+.18*cast.staffElbow+.15*recoil,
+    strike.staffYaw+.62*cast.staffYaw,
+    strike.staffRoll+.34*cast.staffLateral);
   gl.uniform3f(n.un.freeArm,.37*cast.offPitch+.15*cast.offElbow+.18*recoil+freeSwing,0,-.38*cast.offLateral-.11*airEase);
   gl.uniform2f(n.un.footSide,l.lateral*.34,r.lateral*.34);
   gl.uniform2f(n.un.toes,l.toe*.78,r.toe*.78);
-  gl.uniform2f(n.un.cape,.57*cast.capePitch+.22*(m.cape+.21)-.16*strike.follow-.18*recoil-.052*Math.sin(p.phase-1.18)*run,.53*cast.capeRoll+.046*runner);
-  gl.uniform4f(n.un.body,m.pitch*locomote+cast.pitch-.32*strike.load+.38*strike.hit+.19*strike.follow-.24*recoil,
-    m.yaw*locomote+strike.turn+cast.yaw,m.roll*locomote+.12*strike.load-.14*strike.follow+cast.roll-.10*recoil,
-    (m.bob*locomote+cast.bob-.09*strike.load-.045*strike.hit-.045*recoil)/1.62);
+  gl.uniform2f(n.un.cape,.57*cast.capePitch+.22*(m.cape+.21)+(.20*m.run+.025)*m.ground*locomote-.16*strike.follow-.18*recoil-.052*Math.sin(p.phase-1.18)*run,.53*cast.capeRoll+.046*runner);
+  gl.uniform4f(n.un.body,m.pitch*locomote+cast.pitch+strike.bodyPitch-.24*recoil,
+    m.yaw*locomote+strike.turn+cast.yaw,m.roll*locomote+strike.bodyRoll+cast.roll-.10*recoil,
+    (m.bob*locomote+cast.bob+strike.bodyBob-.045*recoil)/1.62);
   gl.uniform4f(n.un.walkBody,(walk?.pitch||0)+.032*Math.cos(p.phase*2-.32)*run,
     (walk?.yaw||0)+.048*runner,(walk?.roll||0)-.046*Math.cos(p.phase-.58)*run,
     ((walk?.lateral||0)-.026*Math.cos(p.phase-.24)*run)/1.62);

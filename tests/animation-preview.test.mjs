@@ -5,14 +5,16 @@ import {MELEE_CONTACT} from '../src/melee-pose.js';
 import {computeEnemyPoses} from '../src/enemy_anim.js';
 import {nexusMotion} from '../src/locomotion.js';
 
-test('preview plays each mage combo beat on the same gameplay contact frame',()=>{
- for(let i=0;i<3;i++){
-  const f=previewFrame('melee',i*.72+ACTION_DURATION.melee*MELEE_CONTACT,0,'mage');
-  assert.equal(f.action,'melee');
-  assert.equal(f.pose.visualCombo,i);
-  assert.ok(Math.abs(f.progress-MELEE_CONTACT)<1e-9);
+test('preview plays each Mage and Nexus combo beat on the same gameplay contact frame',()=>{
+ for(const hero of ['mage','nexus']){
+  for(let i=0;i<3;i++){
+   const f=previewFrame('melee',i*.72+ACTION_DURATION.melee*MELEE_CONTACT,0,hero);
+   assert.equal(f.action,'melee');
+   assert.equal(f.pose.visualCombo,i);
+   assert.ok(Math.abs(f.progress-MELEE_CONTACT)<1e-9);
+  }
+  assert.equal(previewFrame('melee',.58,0,hero).action,null);
  }
- assert.equal(previewFrame('melee',.58).action,null);
 });
 test('skill previews, climb, fall and recovery have distinct phases',()=>{
  for(const key of ['spell','dash','exile','ultimate']){

@@ -4,7 +4,7 @@ import { H } from './world.js';
 import { sfx } from './audio.js';
 
 export const NEXUS_SKILLS = {
-  melee: { name: 'Cajado', fullName: 'Golpe do Vazio', description: 'Golpe curto com o cajado.' },
+  melee: { name: 'Cajado', fullName: 'Golpe do Vazio', description: 'Encadeie três golpes: varrida, volta e pancada de cima.' },
   spell: { name: 'Abismo', fullName: 'Semente do Abismo', description: 'Atrai inimigos, machuca aos poucos e explode.', cooldown: 8 },
   dash: { name: 'Órbita', fullName: 'Órbita Gravitacional', description: 'Avança, arrasta os inimigos próximos e os repele.', cooldown: 4 },
   exile: { name: 'Massa', fullName: 'Massa Infinita', description: 'Prende e arremessa um alvo.', cooldown: 12 },

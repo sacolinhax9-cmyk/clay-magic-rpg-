@@ -1,4 +1,4 @@
-import { previewFrame } from './animation-preview.js';
+import { previewFrame } from './animation-preview.js?v=026';
 import { H } from './world.js';
 import { blank, branch, crystal, discRing, ellipsoid, vertex } from './gl.js';
 import { color, createRng, identity, look, mat, mul, perspective, TAU } from './math.js';

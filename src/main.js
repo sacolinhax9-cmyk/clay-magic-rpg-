@@ -3,8 +3,9 @@ import { createGardenBloom } from './garden-bloom.js';
 import { createMageMotion } from './mage-motion.js?v=025';
 import { createSpellVFX } from './spell-vfx.js';
 import { takeoffSource, updateGait, updatePivot } from './locomotion.js';
-import { createNexusEffectModel, createNexus } from './nexus.js';
-import { createOriginalNexus } from './nexus-original.js?v=024';
+import { createNexusEffectModel, createNexus } from './nexus.js?v=026';
+import { createOriginalNexus } from './nexus-original.js?v=026';
+import { createNexusCombo } from './nexus-combo.js?v=026';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective } from './math.js';
 import { createRenderer } from './gl.js?v=025';
 import { loadAllAssets } from './glb.js';
@@ -12,14 +13,14 @@ import { ALTAR_POS, ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, createWorld } from '.
 import { createProgression } from './progression.js';
 import { createTraining } from './training.js';
 import { MELEE_CONTACT } from './melee-pose.js';
-import { ACTION_DURATION, recoilAt } from './animation-preview.js';
+import { ACTION_DURATION, recoilAt } from './animation-preview.js?v=026';
 import { createEnemySystem } from './enemies.js';
 import { drawArticulatedEnemy } from './enemy_anim.js';
 import { createCombatSystem } from './combat.js';
 import { createUI } from './ui.js';
 import { createEnxerto } from './enxerto.js';
-import { loadCogumela } from './cogumela.js?v=025';
-import { createStage, makeShrine, SHRINE } from './stage.js';
+import { loadCogumela } from './cogumela.js?v=026';
+import { createStage, makeShrine, SHRINE } from './stage.js?v=026';
 import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js';
 import { sfx } from './audio.js';
 
@@ -60,6 +61,7 @@ async function boot() {
     let drawStage = null;
     let action = null;
     let meleeImpacts = 0;
+    const nexusCombo = createNexusCombo();
     const training = createTraining(progression, got=>{
       if(got){healPlayerFull();sfx.fragment();}
       ui?.notice(got?'Treino concluído! Fragmento da Clareira: +15 PV Máx.':'Treino concluído! Você já tem o Fragmento da Clareira.',3800);
@@ -132,6 +134,7 @@ async function boot() {
       player.z = res.z;
 
       if (player.hp <= 0) {
+        nexusCombo.reset();
         // Respawn safely at the Sculpting Altar with full HP (keeps RPG progress!)
         player.x = 0.5;
         player.z = 2.2;
@@ -218,6 +221,7 @@ async function boot() {
         progression.reset();
         graft.reset();
         nexus.reset();
+        nexusCombo.reset();
         trails.reset();
         blooms.reset();
         combat.reset();
@@ -311,6 +315,7 @@ async function boot() {
       document.body.toggleAttribute('data-nexus-blocked',hero==='nexus'&&!original.ready);
       progression.save();
       action = null;
+      nexusCombo.reset();
       sfx.upgrade();
       ui.notice(HEROES[hero].name + ' · ' + HEROES[hero].type, 1500);
     }, hero => hero !== 'nexus' || original.ready);
@@ -396,14 +401,17 @@ async function boot() {
     };
     const durations = ACTION_DURATION;
     const shortcuts = new Map(['spell', 'dash', 'exile', 'ultimate', 'melee'].map((id, i) => ['Digit' + (i + 1), id]));
-    function useSkill(id,contact=false) {
+    function useSkill(id,contact=false,fromBuffer=false) {
       if(usingNexus()&&!original.ready)return;
       if (ui.isModalOpen || menu.isOpen) return;
       if(id==='melee'&&!contact){
         const hero=progression.state.character;
+        if(hero==='nexus'&&!fromBuffer)nexusCombo.press();
         const cd=hero==='cogumela'?graft.state.cd.melee:hero==='nexus'?nexus.state.cd.melee:combat.state.meleeCD;
         if(action?.id==='melee'||cd>0||combat.state.ultimate||
           (hero==='nexus'&&nexus.state.fields.some(f=>f.id==='ultimate'&&f.t<.75)))return;
+        const combo=hero==='nexus'?nexusCombo.take():hero==='mage'?combat.state.combo:0;
+        if(combo===null)return;
         let nearby=enemySys.enemies.filter(e=>e.alive&&Math.abs(player.y-H(e.x,e.z))<e.scale+.1&&
           Math.hypot(e.x-player.x,e.z-player.z)<2.25).sort((a,b)=>
           Math.hypot(a.x-player.x,a.z-player.z)-Math.hypot(b.x-player.x,b.z-player.z))[0];
@@ -412,7 +420,7 @@ async function boot() {
           if(d>.01&&!world.tracePath(player.x,player.z,x/d,z/d,Math.max(0,d-nearby.radius),{radius:.08,curY:player.y}).hitObstacle)
             player.rot=Math.atan2(x,z);
         }
-        action={id,progress:0,hit:false,hero,combo:hero==='mage'?combat.state.combo:0};
+        action={id,progress:0,hit:false,hero,combo};
         ui.flashSkill(id);
         return;
       }
@@ -428,7 +436,10 @@ async function boot() {
       const target=preferred||enemySys.enemies.find(e=>e.alive&&e.id===targetId);
       const ok = hero==='cogumela' ? graft.cast(id, player, dir) : hero==='nexus' ? nexus.cast(id, player, dir, preferred) : mageSkills[id](player, dir, preferred);
       if (ok) {
-        if(!contact)action = { id, progress: 0 };
+        if(!contact){
+          if(hero==='nexus')nexusCombo.reset();
+          action = { id, progress: 0 };
+        }
         else meleeImpacts++;
         const f=hero==='nexus'?nexus.state.fields.findLast(e=>e.id===id):null;
         let tx=target?.x??player.x+Math.sin(player.rot)*2.5;
@@ -521,6 +532,7 @@ async function boot() {
       keys.clear();
       runPointers.clear();
       meleePointer = null;
+      nexusCombo.reset();
       joyId = null;
       player.pivot = null;
       joyX = joyY = 0;
@@ -647,6 +659,7 @@ async function boot() {
       const derived = progression.getDerivedStats();
 
       if (!ui.isModalOpen && (!isNexus || original.ready)) {
+        if(isNexus)nexusCombo.update(dt);
         // Player movement
         let ix = joyX + (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
         let iz = -joyY + (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
@@ -746,7 +759,9 @@ async function boot() {
           const dummy=enemySys.enemies.find(e=>e.kind==='training'&&e.alive);
           if(dummy)training.skill('cogumela','ultimate',graft.state.garden.caught.has(dummy.id));
         }
-        if (meleePointer !== null || keys.has('KeyJ') || keys.has('Digit5')) useSkill('melee');
+        if(isNexus){
+          if(nexusCombo.pending)useSkill('melee',false,true);
+        }else if (meleePointer !== null || keys.has('KeyJ') || keys.has('Digit5')) useSkill('melee');
         enemySys.update(dt, player, damagePlayer);
       }
 
@@ -989,7 +1004,7 @@ async function boot() {
 
       // Telemetry hook for automated QA
       window.__game = {
-        version: 'Beta 0.25',
+        version: 'Beta 0.26',
         meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,
         danger:enemySys.telegraphs.map(t=>[t.x,t.z,t.r,t.t,t.duration,!!t.training]),
         pivotAge:player.pivot?.age??null, pivotSupport:player.pivot?.side??null, facing:player.rot,

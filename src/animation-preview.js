@@ -12,7 +12,7 @@ export function previewFrame(id, elapsed, angle = 0, hero = 'mage') {
   const air=jump&&t<fly;
   const landAge=jump&&!air?t-fly:1;
   const visualRecoil=id==='hit'?recoilAt(t):0;
-  const duel=hero==='mage'&&id==='melee';
+  const duel=(hero==='mage'||hero==='nexus')&&id==='melee';
   const repeat=duel?seconds%2.52:seconds%1.72;
   const visualCombo=duel?Math.min(2,Math.floor(repeat/.72)):0;
   const actionTime=duel?repeat-.72*visualCombo:repeat;

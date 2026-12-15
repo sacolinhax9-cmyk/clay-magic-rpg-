@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {cogumelaCapLag,cogumelaChestMotion} from '../src/cogumela.js';
+import {cogumelaCapLag,cogumelaChestMotion,cogumelaWeightTransfer} from '../src/cogumela.js';
 
 test('Cogumela chest follows the middle spine instead of rotating as one rigid piece',()=>{
  const a=cogumelaChestMotion(.14,1);
@@ -10,6 +10,20 @@ test('Cogumela chest follows the middle spine instead of rotating as one rigid p
  assert.ok(b.middle[1]>0);
  assert.ok(Math.abs(b.chest[1])<1e-8);
  assert.ok(Object.values(cogumelaChestMotion(2,0)).flat().every(v=>v===0));
+});
+
+test('Cogumela shifts her waist and swings either arm against the matching foot',()=>{
+ const rightLeads={left:{forward:-.39},right:{forward:.36}};
+ const reversed={left:rightLeads.right,right:rightLeads.left};
+ const a=cogumelaWeightTransfer(.30,.98,rightLeads,-.044,1);
+ const b=cogumelaWeightTransfer(Math.PI+.30,.98,reversed,.044,1);
+ assert.ok(a.side<-.05&&b.side>.05);
+ assert.ok(a.freeArm>.45&&a.gripArm<-.27);
+ assert.ok(b.freeArm<-.45&&b.gripArm>.27);
+ assert.ok(Math.sign(a.wrist)===-Math.sign(a.gripArm));
+ assert.ok(Math.abs(a.wrist)<Math.abs(a.gripArm));
+ assert.ok(Object.values(cogumelaWeightTransfer(.30,0,rightLeads,0,1)).every(v=>v===0));
+ assert.ok(Object.values(cogumelaWeightTransfer(.30,.98,rightLeads,0,0)).every(v=>v===0));
 });
 
 test('Cogumela cap carries stride into takeoff and eases into landing',()=>{

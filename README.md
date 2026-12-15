@@ -141,3 +141,7 @@ A edição leve inclui uma cópia otimizada do mesmo Nexus: cerca de 380 mil tri
 ## Beta 0.25
 
 O Mago conserva a capa comprida e a passada original, com as pernas visíveis apenas abaixo da abertura da barra. Na Cogumela, a coluna, o peito e o chapéu acompanham a passada em tempos levemente diferentes. Controles, velocidade, modelos e combate não mudaram.
+
+## Beta 0.26
+
+A Cogumela usa uma transferência de peso na cintura e balanço de braços em oposição aos pés. A barra traseira da capa do Nexus acompanha a passada sem mudar o modelo. O cajado do Nexus tem uma sequência de três golpes: varrida, revés e golpe descendente. O dano, o alcance, o tempo de recuperação e as habilidades não mudaram.

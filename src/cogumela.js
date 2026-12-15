@@ -136,6 +136,8 @@ function createRig(gltf, skin, inverseBinds) {
       for (let r = 0; r < 3; r++) {
         m[12 + r] = pivot[r] - m[r] * pivot[0] - m[r+4] * pivot[1] - m[r+8] * pivot[2];
       }
+      // Optional bind-space side shift on the waist, inherited only by the torso.
+      m[12] += angles[3] ?? 0;
       palette[index] = mul(inherited, m);
     }
     return palette;
@@ -180,6 +182,20 @@ export function cogumelaChestMotion(phase, weight) {
   };
 }
 
+export function cogumelaWeightTransfer(phase, moving, feet, waist, envelope) {
+  const weight=smooth(.025,.66,moving)*envelope;
+  // In the rig's bind pose a negative pitch sends a hanging arm forwards.
+  // Keep that opposition tied to the feet, even when the cadence changes.
+  const separation=clamp((feet.right.forward-feet.left.forward)*1.18,-1,1);
+  return {
+    side:clamp(waist-.013*Math.cos(phase-.30)*weight,-.057,.057),
+    freeArm:.53*separation*weight,
+    gripArm:-.32*separation*weight,
+    forearm:-.15*separation*weight,
+    wrist:.21*separation*weight,
+  };
+}
+
 // Short, opposing strides under the robe. The staff hand lifts for casts;
 // the free arm counterbalances the movement of the oversized mushroom cap.
 function pose(b, player, time, action, progress) {
@@ -211,7 +227,10 @@ function pose(b, player, time, action, progress) {
     : motion.pitch+.18*land;
   const uprightRoll = locomoting ? .68*motion.roll : motion.roll;
   const sprint = locomoting ? smooth(.30,.95,run) : 0;
-  const armSwing = (.47 + run * (locomoting ? .25 : .38)) * (1-.30*sprint) * motion.arms;
+  const landingWeight=player.landFrom?smooth(0,.10,player.landAge??0):1;
+  const transfer=locomoting?cogumelaWeightTransfer(phase,player.moving||0,motion,
+    (walking?.lateral??0)*walkAmount,walkAmount*landingWeight):null;
+  const freeArm=transfer?.freeArm??-(.47+run*.38)*motion.arms;
   const dash = action === 'dash' ? swing : 0;
   const raise = action === 'ultimate' ? swing : 0;
   const throwArm = action === 'exile' ? swing : 0;
@@ -226,7 +245,7 @@ function pose(b, player, time, action, progress) {
     rotations[b[side + 'Foot']] = [-stride - knee + foot.toe, 0, 0];
   }
   rotations[b.Spine] = [0.024 * breath + uprightPitch + 0.19 * dash - 0.09 * raise -.25*cap.lift + .43*strike.hit + .24*strike.follow-.07*cap.settle+corePitch,
-    motion.yaw - .54*strike.turn + coreYaw, uprightRoll-.19*strike.load+.13*strike.follow+coreRoll];
+    motion.yaw - .54*strike.turn + coreYaw, uprightRoll-.19*strike.load+.13*strike.follow+coreRoll,transfer?.side??0];
   if(b.Spine1!==undefined)rotations[b.Spine1]=spine.middle;
   if(b.Spine2!==undefined)rotations[b.Spine2]=spine.chest;
   // The broad cap follows the turn a fraction of a step later; a little
@@ -234,12 +253,12 @@ function pose(b, player, time, action, progress) {
   rotations[b.Head] = [-0.04 * breath - 0.04 * (walk+carriedGround) - 0.09 * cast - .36*corePitch + (locomoting ? .31*cap.pitch-.27*uprightPitch : 0),
     -0.04 * step + 0.035 * Math.sin(time)+cap.yaw - .42*coreYaw-.53*(spine.middle[1]+spine.chest[1])+.033*elasticWeight*Math.sin(phase-.65),
     motion.head + 0.026 * breath + 0.06 * land+cap.roll - .55*coreRoll-.49*(spine.middle[2]+spine.chest[2])+.031*elasticWeight*Math.sin(phase-.75)];
-  rotations[b.RightArm] = [-armSwing - 0.5 * throwArm + (-rise * 0.28 + fall * 0.17)*(1-carry) + .70*shoulder, 0.43 * cast+.30*strike.load-.24*strike.hit,
+  rotations[b.RightArm] = [freeArm - 0.5 * throwArm + (-rise * 0.28 + fall * 0.17)*(1-carry) + .70*shoulder, 0.43 * cast+.30*strike.load-.24*strike.hit,
     -0.055 * breath - 0.3 * airborne*(1-carry) - 0.74 * raise - .32*strike.load + .16*strike.hit + .19*shoulder];
-  rotations[b.RightForeArm] = [-0.18 * walk, 0.24 * throwArm, -0.1 * cast];
-  rotations[b.LeftArm] = [.59*strike.load-.80*strike.hit-.33*strike.follow - .26*shoulder, 0.24 * step - 0.26 * cast + .52*strike.load-.43*strike.follow - .18*coreYaw, 0.14 * walk + 0.55 * cast + .85*cap.lift-.33*strike.hit-.24*strike.follow + .19*cap.settle];
+  rotations[b.RightForeArm] = [-0.18 * walk+(transfer?.forearm??0), 0.24 * throwArm, -0.1 * cast];
+  rotations[b.LeftArm] = [.59*strike.load-.80*strike.hit-.33*strike.follow - .26*shoulder+(transfer?.gripArm??0), 0.24 * step - 0.26 * cast + .52*strike.load-.43*strike.follow - .18*coreYaw, 0.14 * walk + 0.55 * cast + .85*cap.lift-.33*strike.hit-.24*strike.follow + .19*cap.settle];
   rotations[b.LeftForeArm] = [-0.12 * walk - 0.35 * cast+.44*cap.lift-.36*strike.hit, -.23*strike.follow, .27*cap.lift-.26*strike.hit];
-  rotations[b.LeftHand] = [0.06 * breath + (0.16 + run * 0.18) * (1-.42*sprint) * step + 0.22 * rise - 0.19 * land + 0.67 * cast + (.55*cap.lift+.77*strike.hit-.23*strike.follow-.17*cap.settle) - 0.46 * raise,
+  rotations[b.LeftHand] = [0.06 * breath + (transfer?.wrist??(.16+run*.18)*(1-.42*sprint)*step) + 0.22 * rise - 0.19 * land + 0.67 * cast + (.55*cap.lift+.77*strike.hit-.23*strike.follow-.17*cap.settle) - 0.46 * raise,
     -.50*strike.follow, -0.2 * walk - 0.72 * cast-.50*strike.load+.39*strike.follow];
   return rotations;
 }
