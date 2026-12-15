@@ -1,3 +1,4 @@
+import { applyCogumelaSteps } from './cogumela-step.js?v=033';
 import { nexusMotion, walkTorso } from './locomotion.js';
 import { meleePose } from './melee-pose.js';
 import { parseGLB } from './glb.js';
@@ -36,7 +37,7 @@ async function loadTexture(gl, image, bytes) {
 // The auto-rig assigns the staff tip to a toe, the satchel to a thigh and
 // part of the cap to the shoulders. Keep these clay pieces rigid by island.
 // Weld UV seams for this lookup only, leaving geometry and the GLB intact.
-function fixAccessories(p, indices, joints, weights, bones) {
+export function fixAccessories(p, indices, joints, weights, bones) {
   const parent = new Uint16Array(p.length / 3);
   const weld = new Map();
   function root(i) {
@@ -96,7 +97,7 @@ function fixAccessories(p, indices, joints, weights, bones) {
 // In this Mixamo rig, inverse binds are rigid transforms. The joint pivot in
 // mesh space is -Rᵀt. Animating about that pivot in bind axes is equivalent to
 // posing the local joint then multiplying by its inverse bind matrix.
-function createRig(gltf, skin, inverseBinds) {
+export function createRig(gltf, skin, inverseBinds) {
   const bones = {};
   const nodes = new Map(skin.joints.map((id, i) => [id, i]));
   const chain = [];
@@ -142,7 +143,7 @@ function createRig(gltf, skin, inverseBinds) {
     }
     return palette;
   }
-  return { bones, animate };
+  return { bones, animate, pivots:Object.fromEntries(chain.map(q=>[q.index,q.pivot])) };
 }
 
 // Delayed position-independent layers. They use the current gait/landing
@@ -198,7 +199,7 @@ export function cogumelaWeightTransfer(phase, moving, feet, waist, envelope) {
 
 // Short, opposing strides under the robe. The staff hand lifts for casts;
 // the free arm counterbalances the movement of the oversized mushroom cap.
-function pose(b, player, time, action, progress) {
+export function pose(b, player, time, action, progress) {
   const motion = nexusMotion(player,time);
   const { air: airborne, rise, fall, squash: land, ground: walk, run, step } = motion;
   const breath = Math.sin(time * 2.35);
@@ -265,7 +266,7 @@ function pose(b, player, time, action, progress) {
 
 // CPU skinning with a lower idle cadence keeps the shared WebGL1 shader within
 // the minimum uniform budget, even with all 65 joints in this asset.
-function skinMesh(p, n, joints, weights, palette, positions, normals) {
+export function skinMesh(p, n, joints, weights, palette, positions, normals) {
   let floor = Infinity;
   for (let i = 0, j = 0; i < p.length; i += 3, j += 4) {
     const x = p[i], y = p[i+1], z = p[i+2];
@@ -317,6 +318,14 @@ export async function loadCogumela(renderer) {
     const poseMode = fps + (player.gaitAir ? 'air' : 'ground') + (action === 'portrait' ? '-portrait' : '');
     if (frame !== prevFrame || prevAction !== action || prevPose !== poseMode) {
       const palette = rig.animate(pose(rig.bones, player, time, action, actionProgress));
+      const mask=(!action||action==='portrait')?1:0;
+      const move=smooth(.045,.30,player.moving||0);
+      const groundBlend=player.gaitAir ? 1-smooth(0,.10,player.gaitAirAge??.10) :
+        player.landFrom?smooth(0,.10,player.landAge??0):1;
+      const feet=player.gaitAir&&player.takeoffFrom ? player.takeoffFrom : nexusMotion(player,time);
+      const pivotAge=player.pivot?.age??1;
+      const pivotBlend=1-.76*smooth(0,.04,pivotAge)*(1-smooth(.13,.23,pivotAge));
+      if(feet.left&&feet.right)applyCogumelaSteps(palette,rig,feet,mask*move*groundBlend*pivotBlend);
       floor = skinMesh(p, n, joints, weights, palette, positions, normals);
       gl.bindBuffer(gl.ARRAY_BUFFER, mesh.p);
       gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
