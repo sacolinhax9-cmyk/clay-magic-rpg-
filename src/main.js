@@ -232,10 +232,66 @@ async function boot() {
     }
 
     // ---- BIND CONTROLS (PC + MOBILE + FULL SHORTCUTS) ----
+
+    let lume = false, stored = 0, garden = 0, gardenEnergy = 0, gardenCD = 0, graftCD = 0;
+    let gx = 0, gz = 0;
+    const motion = new WeakMap();
+    const green = [0.48, 0.95, 0.38];
+    const switcher = document.createElement('button');
+    switcher.className = 'tool-btn';
+    switcher.textContent = 'Personagem: Moldador';
+    document.querySelector('.top-tools').prepend(switcher);
+    switcher.onclick = () => {
+      if (ui.isModalOpen || combat.state.ultimate || garden > 0) return;
+      lume = !lume;
+      switcher.textContent = 'Personagem: ' + (lume ? 'Lume' : 'Moldador');
+      ui.notice(lume ? 'Lume · Enxerto e Jardim da Inércia' : 'Moldador · Magia dimensional');
+    };
+    function releaseGarden() {
+      const ax = Math.sin(player.rot), az = Math.cos(player.rot);
+      for (const e of enemySys.enemies) {
+        if (!e.alive || Math.hypot(e.x-gx,e.z-gz)>5) continue;
+        const p = world.tracePath(e.x,e.z,ax,az,Math.min(5,1+gardenEnergy*.12),{radius:e.radius,curY:H(e.x,e.z)});
+        e.x=p.x; e.z=p.z;
+        enemySys.applyDamage(e, 12+gardenEnergy*1.8,{breaksShell:gardenEnergy>15,tag:'Inércia'});
+      }
+      combat.spawnFX(gx,gz,ax,az,'shockwave',.2,5,green);
+      garden=0; gardenEnergy=0; gardenCD=18;
+      triggerShake(.35);
+    }
+    function lumeSkill(id) {
+      const target = enemySys.enemies.filter(e=>e.alive && Math.hypot(e.x-player.x,e.z-player.z)<8).sort((a,b)=>Math.hypot(a.x-player.x,a.z-player.z)-Math.hypot(b.x-player.x,b.z-player.z))[0];
+      const ax=Math.sin(player.rot), az=Math.cos(player.rot);
+      if(id==='ultimate'){
+        if(garden>0){releaseGarden();return true;}
+        if(gardenCD>0)return false;
+        garden=6;gardenEnergy=0;gx=player.x;gz=player.z;return true;
+      }
+      if(id==='spell'){
+        if(graftCD>0)return false;
+        if(player.vy < -1){stored=Math.min(30,stored-player.vy);player.vy=0;}
+        else if(target){const m=motion.get(target)||0;stored=Math.min(30,stored+Math.max(1,m)+target.attackBlend*8);target.stun=Math.max(target.stun,1.4);combat.spawnFX(target.x,target.z,ax,az,'shockwave',.3,1,green);}
+        else return false;
+        graftCD=.8;return true;
+      }
+      if(stored<1)return false;
+      if(id==='dash'){
+        const dir=getMoveInputDir()||{ax,az};
+        const p=world.tracePath(player.x,player.z,dir.ax,dir.az,Math.min(7,stored*.45),{radius:.29,curY:player.y});
+        player.x=p.x;player.z=p.z;player.invuln=Math.max(player.invuln,.3);
+      }else if(id==='exile' && target){
+        const p=world.tracePath(target.x,target.z,ax,az,Math.min(5,stored*.3),{radius:target.radius,curY:H(target.x,target.z)});
+        target.x=p.x;target.z=p.z;target.stun=Math.max(target.stun,1);
+        enemySys.applyDamage(target,stored*3,{breaksShell:stored>12,tag:'Enxerto'});
+      }else return false;
+      combat.spawnFX(player.x,player.z,ax,az,'shockwave',.2,2,green);
+      stored=0;return true;
+    }
+
     function triggerSkill(id, fn) {
       sfx.unlock();
       if (ui.isModalOpen) return;
-      if (fn()) ui.flashSkill(id);
+      if (lume ? lumeSkill(id) : fn()) ui.flashSkill(id);
     }
 
     const skillBindings = [
@@ -496,7 +552,17 @@ async function boot() {
 
         // Update combat & enemies
         combat.update(dt, player);
+        const before = enemySys.enemies.map(e=>[e,e.x,e.z]);
+        if(lume && garden>0){
+          for(const e of enemySys.enemies) if(e.alive && Math.hypot(e.x-gx,e.z-gz)<5){
+            gardenEnergy=Math.min(40,gardenEnergy+dt*(1+Math.max(0,e.moving||0)*3+(e.attackBlend||0)*4));
+            e.stun=Math.max(e.stun,.12);
+          }
+          garden-=dt;if(garden<=0)releaseGarden();
+        }
         enemySys.update(dt, player, damagePlayer);
+        for(const [e,x,z] of before)motion.set(e,Math.hypot(e.x-x,e.z-z)/Math.max(dt,.001));
+        gardenCD=Math.max(0,gardenCD-dt);graftCD=Math.max(0,graftCD-dt);
       }
 
       // Camera & screen shake
@@ -749,12 +815,24 @@ async function boot() {
         );
       }
 
+      if(lume && garden>0){
+        for(let i=0;i<12;i++){
+          const a=i*TAU/12, x=gx+Math.cos(a)*3.7,z=gz+Math.sin(a)*3.7,y=H(x,z),k=.22+gardenEnergy*.009;
+          renderer.draw(combat.fxMesh,mat(x,y+k,z,a,k*.5,k*1.6,k*.5),{tint:[.88,.76,.52],tintAmt:1});
+          renderer.draw(combat.fxMesh,mat(x,y+k*2,z,a,k*1.4,k*.55,k*1.4),{tint:green,tintAmt:1,glow:.15});
+        }
+      }
       // Combat VFX
       combat.renderFX(time);
 
       // Update HUD & floating 3D projections
       ui.setInteractPrompt(getInteractionContext());
       ui.updateHUD(player, combat, enemySys);
+      if(lume){
+        const labels=[['spell','ENXERTO'],['dash','IMPULSO'],['exile','TRANSFERIR'],['ultimate',garden>0?'LIBERAR':'JARDIM']];
+        for(const [id,label] of labels){const b=$(id);b.disabled=false;b.querySelector('.skill-body').innerHTML='<b>'+label+'</b>';const f=b.querySelector('.cd-fill');if(f)f.style.height='0%';}
+        switcher.textContent='Lume · '+Math.floor(stored)+' impulso'+(garden>0?' · Jardim '+Math.ceil(garden)+'s':gardenCD>0?' · '+Math.ceil(gardenCD)+'s':'');
+      }
       ui.updateProjections(dt, vp, enemySys, combat.state.targetId);
 
       // FPS counter
