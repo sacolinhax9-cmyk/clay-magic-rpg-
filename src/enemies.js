@@ -175,9 +175,13 @@ export function createEnemySystem(world, progression, callbacks) {
     }
     spawnEnemy('errante', 6.4, 6.2, 2.8);
     spawnEnemy('errante', -6.8, 5.8, 2.8);
-    spawnEnemy('errante', 8.4, -2.5, 2.5);
+    const runner=spawnEnemy('errante', 8.4, -2.5, 1.5);
+    runner.rusher=true;runner.name='Moldado Investidor';runner.speed=3.12;
+    runner.attackRange=4.25;runner.aggroRange=9.4;runner.tint=[.91,.55,.29];runner.tintAmt=.34;
     spawnEnemy('errante', -7.8, -3.2, 2.6);
-    spawnEnemy('rachado', 5.2, -7.0, 2.2);
+    spawnEnemy('rachado', 5.2, -7.0, 1.6);
+    const flank=spawnEnemy('errante', 8.1, -7.6, 1.1);
+    flank.name='Sentinela do Bosque';flank.flank=1;
     spawnEnemy('rachado', -5.6, -6.8, 2.2);
     spawnEnemy('rachado', 0.5, 9.8, 2.4);
   }
@@ -443,7 +447,7 @@ export function createEnemySystem(world, progression, callbacks) {
         e.shellBrokenTimer -= dt;
         if (e.shellBrokenTimer <= 0) {
           e.shellActive = true;
-          callbacks.onNotice?.('A casca endureceu! Arremesse o Golem contra um pilar ou use sua magia suprema.');
+          callbacks.onNotice?.('A casca endureceu! Confira a dica na barra do Golem.');
         }
       }
 
@@ -465,8 +469,35 @@ export function createEnemySystem(world, progression, callbacks) {
       const dz = player.z - e.z;
       const dist = Math.hypot(dx, dz);
 
+      if(e.kind==='training'&&callbacks.trainingActive?.()){
+        e.moving=0;
+        e.rot=Math.atan2(dx,dz);
+        e.hopY=mix(e.hopY,e.aiState==='training-windup'?.25:0,Math.min(1,dt*7));
+        e.attackBlend=mix(e.attackBlend,e.aiState==='training-windup'?1:0,Math.min(1,dt*12));
+        if(e.aiState==='training-windup'){
+          e.aiTimer-=dt;
+          if(e.aiTimer<=0)e.aiState='chase';
+        }
+        if(e.aiState!=='training-windup'&&e.attackCD<=0&&dist<7.3){
+          const x=player.x,z=player.z,r=1.68,duration=1.02;
+          e.aiState='training-windup';e.aiTimer=duration;e.attackCD=2.38;
+          telegraphs.push({owner:e,x,z,r,t:0,duration,training:true,
+            onTrigger:()=>{
+              if(!callbacks.trainingActive?.())return;
+              const missed=Math.hypot(x-player.x,z-player.z)>r || player.jump>.73;
+              e.strikeBlend=1;
+              if(missed)callbacks.onTrainingDodge?.();
+              else damagePlayer(5,x,z);
+            }
+          });
+        }
+        e.phase+=dt*4;
+        continue;
+      }
+      if(e.aiState==='training-windup')e.aiState='chase';
+
       if (e.aiState === 'windup') {
-        e.rot = Math.atan2(dx, dz);
+        e.rot = e.kind==='errante'?Math.atan2(e.lungeDirX,e.lungeDirZ):Math.atan2(dx,dz);
         e.moving = 0.25;
         e.aiTimer -= dt;
         // Expressive telegraph lift
@@ -478,10 +509,8 @@ export function createEnemySystem(world, progression, callbacks) {
         if (e.aiTimer <= 0) {
           if (e.kind === 'errante') {
             e.aiState = 'lunge';
-            e.aiTimer = 0.34;
-            const l = dist > 0.01 ? dist : 1;
-            e.lungeDirX = dx / l;
-            e.lungeDirZ = dz / l;
+            e.aiTimer = e.rusher?.46:.34;
+            e.lungeDuration=e.aiTimer;
             e.hopY = 0.22;
           } else if (e.kind === 'rachado' || e.kind === 'training') {
             const spd = e.kind === 'training' ? 4.4 : 5.6;
@@ -510,8 +539,8 @@ export function createEnemySystem(world, progression, callbacks) {
 
       if (e.aiState === 'lunge') {
         e.aiTimer -= dt;
-        e.hopY = Math.sin((e.aiTimer / 0.34) * Math.PI) * 0.36;
-        const step = dt * 8.0;
+        e.hopY = Math.sin((e.aiTimer / (e.lungeDuration||.34)) * Math.PI) * 0.36;
+        const step = dt * (e.rusher?9.0:8.0);
         if (!tryStep(e, e.lungeDirX * step, e.lungeDirZ * step)) {
           e.aiTimer = 0;
         } else if (Math.hypot(player.x - e.x, player.z - e.z) < e.radius + 0.65 && player.jump < 0.75) {
@@ -586,17 +615,20 @@ export function createEnemySystem(world, progression, callbacks) {
       if (e.kind === 'errante') {
         if (!e.blocked && dist <= e.attackRange && e.attackCD <= 0) {
           e.aiState = 'windup';
-          e.aiTimer = 0.58;
+          e.aiTimer = e.rusher?.83:.58;
+          e.lungeDirX=dx/Math.max(.01,dist);
+          e.lungeDirZ=dz/Math.max(.01,dist);
+          const reach=e.rusher?4.14:2.72;
+          const end=world.tracePath(e.x,e.z,e.lungeDirX,e.lungeDirZ,reach,{radius:e.radius});
+          const distance=Math.hypot(end.x-e.x,end.z-e.z);
           telegraphs.push({
-            owner: e,
-            x: e.x + (dx / Math.max(0.1, dist)) * 1.4,
-            z: e.z + (dz / Math.max(0.1, dist)) * 1.4,
-            r: 1.15,
-            t: 0,
-            duration: 0.58,
+            owner:e,x:(e.x+end.x)*.5,z:(e.z+end.z)*.5,
+            r:e.radius+.65,length:distance,angle:Math.atan2(e.lungeDirX,e.lungeDirZ),
+            t:0,duration:e.aiTimer,
           });
         } else if (e.blocked || dist > 1.4) {
-          const moved = walk(e, dx, dz, dt * e.speed);
+          const flank=e.flank&&dist>2.6?Math.min(1,dist/6)*.64:0;
+          const moved = walk(e, dx+dz*flank, dz-dx*flank, dt * e.speed);
           e.moving = mix(e.moving, moved ? 0.95 : 0, Math.min(1, dt * 8));
           e.phase += dt * 11;
         } else {

@@ -36,8 +36,36 @@ function arena({ kind = 'errante', z = 1.2, obstacle = Infinity } = {}) {
   function tick(seconds, active = true) {
     for (let i = 0; i < Math.ceil(seconds * 60); i++) graft.update(1 / 60, player, active);
   }
-  return { player, target, enemies, mage, graft, cast, tick };
+  return { player, target, enemies, mage, graft, cast, tick, progression };
 }
+
+test('Mago • Rasura preserva dano, puxão, marca e recarga', () => {
+  const { mage, player, target } = arena({z:5});
+  assert.equal(mage.castRasura(player),true);
+  assert.equal(target.hp,target.maxHp-24);
+  assert.equal(target.cracks,1);
+  assert.ok(Math.abs(target.z-1.75)<1e-9);
+  assert.equal(mage.state.rasuraCD,1.35);
+  assert.equal(mage.state.castCount,1);
+  assert.equal(mage.castRasura(player),false);
+  assert.equal(target.hp,target.maxHp-24);
+});
+
+test('Mago • Rasura Perfurante aplica uma marca em cada alvo alinhado', () => {
+  const { mage, player, target, enemies, progression } = arena({z:4});
+  const aligned={...target,id:2,z:6}, offLine={...target,id:3,x:4,z:6};
+  enemies.enemies.push(aligned,offLine);
+  progression.state.modifiersEquipped.rasuraPerfurante=true;
+  assert.equal(mage.castRasura(player),true);
+  for(const e of [target,aligned]){
+    assert.equal(e.hp,e.maxHp-Math.round(24*.92));
+    assert.equal(e.cracks,1);
+  }
+  assert.equal(offLine.hp,offLine.maxHp);
+  assert.equal(offLine.cracks,0);
+  assert.equal(mage.state.rasuraCD,1.35);
+  assert.equal(mage.state.castCount,1);
+});
 
 test('Mago • ataque próximo causa dano e respeita a recarga mesmo com repetição imediata', () => {
   const { mage, player, target } = arena();

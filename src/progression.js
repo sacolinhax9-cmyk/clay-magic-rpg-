@@ -92,7 +92,7 @@ export function createProgression() {
       const def = createDefaultState();
       return {
         ...def,
-        character: parsed.character === 'cogumela' ? 'cogumela' : 'mage',
+        character: ['mage','cogumela','nexus'].includes(parsed.character) ? parsed.character : 'mage',
         rawClay: Number(parsed.rawClay) || 0,
         fragments: def.fragments.map((_, i) => Boolean(parsed.fragments?.[i])),
         stats: {

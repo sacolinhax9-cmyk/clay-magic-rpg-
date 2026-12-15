@@ -1,8 +1,14 @@
+import { NEXUS_SKILLS } from './nexus.js';
 import { COGUMELA_SKILLS } from './enxerto.js';
 
 export const KEY_MAP = { melee: 'J', spell: 'Q', dash: 'E', exile: 'R', ultimate: 'F' };
 
 export const HEROES = {
+  nexus: {
+    name: 'Nexus', type: 'Mago da singularidade',
+    bio: 'Controle a distância com gravidade. A densidade cheia fortalece a próxima magia.',
+    skills: NEXUS_SKILLS,
+  },
   mage: {
     name: 'Mago',
     type: 'Magia espacial',
@@ -43,20 +49,31 @@ const glyphs = {
 
 function glyph(hero, id) {
   return `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5"
-    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${glyphs[hero][id]}"/></svg>`;
+    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${(glyphs[hero] || glyphs.mage)[id]}"/></svg>`;
 }
 
-export function createCharacterMenu(onEquip) {
+export function createCharacterMenu(onEquip, isAvailable = () => true) {
   const $ = id => document.getElementById(id);
   const dialog = $('roster');
   const tabs = [...dialog.querySelectorAll('[data-hero]')];
+  const equip=$('equip');
+  function syncAvailability(){
+    const enabled=isAvailable(selected);
+    equip.disabled=!enabled;
+    equip.textContent=enabled ? (selected===current?'Continuar com ':'Jogar com ')+HEROES[selected].name : 'Nexus ainda indisponível';
+  }
   let selected, current;
   let angle = 0;
+  let motion = 'idle';
+  let motionStarted = performance.now()/1000;
+  function setMotion(id){ motion=id;motionStarted=performance.now()/1000;for(const b of dialog.querySelectorAll('[data-motion]'))b.setAttribute('aria-pressed',b.dataset.motion===motion); }
+  for(const b of dialog.querySelectorAll('[data-motion]'))b.onclick=()=>setMotion(b.dataset.motion);
   let drag = null;
 
   function select(hero) {
     selected = hero;
     angle = 0;
+    setMotion('idle');
     const info = HEROES[hero];
     dialog.dataset.preview = hero;
     for (const tab of tabs) tab.setAttribute('aria-pressed', tab.dataset.hero === hero);
@@ -72,7 +89,7 @@ export function createCharacterMenu(onEquip) {
         </li>`;
     }).join('');
     $('skill-list').scrollTop = 0;
-    $('equip').textContent = (hero === current ? 'Continuar com ' : 'Jogar com ') + info.name;
+    syncAvailability();
   }
 
   const stage = $('turntable');
@@ -88,7 +105,7 @@ export function createCharacterMenu(onEquip) {
   };
   stage.onlostpointercapture = () => { drag = null; };
   for (const tab of tabs) tab.onclick = () => select(tab.dataset.hero);
-  $('equip').onclick = () => onEquip(selected);
+  equip.onclick = () => { if(isAvailable(selected))onEquip(selected); };
   $('roster-close').onclick = () => onEquip(null);
   dialog.oncancel = e => {
     e.preventDefault();
@@ -110,7 +127,10 @@ export function createCharacterMenu(onEquip) {
   }
 
   return {
-    open, close, select, stage,
+    open, close, select, stage, syncAvailability,
+    step(delta){const ids=tabs.map(b=>b.dataset.hero);select(ids[(ids.indexOf(selected)+delta+ids.length)%ids.length]);},
+    get motion(){return motion;},
+    get motionStarted(){return motionStarted;},
     get isOpen() { return dialog.open; },
     get preview() { return selected; },
     get angle() { return angle; },
@@ -123,8 +143,9 @@ export function createActionBar() {
   const pips = [...$('impulse-pips').children];
   let previous;
 
-  return function updateActions(hero, mage, graft, stats, mods, paused) {
+  return function updateActions(hero, mage, graft, nexus, stats, mods, paused) {
     const isCogumela = hero === 'cogumela';
+    const singular = hero==='nexus';
     const garden = graft.garden;
     const info = HEROES[hero];
     if (previous !== hero) {
@@ -147,10 +168,11 @@ export function createActionBar() {
       for (const [i, pip] of pips.entries()) pip.classList.toggle('filled', i < count);
       $('impulse-count').textContent = count + '/5';
     }
-    const cds = isCogumela ? graft.cd : {
+    const cds = singular ? nexus.cd : isCogumela ? graft.cd : {
       melee: mage.meleeCD, spell: mage.rasuraCD, dash: mage.dashRecharge,
       exile: mage.exileCD, ultimate: mage.ultimateCD,
     };
+    if(singular) $('hero-name').textContent = 'Nexus · '+nexus.density+'%';
     const lengths = { spell: 1.35 * stats.cdMult, dash: stats.dashRechargeTime,
       exile: 5.4 * stats.cdMult, ultimate: 15.5 * stats.cdMult };
     const modified = { spell: mods.rasuraPerfurante, dash: mods.avancoExplosivo, exile: mods.exilioGravitacional };
@@ -160,22 +182,22 @@ export function createActionBar() {
       const release = isCogumela && garden && id === 'ultimate';
       const label = release ? 'Liberar' : info.skills[id].name;
       let extra = '';
-      if (id === 'dash' && !isCogumela && !cd) extra = mage.dashCharges + '/5';
-      if (id === 'melee' && !isCogumela && mage.combo) extra = mage.combo + '/3';
+      if (id === 'dash' && !isCogumela && !singular && !cd) extra = mage.dashCharges + '/5';
+      if (id === 'melee' && !isCogumela && !singular && mage.combo) extra = mage.combo + '/3';
       if (release) extra = garden.remaining.toFixed(1) + 's';
       const title = cd > 0 && id !== 'melee' ? cd.toFixed(1) + 's' : label;
       const name = button.querySelector('b'), detail = button.querySelector('small');
       if (name.textContent !== title) name.textContent = title;
       if (detail.textContent !== extra) detail.textContent = extra;
       // O botão de golpe mantém a captura do ponteiro durante a recarga.
-      button.classList.toggle('has-mod', !isCogumela && !!modified[id]);
+      button.classList.toggle('has-mod', !isCogumela && !singular && !!modified[id]);
       if (id !== 'melee') {
-        const max = isCogumela
+        const max = singular ? info.skills[id].cooldown*stats.cdMult : isCogumela
           ? info.skills[id].cooldown * stats.cdMult / (id === 'dash' ? stats.moveSpeedMult : 1)
           : lengths[id];
         button.querySelector('.cd-fill').style.height = Math.min(100, 100 * cd / max).toFixed(1) + '%';
       }
-      button.disabled = paused || !!mage.ultimate || (id !== 'melee' && (cd > 0 || (!isCogumela && id === 'dash' && mage.dashLock > 0)));
+      button.disabled = paused || !!mage.ultimate || (id !== 'melee' && (cd > 0 || (!isCogumela && !singular && id === 'dash' && mage.dashLock > 0)));
       button.classList.toggle('recovering', id === 'melee' && cd > 0);
       button.classList.toggle('release', !!release);
       if (id === 'ultimate') button.setAttribute('aria-label', release ? 'Liberar Jardim' : info.skills[id].fullName || label);

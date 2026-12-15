@@ -181,6 +181,8 @@ header {
   transition: width 0.18s;
 }
 
+#quest-toggle { display:none; }
+
 .quest-tracker {
   margin-top: 8px;
   padding-top: 7px;
@@ -1248,7 +1250,18 @@ body.choosing :is(#hud, #floating-layer, #enemy-bars, #center, #hint) { visibili
   #interact-btn { width: max-content; max-width: 90%; }
 }
 @media (max-height: 480px) and (orientation: landscape) {
-  #hud .logo, .quest-tracker, #hint { display: none; }
+  #hud .logo, #hint { display: none; }
+  .quest-tracker { position:relative; padding-right:20px; margin-top:5px; padding-top:4px; min-height:32px; }
+  .quest-tracker .quest-act { letter-spacing:.055em; font-size:8px; }
+  .quest-tracker .quest-obj { font-size:10px; }
+  .quest-tracker:not(.quest-expanded) .quest-obj {
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
+  }
+  #quest-toggle { display:flex; position:absolute; inset:1px 0 0; width:100%; align-items:center;
+    justify-content:flex-end; pointer-events:auto; padding:1px; margin:0; color:#ffd982; background:transparent;
+    border:0; border-radius:4px; box-shadow:none; font-size:14px; min-height:30px; }
+  #quest-toggle[aria-expanded="true"] span { transform:rotate(180deg); }
+  #quest-toggle:focus-visible { outline:2px solid #ffd982; }
   .hud-left .player-panel { width: 26vw; }
   #center { top: 10px; max-width: 36vw; }
   #interact-btn { bottom: 18px; left: 34%; max-width: 34vw; }
@@ -1311,3 +1324,63 @@ body.choosing :is(#hud, #floating-layer, #enemy-bars, #center, #hint) { visibili
   #skill-list strong::after { content: " · "; color: var(--gold); }
   #equip { padding: 7px; }
 }
+
+/* Santuário dos Moldes */
+#roster[data-preview="nexus"] { --accent: #e9c4ff; }
+#roster .hero-sheet { background: linear-gradient(151deg,#302a46f5,#21192ef9); }
+.sanctuary-title { color:#fff0cc; font-size:clamp(10px,2vw,15px); letter-spacing:.18em; font-weight:900;
+  text-align:center; text-shadow:0 2px 5px #1b1028; }
+.motion-tabs { display:flex; gap:4px; padding:4px; background:#21192de8; border-radius:30px; border:1px solid #ad8bb8; }
+.motion-tabs button { min-height:32px; padding:3px 10px; font-size:12px; border-radius:30px; background:transparent; box-shadow:none; }
+.motion-tabs button[aria-pressed=true] { background:#eed5ff; color:#322043; }
+.nexus-options { display:none; font-size:12px; gap:6px 12px; flex-wrap:wrap; align-items:center; }
+#roster[data-preview="nexus"] .nexus-options { display:flex; }
+#nexus-status { flex-basis:100%; color:#e4cede; }
+body[data-hero="nexus"] .magicpad button { --skill-accent:#e8b9ff; }
+@media(max-width:580px) {
+  .hero-tabs button { gap:4px; padding:2px 9px; font-size:12px; }
+  .hero-tabs svg { width:24px; height:24px; }
+  .motion-tabs button { min-height:31px; }
+}
+@media(max-height:490px) and (orientation:landscape) {
+  .sanctuary-title { font-size:10px; }
+  .motion-tabs button { font-size:11px; min-height:29px; }
+}
+
+
+
+/* Animation preview: retain enough height for full head-to-toe poses on phones. */
+.motion-tabs { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:3px;
+  width:min(100%,516px); border-radius:15px; padding:4px; box-sizing:border-box; }
+.motion-tabs button { min-width:0; white-space:normal; min-height:32px; line-height:1.02;
+  padding:3px 2px; font-size:clamp(9px,2.4vw,12px); border-radius:9px; }
+@media(max-height:490px) and (orientation:landscape) { .motion-tabs button { min-height:27px; } }
+
+
+@media (max-width:690px) and (orientation:portrait) {
+  #roster[open] { grid-template-rows:46% minmax(0,1fr); }
+}
+@media (max-width:690px) and (max-height:640px) and (orientation:portrait) {
+  #roster[open] { grid-template-rows:43% minmax(0,1fr); }
+}
+
+/* Nunca desenhe um substituto enquanto o GLB original ainda carrega. */
+#nexus-world-status { display:none; position:fixed; z-index:8; pointer-events:none;
+  top:31%; left:50%; transform:translateX(-50%); width:max-content; max-width:80%;
+  color:#fff0ff; background:#291d3df2; border:1px solid #c49cda; border-radius:12px;
+  padding:10px 14px; text-align:center; font-weight:700; }
+body[data-nexus-blocked] #nexus-world-status { display:block; }
+#equip:disabled { opacity:.53; cursor:not-allowed; }
+
+.quest-route { display:flex; align-items:center; gap:6px; min-width:0; margin-top:5px;
+  font-size:10px; line-height:1.25; color:#ffe39d; font-weight:750; }
+.quest-route[hidden], body.choosing .quest-route { display:none; }
+.quest-route-arrow { flex:none; display:grid; place-items:center; width:17px; height:17px;
+  border:1px solid #ffda7659; border-radius:50%; color:#ffe39d; font:700 13px/1 system-ui;
+  transform:rotate(var(--quest-bearing,0deg)); transform-origin:50% 50%; }
+.quest-route-label { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+@media (max-height:480px) and (orientation:landscape) {
+  .quest-route { gap:4px; margin-top:3px; font-size:9px; }
+  .quest-route-arrow { width:14px; height:14px; font-size:11px; }
+}
+.quest-expanded .quest-route-label { white-space:normal; }

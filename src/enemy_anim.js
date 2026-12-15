@@ -1,8 +1,8 @@
-import { clamp, matTRS, mul } from './math.js';
+import { clamp, matTRS, mul, smooth, mix } from './math.js';
 import { H } from './world.js';
 
 /**
- * Articulated Stop-Motion Clay Animation Engine (12 fps quantized charm).
+ * Articulated clay animation. Keep clay accents, but blend structural weight continuously.
  * Drives independent joint poses (torso, head, arm_L, arm_R, leg_L, leg_R, extra)
  * for Moldado Errante, Mago Rachado, Mago de Treino, and Golem de Terracota.
  */
@@ -11,18 +11,19 @@ function pose(dx = 0, dy = 0, dz = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz
   return { dx, dy, dz, rx, ry, rz, sx, sy, sz };
 }
 
-function quantize(v) {
-  return Math.floor(v * 12) / 12;
-}
-
 export function computeEnemyPoses(e, time) {
-  const ph = quantize(e.phase);
+  const ph = e.phase||0;
   const mv = e.stun > 0 ? 0 : e.moving;
   const atk = e.attackBlend || 0;
   const strk = e.strikeBlend || 0;
-  const hurt = e.hitFlash > 0 ? e.hitFlash / 0.45 : 0;
-  const stun = e.stun > 0 ? 1 : 0;
-  const slam = e.slamSquash || 0;
+  const flashAge=.45-(e.hitFlash||0);
+  const hurt = smooth(-.014,.036,flashAge)*(1-smooth(.066,.33,flashAge));
+  const stun = smooth(0,.20,e.stun||0);
+  const rawSlam=e.slamSquash||0;
+  const slam = 1.0*smooth(0,.42,rawSlam);
+  const balance=Math.cos(ph)*mv;
+  const lunge=e.aiState==='lunge'?1:0;
+  const charge=e.kind==='errante'&&e.rusher ? atk : 0;
   const s = Math.sin(ph);
   const c = Math.cos(ph);
 
@@ -41,10 +42,10 @@ export function computeEnemyPoses(e, time) {
     const breath = Math.sin(ph * 0.65) * 0.03;
     poses.torso = pose(
       0,
-      Math.abs(s) * 0.04 * mv - slam * 0.08,
+      Math.abs(s) * 0.04 * mv - slam * 0.08-.103*charge,
       0,
-      0.12 * mv - atk * 0.35 + strk * 0.42 - hurt * 0.25,
-      s * 0.14 * mv,
+      0.12 * mv - atk * 0.35 + strk * 0.42 - hurt * 0.32+.73*charge+.25*lunge,
+      s * 0.14 * mv-.14*charge,
       s * 0.06 * mv + (stun ? Math.sin(time * 7) * 0.16 : 0),
       1 + breath + slam * 0.14,
       1 - breath * 0.5 - slam * 0.18,
@@ -60,8 +61,8 @@ export function computeEnemyPoses(e, time) {
     );
     // Arms: swing opposite legs while walking; raise HIGH OVERHEAD (-2.2 rad around X) on windup; smash down (+1.1) on strike!
     const armSwing = s * 0.72 * mv;
-    const armWindup = -atk * 2.15;
-    const armSmash = strk * 1.15;
+    const armWindup = -atk * (e.rusher?.72:2.15);
+    const armSmash = strk * (e.rusher?1.48:1.15);
     poses.arm_L = pose(
       0, 0, 0,
       armSwing + armWindup + armSmash - hurt * 0.5,
@@ -75,8 +76,8 @@ export function computeEnemyPoses(e, time) {
       -0.12 - atk * 0.25 - stun * 0.45
     );
     // Legs stomp alternately
-    poses.leg_L = pose(0, Math.max(0, -s) * 0.07 * mv, 0, -s * 0.68 * mv);
-    poses.leg_R = pose(0, Math.max(0, s) * 0.07 * mv, 0, s * 0.68 * mv);
+    poses.leg_L = pose(-.045*charge,Math.max(0,-balance)*.083, .14*charge-.09*lunge,-s*.68*mv+.30*charge);
+    poses.leg_R = pose(.045*charge,Math.max(0,balance)*.083,-.20*charge+.11*lunge,s*.68*mv-.43*charge);
   } else if (e.kind === 'rachado' || e.kind === 'training') {
     // Hovering corrupted/training mage: smooth levitation, crooked hat bob, staff raise on windup & forward thrust on cast!
     const hover = Math.sin(ph * 0.75) * 0.045 + atk * 0.14;
@@ -111,7 +112,7 @@ export function computeEnemyPoses(e, time) {
       -0.1 - atk * 0.18
     );
     // Floating shoulder shards orbit/spin rapidly when casting!
-    const shardSpin = time * (1.8 + atk * 5.5 + strk * 4.0);
+    const shardSpin = time*1.8+Math.sin(time*3.1)*atk*.70+strk*.80;
     poses.extra = pose(
       0,
       hover + Math.sin(time * 3.5) * 0.05,
@@ -195,30 +196,35 @@ export function drawArticulatedEnemy(renderer, rig, e, time) {
   }
 
   if (e.dying) {
-    // Articulated clay collapse & squash death animation!
+    // Clay slumps in three readable beats: recoil, buckle, settle.
     const pDeath = 1 - clamp(e.deathTimer / 0.56, 0, 1);
-    const sxz = e.scale * (1 + pDeath * 0.42);
-    const sy = e.scale * Math.max(0.08, 1 - pDeath * 0.92);
-    const rootMat = matTRS(e.x, baseY, e.z, pDeath * 0.4, e.rot + pDeath * 1.2, 0, sxz, sy, sxz);
+    const recoil=smooth(0,.21,pDeath)*(1-smooth(.26,.53,pDeath));
+    const buckle=smooth(.16,.77,pDeath);
+    const settle=smooth(.64,1,pDeath);
+    const mass=e.isBoss?.83:1;
+    const sxz=e.scale*(1+.28*buckle+.12*settle-.055*recoil);
+    const sy=e.scale*mix(1.0,.115,mass*buckle)*(1-.27*settle);
+    const rootMat=matTRS(e.x,baseY+.035*recoil,e.z,-.34*recoil+.48*buckle,
+      e.rot+.32*buckle,(e.id%2?1:-1)*(.16*recoil+.24*buckle),sxz,sy,sxz);
 
     for (const part of rig.list) {
       const [px, py, pz] = part.pivot;
-      const spread = part.name === 'head' ? pDeath * 0.22 : part.name.startsWith('arm') ? pDeath * 0.28 : 0;
+      const spread = part.name === 'head' ? buckle*.16 : part.name.startsWith('arm') ? buckle*.26 : 0;
       const localMat = matTRS(
         px * (1 + spread),
-        py * (1 - pDeath * 0.4),
+        py * (1 - buckle * 0.33),
         pz * (1 + spread),
-        part.name === 'head' ? pDeath * 0.9 : 0,
+        part.name === 'head' ? -recoil*.28+buckle*.79 : part.name.startsWith('leg')?buckle*.35:0,
         0,
-        part.name === 'arm_L' ? pDeath * 1.1 : part.name === 'arm_R' ? -pDeath * 1.1 : 0,
+        part.name === 'arm_L' ? buckle*.92+recoil*.20 : part.name === 'arm_R' ? -buckle*.84-recoil*.23 : 0,
         1, 1, 1
       );
       renderer.draw(part.mesh, mul(rootMat, localMat), {
         player: 0,
         textured: useTex,
         tint: [1.0, 0.72, 0.38],
-        tintAmt: pDeath * 0.72,
-        glow: 0.35 + pDeath * 0.75,
+        tintAmt: recoil*.34+buckle*.34,
+        glow: .22+recoil*.52+settle*.18,
         crack: 1.0,
       });
     }

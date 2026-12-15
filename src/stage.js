@@ -1,3 +1,5 @@
+import { previewFrame } from './animation-preview.js';
+import { H } from './world.js';
 import { blank, branch, crystal, discRing, ellipsoid, vertex } from './gl.js';
 import { color, createRng, identity, look, mat, mul, perspective, TAU } from './math.js';
 
@@ -10,7 +12,7 @@ function buildClearing() {
   const pick = (list) => list[Math.floor(rnd(0, list.length))];
 
   // O gradiente atrás das colinas clareia junto à copa das árvores.
-  const sky = [[-10, 'b0d6b5'], [0, 'ffedbe'], [4, 'badccc'], [12, '7ebcb4']];
+  const sky = [[-10, 'a092bd'], [0, 'ddcae6'], [4, '8780a9'], [12, '4d4b72']];
   for (let i = 1; i < sky.length; i++) {
     for (const [x, j] of [[-32, 0], [32, 0], [32, 1], [-32, 0], [32, 1], [-32, 1]]) {
       const [y, hex] = sky[i - 1 + j];
@@ -22,10 +24,10 @@ function buildClearing() {
     for (let i = -7; i <= 7; i++) {
       const x = i * 1.85;
       const top = rnd(0.15, 0.65) + Math.min(Math.abs(x) * 0.24, 1.6) - layer * 0.24;
-      blob(x, top - 2, z, 2, 2, 1.3, ['b8d5ae', '96c1a2', '79ab85'][layer], i);
+      blob(x, top - 2, z, 2, 2, 1.3, ['b9a5c6', '887f9f', '746c98'][layer], i);
     }
   }
-  blob(0, -1.37, 0, 16, 1, 12, '7eb277', 0, 28, 12);
+  blob(0, -1.37, 0, 16, 1, 12, '8c8295', 0, 28, 12);
 
   for (const sign of [-1, 1]) {
     for (let i = 0; i < 7; i++) {
@@ -95,13 +97,27 @@ function buildClearing() {
       blob(x, y, z + 0.02, 0.026, 0.026, 0.026, 'f89e44', 0, 6, 4);
     }
   }
+  // Três marcos de argila e o arco que separa o santuário da campanha.
+  for(const [x,hex] of [[-1.65,'84b6dd'],[0,'bb84ed'],[1.65,'e5a67e']]){
+    blob(x,-.23,-2.1,.55,.28,.46,'6c5876');
+    blob(x,.05,-2.1,.52,.085,.43,'a78ea5');
+    crystal(b,x,.12,-2.1,[.18,.55,.19],hex);
+    for(let i=0;i<4;i++)blob(x-.28+i*.18,.12,-1.75,.045,.028,.039,hex,0,7,4);
+  }
+  for(const side of [-1,1]){
+    for(let row=0;row<8;row++)blob(side*(2.13-row*.052),-.05+row*.40,-3.75,.28,.265,.34,row%2?'735e85':'896d96',side*.09,12,7);
+  }
+  for(let i=0;i<13;i++){
+    const a=i*Math.PI/12;blob(Math.cos(a)*1.78,2.64+.93*Math.sin(a),-3.75,.27,.24,.32,'987fa6',a,12,7);
+  }
+  crystal(b,0,3.54,-3.70,[.29,.49,.25],'e4b7ff');
   return b;
 }
 
-export function createStage(renderer, assets, cogumela, world) {
+export function createStage(renderer, assets, cogumela, world, drawNexus, mageMotion) {
   const { gl, U, mesh, draw } = renderer;
-  const eye = [0, 1.62, 5.3];
-  const view = look(eye, [0, 0.77, 0]);
+  const baseEye = [0, 1.76, 5.3];
+  const baseView = look(baseEye, [0, 1.02, 0]);
   const scene = mesh(buildClearing());
   const spark = blank();
   ellipsoid(spark, 0, 0, 0, 1, 1, 1, 'fff2a6', 0, 6, 4);
@@ -111,7 +127,13 @@ export function createStage(renderer, assets, cogumela, world) {
     const r = menu.stage.getBoundingClientRect();
     if (!r.width || !r.height) return;
     // Frustum assimétrico: mantenha a floresta em tela cheia e o herói na área livre.
-    const pixelsPerUnit = Math.min(r.height / 2.34, r.width / 2.45);
+    const angle=menu.angle+.075*Math.sin(time*.75);
+    const {pose,action,progress}=previewFrame(menu.motion,time-menu.motionStarted,angle,menu.preview);
+    const shift=pose.y*.60;
+    const eye=shift?[baseEye[0],baseEye[1]+shift,baseEye[2]]:baseEye;
+    const view=shift?look(eye,[0,1.02+shift,0]):baseView;
+    const span=menu.motion==='jump'?2.90:2.52;
+    const pixelsPerUnit = Math.min(r.height / span, r.width / 2.75);
     const fov = 2 * Math.atan(innerHeight / (2 * 5.37 * pixelsPerUnit));
     const projection = perspective(fov, innerWidth / innerHeight, 0.1, 60);
     projection[8] = 1 - (r.left + r.right) / innerWidth;
@@ -139,14 +161,26 @@ export function createStage(renderer, assets, cogumela, world) {
       const s = 0.012 + 0.006 * Math.cos(t * 1.6);
       draw(mote, mat(x, y, Math.cos(t) * 0.9, 0, s), { glow: 0.38 });
     }
-    const angle = menu.angle + 0.10 * Math.sin(time * 0.75);
-    if (menu.preview === 'cogumela') {
-      gl.uniformMatrix4fv(U.uVP, false, mul(vp, mat(0, 0, 0, angle)));
-      cogumela.drawPortrait(time);
-    } else {
-      gl.uniform1f(U.uAnim, time * 3);
-      gl.uniform1f(U.uMove, 0);
-      draw(assets.mage, mat(0, 0, 0, angle, 1.62), { textured: 1, player: 1 });
-    }
+    if(menu.preview==='cogumela')cogumela.draw(pose,time,action??'portrait',progress);
+    else if(menu.preview==='nexus')drawNexus(pose,time,action,progress,vp,eye);
+    else mageMotion(pose,time,action,progress);
+    return { action, progress, combo:pose.visualCombo, airborne:pose.gaitAir };
+  };
+}
+
+export const SHRINE = {x:0,z:-2.7,radius:2.05};
+export function makeShrine(renderer){
+  const b=blank(), c=blank();
+  discRing(b,1.06,1.14,'bb91db',36);
+  ellipsoid(b,0,-.15,0,1.15,.14,1.12,'746185',0,24,9);
+  for(const sign of [-1,1]){
+    for(let i=0;i<5;i++)ellipsoid(b,sign*(.91-i*.046),.18+i*.31,-.65,.19,.21,.19,'9888a6',0,10,6);
+  }
+  for(let i=0;i<9;i++){const a=i*Math.PI/8;ellipsoid(b,.73*Math.cos(a),1.40+.56*Math.sin(a),-.65,.17,.17,.18,'9d84b6',a,10,6);}
+  crystal(c,0,0,0,[.17,.26,.13],'ebbeff');
+  const frame=renderer.mesh(b),gem=renderer.mesh(c),y=H(SHRINE.x,SHRINE.z);
+  return time=>{
+    renderer.draw(frame,mat(SHRINE.x,y+.075,SHRINE.z));
+    renderer.draw(gem,mat(SHRINE.x,y+1.09+.1*Math.sin(time*2),SHRINE.z-.61,time*.48),{glow:.82});
   };
 }

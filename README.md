@@ -1,4 +1,4 @@
-# Clay Magic — Os Moldados (Beta 0.8)
+# Clay Magic — Os Moldados (Beta 0.23)
 
 Action RPG 3D em estética de argila (*stop-motion clay*) para navegador web (PC e Mobile via WebGL1 puro, zero dependências externas), com modelos 3D esculpidos no **Blender 5.2**.
 
@@ -8,7 +8,7 @@ Action RPG 3D em estética de argila (*stop-motion clay*) para navegador web (PC
 
 ## Personagens
 
-Use **P** ou toque em **Personagens** para entrar na clareira. Arraste para girar o modelo, selecione o personagem e confirme. No teclado, use as setas e Enter. A partida pausa enquanto você escolhe. Os personagens compartilham a vida, os atributos, a argila e o progresso da campanha. Cada um mantém suas recargas durante a partida. A escolha fica salva no navegador.
+Use **P**, toque em **Personagens** ou interaja com o arco perto do ponto inicial para entrar no **Santuário dos Moldes**. Experimente as poses **Parado**, **Andar**, **Correr** e **Pular** antes de equipar. O Santuário não consome vida nem avança o combate. Arraste para girar o modelo, selecione o personagem e confirme. No teclado, use as setas para escolher e Enter para confirmar no botão de equipar. A partida pausa enquanto você escolhe. Os personagens compartilham a vida, os atributos, a argila e o progresso da campanha. Cada um mantém suas recargas durante a partida. A escolha fica salva no navegador.
 
 | Tecla | Mago | Cogumela |
 | --- | --- | --- |
@@ -21,6 +21,24 @@ Use **P** ou toque em **Personagens** para entrar na clareira. Arraste para gira
 Segure J ou o botão de ataque para repetir os golpes. Cogumela guarda até cinco impulsos. Durante o Jardim ou o Colapso, termine a habilidade antes de trocar de personagem.
 
 O modelo original do Cogumela está em `assets/cogumello.glb`. As poses do esqueleto ficam em `src/cogumela.js`, as habilidades em `src/enxerto.js` e a clareira em `src/stage.js`. Para testar o combate, execute `node tests/combat.test.mjs` com Node.js 22.7 ou superior.
+
+### Nexus
+
+O único visual jogável do Nexus é o arquivo original em 4K, incluído no HTML completo. O jogo carrega o modelo automaticamente no Santuário. Não há substituto nem seletor de modelo. O original não tem esqueleto: usa deformação localizada e exige WebGL com índices de 32 bits e suporte a texturas 4K.
+
+- **Q:** Semente do Abismo; **E:** Órbita Gravitacional; **R:** Massa Infinita; **F:** Horizonte de Eventos.
+- O Nexus compartilha a progressão e os PV dos demais, mas mantém suas próprias recargas e densidade.
+- O Santuário fica ao sul do Portal Norte, com um arco lilás, e é independente da campanha.
+
+### Exportação para testar sem servidor
+
+Para gerar o HTML completo: `python3 export_html.py Clay_Magic_Beta_0_23.html /caminho/para/Nexus.glb`. Sem o segundo argumento, o HTML de desenvolvimento não inclui um Nexus jogável.
+
+A Beta 0.10 sincroniza passada, corrida, salto e pouso nos três heróis. As magias têm paletas e efeitos próprios, com partículas e faixas desenhadas em lote.
+
+Na Beta 0.11, Abismo e Horizonte usam uma distorção óptica da própria cena, com sombra central e disco de plasma. Órbita e Massa usam padrões de refração próprios. No Jardim da Inércia, cada inimigo capturado ganha uma roda de cogumelos com brotação escalonada e chapéus elásticos. Alcance, dano, recargas e progressão não foram alterados.
+
+Testes: `node --test tests/combat.test.mjs tests/locomotion.test.mjs`.
 
 ## Recursos Implementados
 
@@ -74,3 +92,44 @@ Abra `http://localhost:8080` no navegador.
 ```bash
 blender --background --python blender/sculpt_models.py
 ```
+
+Na Beta 0.12, a passada alterna apoio e balanço, anda e corre com ciclos conectados, reage às curvas e muda de postura na subida, no ar e no pouso. O núcleo é compartilhado entre Mago, Cogumela e Nexus sem alterar controles, velocidade ou habilidades.
+
+Na Beta 0.13, uma inversão forte do joystick em movimento ativa uma passada de frenagem, giro sobre um pé e arrancada. Curvas leves, saltos e habilidades mantêm o comportamento anterior.
+
+Na Beta 0.14, o corpo a corpo tem preparação, contato sincronizado e recuperação. O treino inicial guia uma esquiva e uma habilidade para premiar o fragmento da Clareira. O Investidor trava a direção da investida antes de atacar. A edição distribuída inclui o Nexus original em 4K, sem importação manual.
+
+
+## Beta 0.15: direção de animação
+
+Escopo visual: locomoção, apoio dos pés, recuo, golpes e habilidades dos três heróis, além da preparação, reações e queda dos inimigos. A prévia em Personagens reproduz as mesmas poses usadas em jogo. Velocidade, dano, hitboxes, controles, recargas e progressão continuam como na Beta 0.14.
+
+Referências de estudo, sem importar código ou recursos: [Kena: Bridge of Spirits, Ember Lab](https://emberlab.com/bridge/), para contraste entre postura de repouso e ação, [Hades, trailer oficial da Supergiant](https://www.youtube.com/watch?v=Bz8l935Bv0Y), para legibilidade e ritmo do combate, e [Ozz, exemplo de mistura de animações](https://github.com/guillaumeblanc/ozz-animation/blob/master/samples/blend/README.md) e [Ozz, exemplo de articulação em dois segmentos](https://github.com/guillaumeblanc/ozz-animation/blob/master/samples/two_bone_ik/README.md) como referências técnicas.
+
+## Beta 0.16: pousos e correções
+
+A pose de voo se mistura com a passada ao pousar. O botão Correr mantém a entrada enquanto houver outro dedo pressionado ou Shift ativo. O Ancião e o objetivo usam as habilidades do personagem selecionado também para Nexus. A regra de dano e o alcance dos ataques permanecem iguais.
+
+## Beta 0.17: tronco na caminhada
+
+Quadril, caixa torácica e ombros acompanham a fase da passada em momentos diferentes no Mago, na Cogumela e no Nexus, incluindo o original 4K. O ajuste vive acima das pernas e não muda o caminho dos pés, a velocidade, os controles, os golpes ou a progressão.
+
+## Beta 0.19: objetivos e Mesa de Escultura
+
+O objetivo da missão continua legível no celular deitado, com expansão por toque. A Mesa informa a recarga efetiva da Órbita e identifica os modificadores exclusivos do Mago. As regras de combate, as recargas e as compras já gravadas não mudam.
+
+## Beta 0.20: direção do objetivo
+
+O HUD mostra uma seta relativa à câmera apontando para o próximo objetivo. Na fase de exploração, orienta para um fragmento por vez e avisa se estiver numa plataforma acima. A indicação some perto do alvo ou ao abrir menus; missões e progressão seguem iguais.
+
+## Beta 0.21: dicas do Golem por personagem
+
+A barra da casca dá a dica apropriada para Mago, Cogumela ou Nexus. O aviso de endurecimento remete à dica do personagem. A Mesa explica o que Maleabilidade e Potência realmente fazem para quem está equipado. Nenhuma regra de dano, casca, recarga ou progressão foi alterada.
+
+## Beta 0.22: locomoção mais suave
+
+O Mago ganha uma barra de tecido independente dos passos: a frente abre espaço para a passada e a parte traseira acompanha perto do chão. A Cogumela corre mais ereta, com menos balanço rápido no tronco e no chapéu. No Nexus original 4K, o cajado acompanha a mão e deixa de ser deformado junto de um pé. Os três preservam brevemente a pose ao decolar e suavizam a transição de volta ao chão. Velocidade, física, controles, combate e progressão não foram alterados.
+
+## Beta 0.23: Rasura luminosa
+
+A Rasura abre uma fenda azul-violeta com núcleo claro, rastro afilado e faíscas curtas no impacto, em vez de um corte escuro. A versão perfurante usa o mesmo efeito em cada alvo acertado. Dano, alcance, puxão, Rachadura, recarga e demais habilidades permanecem iguais.

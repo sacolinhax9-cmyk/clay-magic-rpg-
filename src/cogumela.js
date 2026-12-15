@@ -1,8 +1,10 @@
+import { nexusMotion, walkTorso } from './locomotion.js';
+import { meleePose } from './melee-pose.js';
 import { parseGLB } from './glb.js';
 import { clamp, identity, mat, mul, smooth } from './math.js';
 
 const HEIGHT = 1.7;
-const FPS = 24;
+const IDLE_FPS = 24, ACTION_FPS = 60;
 
 async function loadTexture(gl, image, bytes) {
   const url = URL.createObjectURL(new Blob([bytes], { type: image.mimeType }));
@@ -141,44 +143,93 @@ function createRig(gltf, skin, inverseBinds) {
   return { bones, animate };
 }
 
+// Delayed position-independent layers. They use the current gait/landing
+// clocks rather than an integrator, so pausing/sampling the portrait is safe.
+export function cogumelaCapLag(player, motion, action, progress) {
+  const h=player.phase||0, age=player.landAge??1, pivot=player.pivot;
+  const stride=motion.ground*(.68+.32*motion.run);
+  const sprint=(!action || action==='portrait') ? smooth(.30,.95,motion.run) : 0;
+  const compress=smooth(.015,.082,age)*(1-smooth(.085,.165,age));
+  const spring=smooth(.093,.167,age)*(1-smooth(.17,.24,age));
+  const brake=pivot?smooth(.018,.084,pivot.age)*(1-smooth(.087,.208,pivot.age)):0;
+  const t=action==='melee'?progress:0;
+  const lift=smooth(.025,.175,t)*(1-smooth(.189,.385,t));
+  const settle=smooth(.36,.64,t)*(1-smooth(.675,1,t));
+  const recoil=smooth(.32,.49,t)*(1-smooth(.54,.80,t));
+  const toss=clamp(player.gaitTurn||0,-.26,.26)*stride;
+  // At high cadence the lighter two-contact pulse reads as a continuous
+  // follow-through instead of snapping the oversized cap at every footfall.
+  const stridePitch=stride*(.058*(1-.58*sprint)*Math.cos(2*h-.96)+.023*sprint*Math.cos(h-.89));
+  return {
+    lift,settle,
+    pitch:clamp(stridePitch+.13*compress-.106*spring+.11*brake+.075*motion.rise-.071*motion.reach-.11*lift+.15*recoil-.06*settle,-.25,.26),
+    yaw:.084*stride*(1-.27*sprint)*Math.sin(h-.54)-.21*toss,
+    roll:clamp(.115*stride*(1-.36*sprint)*Math.sin(h-.82)-.48*toss+(pivot?.sign||0)*.13*brake-.10*lift+.09*settle,-.26,.26),
+  };
+}
+
 // Short, opposing strides under the robe. The staff hand lifts for casts;
 // the free arm counterbalances the movement of the oversized mushroom cap.
 function pose(b, player, time, action, progress) {
-  const airborne = clamp(Math.abs(player.vy) * 0.4, 0, 1);
-  const walk = player.moving * (1 - airborne);
-  const step = Math.sin(player.phase) * walk;
-  const lift = Math.cos(player.phase) * walk;
+  const motion = nexusMotion(player,time);
+  const { air: airborne, rise, fall, squash: land, ground: walk, run, step } = motion;
   const breath = Math.sin(time * 2.35);
   const swing = Math.sin(Math.PI * clamp(progress, 0, 1));
-  const cast = action ? swing : 0;
-  const strike = action === 'melee' ? swing : 0;
+  const cast = action && action!=='melee' ? swing : 0;
+  const strike = meleePose(action,progress), plant=airborne?0:strike.weight;
+  const cap=cogumelaCapLag(player,motion,action,progress);
+  // The portrait passes a sentinel rather than an attack ID during preview
+  // locomotion. Drive only the spine and its descendants, never the hips.
+  const locomoting = !action || action === 'portrait';
+  // Let the shoulders finish the grounded pose as the feet leave the soil.
+  // This does not alter the leg solver, root bob or the contact correction.
+  const carry = locomoting && airborne ? 1-smooth(0,.13,player.gaitAirAge??.13) : 0;
+  const walking = locomoting ? walkTorso(carry ? {...player,gaitAir:false} : player,time) : null;
+  const walkAmount = airborne ? carry : 1;
+  const coreYaw = (walking?.yaw ?? 0)*.70*walkAmount;
+  const coreRoll = (walking?.roll ?? 0)*.64*walkAmount;
+  const corePitch = (walking?.pitch ?? 0)*.54*walkAmount;
+  const shoulder = (walking?.shoulder ?? 0)*walkAmount;
+  const elasticWeight = (walking?.weight ?? 0)*walkAmount;
+  const phase = player.phase || 0;
+  const carriedGround = carry*(player.moving||0);
+  const uprightPitch = locomoting
+    ? .50*motion.pitch+.052*land
+    : motion.pitch+.18*land;
+  const uprightRoll = locomoting ? .68*motion.roll : motion.roll;
+  const sprint = locomoting ? smooth(.30,.95,run) : 0;
+  const armSwing = (.47 + run * (locomoting ? .25 : .38)) * (1-.30*sprint) * motion.arms;
   const dash = action === 'dash' ? swing : 0;
   const raise = action === 'ultimate' ? swing : 0;
   const throwArm = action === 'exile' ? swing : 0;
   const rotations = [];
   for (const side of ['Left', 'Right']) {
     const sign = side === 'Left' ? 1 : -1;
-    const knee = Math.max(0, lift * sign) * 0.55 + airborne * (0.55 + sign * 0.23);
-    const stride = -step * sign * 0.64 - knee * 0.55 - airborne * 0.2;
-    rotations[b[side + 'UpLeg']] = [stride, 0, 0];
+    const foot = side === 'Left' ? motion.left : motion.right;
+    const knee = foot.lift * 4.2 * (1-.8*plant) + land * .48 + foot.toe * .17 + .38*strike.load*plant + .15*strike.hit*plant;
+    const stride = -foot.forward * 1.66 * (1-.76*plant) - knee * 0.5 + sign*.35*strike.step*plant - rise * 0.13 + fall * sign * 0.09;
+    rotations[b[side + 'UpLeg']] = [stride, 0, foot.lateral*1.45];
     rotations[b[side + 'Leg']] = [knee, 0, 0];
-    rotations[b[side + 'Foot']] = [-stride - knee, 0, 0];
+    rotations[b[side + 'Foot']] = [-stride - knee + foot.toe, 0, 0];
   }
-  rotations[b.Spine] = [0.024 * breath + 0.07 * walk + 0.19 * dash - 0.09 * raise,
-    0.11 * step - 0.33 * strike, 0.046 * step];
-  rotations[b.Head] = [-0.04 * breath - 0.04 * walk - 0.09 * cast,
-    -0.065 * step + 0.05 * Math.sin(time), -0.052 * step + 0.04 * breath];
-  rotations[b.RightArm] = [-0.46 * step - 0.5 * throwArm, 0.43 * cast,
-    -0.055 * breath - 0.3 * airborne - 0.74 * raise];
+  rotations[b.Spine] = [0.024 * breath + uprightPitch + 0.19 * dash - 0.09 * raise -.25*cap.lift + .43*strike.hit + .24*strike.follow-.07*cap.settle+corePitch,
+    motion.yaw - .54*strike.turn + coreYaw, uprightRoll-.19*strike.load+.13*strike.follow+coreRoll];
+  // The broad cap follows the turn a fraction of a step later; a little
+  // counter-rotation stops it from exaggerating every shoulder movement.
+  rotations[b.Head] = [-0.04 * breath - 0.04 * (walk+carriedGround) - 0.09 * cast - .36*corePitch + (locomoting ? .31*cap.pitch-.27*uprightPitch : 0),
+    -0.04 * step + 0.035 * Math.sin(time)+cap.yaw - .42*coreYaw+.033*elasticWeight*Math.sin(phase-.65),
+    motion.head + 0.026 * breath + 0.06 * land+cap.roll - .55*coreRoll+.031*elasticWeight*Math.sin(phase-.75)];
+  rotations[b.RightArm] = [-armSwing - 0.5 * throwArm + (-rise * 0.28 + fall * 0.17)*(1-carry) + .70*shoulder, 0.43 * cast+.30*strike.load-.24*strike.hit,
+    -0.055 * breath - 0.3 * airborne*(1-carry) - 0.74 * raise - .32*strike.load + .16*strike.hit + .19*shoulder];
   rotations[b.RightForeArm] = [-0.18 * walk, 0.24 * throwArm, -0.1 * cast];
-  rotations[b.LeftArm] = [0, 0.24 * step - 0.26 * cast, 0.14 * walk + 0.55 * cast];
-  rotations[b.LeftForeArm] = [-0.12 * walk - 0.35 * cast, 0, 0];
-  rotations[b.LeftHand] = [0.06 * breath + 0.13 * step + 0.67 * cast + 0.58 * strike - 0.46 * raise,
-    0, -0.2 * walk - 0.72 * cast];
+  rotations[b.LeftArm] = [.59*strike.load-.80*strike.hit-.33*strike.follow - .26*shoulder, 0.24 * step - 0.26 * cast + .52*strike.load-.43*strike.follow - .18*coreYaw, 0.14 * walk + 0.55 * cast + .85*cap.lift-.33*strike.hit-.24*strike.follow + .19*cap.settle];
+  rotations[b.LeftForeArm] = [-0.12 * walk - 0.35 * cast+.44*cap.lift-.36*strike.hit, -.23*strike.follow, .27*cap.lift-.26*strike.hit];
+  rotations[b.LeftHand] = [0.06 * breath + (0.16 + run * 0.18) * (1-.42*sprint) * step + 0.22 * rise - 0.19 * land + 0.67 * cast + (.55*cap.lift+.77*strike.hit-.23*strike.follow-.17*cap.settle) - 0.46 * raise,
+    -.50*strike.follow, -0.2 * walk - 0.72 * cast-.50*strike.load+.39*strike.follow];
   return rotations;
 }
 
-// CPU skinning at stop-motion cadence keeps the shared WebGL1 shader within
+// CPU skinning with a lower idle cadence keeps the shared WebGL1 shader within
 // the minimum uniform budget, even with all 65 joints in this asset.
 function skinMesh(p, n, joints, weights, palette, positions, normals) {
   let floor = Infinity;
@@ -224,12 +275,14 @@ export async function loadCogumela(renderer) {
   const mesh = renderer.mesh({ p, n, uv: attr('TEXCOORD_0'), c: new Float32Array(p.length).fill(1) }, indices);
   const positions = new Float32Array(p.length);
   const normals = new Float32Array(n.length);
-  let prevFrame = -1, prevAction, floor = 0;
+  let prevFrame = -1, prevAction, prevPose, floor = 0;
 
   function draw(player, time, action = null, actionProgress = 0) {
-    const frame = Math.floor(time * FPS);
-    if (frame !== prevFrame || prevAction !== action) {
-      const palette = rig.animate(pose(rig.bones, player, frame / FPS, action, actionProgress));
+    const fps = player.moving > .025 || player.gaitAir || player.land || (action && action !== 'portrait') ? ACTION_FPS : IDLE_FPS;
+    const frame = Math.floor(time * fps);
+    const poseMode = fps + (player.gaitAir ? 'air' : 'ground') + (action === 'portrait' ? '-portrait' : '');
+    if (frame !== prevFrame || prevAction !== action || prevPose !== poseMode) {
+      const palette = rig.animate(pose(rig.bones, player, time, action, actionProgress));
       floor = skinMesh(p, n, joints, weights, palette, positions, normals);
       gl.bindBuffer(gl.ARRAY_BUFFER, mesh.p);
       gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
@@ -237,11 +290,12 @@ export async function loadCogumela(renderer) {
       gl.bufferData(gl.ARRAY_BUFFER, normals, gl.DYNAMIC_DRAW);
       prevFrame = frame;
       prevAction = action;
+      prevPose = poseMode;
     }
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.uniform1i(U.uTex, 1);
-    renderer.draw(mesh, mat(player.x, player.y - floor * HEIGHT, player.z, player.rot, HEIGHT), {
+    renderer.draw(mesh, mat(player.x, player.y + nexusMotion(player,time).bob - floor * HEIGHT, player.z, player.rot, HEIGHT), {
       textured: 1,
       tint: [1.0, 0.35, 0.28],
       tintAmt: player.hitFlash > 0 ? 0.65 : 0,

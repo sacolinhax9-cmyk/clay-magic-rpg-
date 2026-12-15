@@ -162,6 +162,7 @@ export function createEnxerto(renderer, world, enemySys, progression, callbacks)
       }
     }
     fx.wave(g, GARDEN_RADIUS);
+    callbacks.onImpact?.(g.x,g.z,GARDEN_RADIUS);
     fx.stream(g, { x: g.x + ax * GARDEN_RADIUS, z: g.z + az * GARDEN_RADIUS }, true);
     callbacks.onShake?.(0.28 + g.charge * 0.04);
     state.garden = null;
@@ -208,7 +209,7 @@ export function createEnxerto(renderer, world, enemySys, progression, callbacks)
     } else {
       state.garden = {
         x: player.x, z: player.z, rot: player.rot,
-        remaining: GARDEN_TIME, charge: 0, caught: new Set(),
+        remaining: GARDEN_TIME, radius: GARDEN_RADIUS, charge: 0, caught: new Set(),
       };
       absorb(state.garden);
       fx.wave(state.garden, GARDEN_RADIUS);
@@ -244,19 +245,10 @@ export function createEnxerto(renderer, world, enemySys, progression, callbacks)
 
 // Reuse the same three meshes for every cast, regardless of the number of enemies caught.
 function createSporeEffects(renderer) {
-  const cap = blank();
-  ellipsoid(cap, 0, 0.28, 0, 0.13, 0.31, 0.13, 'ffdea0', 0, 7, 5);
-  ellipsoid(cap, 0, 0.48, 0, 0.36, 0.08, 0.36, 'fff2c8', 0, 10, 4);
-  ellipsoid(cap, 0, 0.55, 0, 0.39, 0.22, 0.39, 'e66543', 0, 10, 6);
-  for (let i = 0; i < 5; i++) {
-    const a = i * TAU / 5;
-    ellipsoid(cap, 0.23 * Math.sin(a), 0.72, 0.23 * Math.cos(a), 0.067, 0.035, 0.067, 'ffedbc', 0, 5, 3);
-  }
   const seed = blank();
   ellipsoid(seed, 0, 0, 0, 1, 1, 1, '8cffb2', 0, 6, 4);
   const circle = blank();
   discRing(circle, 0.976, 1, '84fda9', 60);
-  const mushroom = renderer.mesh(cap);
   const spore = renderer.mesh(seed);
   const ring = renderer.mesh(circle);
   const mint = { glow: 0.5 };
@@ -285,15 +277,12 @@ function createSporeEffects(renderer) {
     const size = smooth(0, 0.32, GARDEN_TIME - g.remaining);
     const charge = g.charge / CAPACITY;
     renderer.draw(ring, mat(g.x, 0.16, g.z, 0, GARDEN_RADIUS, 1, GARDEN_RADIUS), mint);
-    for (let i = 0; i < 14; i++) {
-      const a = i * TAU / 14;
-      const x = g.x + Math.sin(a) * GARDEN_RADIUS;
-      const z = g.z + Math.cos(a) * GARDEN_RADIUS;
-      const y = H(x, z);
-      const pulse = 0.1 * Math.sin(time * 6 + i);
-      const s = (0.68 + charge * 0.65 + pulse) * size;
-      renderer.draw(mushroom, mat(x, y, z, a, s, s * (1 - pulse), s), { glow: charge * 0.2 });
-      renderer.draw(spore, mat(x, y + s + 0.16 + pulse, z, a, 0.068 + charge * 0.04), i % 2 ? mint : amber);
+    for (let i = 0; i < 10; i++) {
+      const a = i * TAU / 10 + time*.36, r=GARDEN_RADIUS-.06;
+      const x = g.x + Math.sin(a) * r,z = g.z + Math.cos(a) * r;
+      const pulse = .5 + .5*Math.sin(time*4.2+i);
+      const s=(.041+pulse*.028+charge*.013)*size;
+      renderer.draw(spore,mat(x,H(x,z)+.18+pulse*.24,z,a,s),i%2?mint:amber);
     }
     // A line of seeds previews the release direction even while the camera moves.
     for (let i = 0; i < 6; i++) {
@@ -334,7 +323,7 @@ function createSporeEffects(renderer) {
             const x = mix(e.x, e.endX, i / 4);
             const z = mix(e.z, e.endZ, i / 4);
             const s = Math.max(0, Math.sin(t * Math.PI * 1.25 - i * 0.25));
-            renderer.draw(mushroom, mat(x, H(x, z), z, i, s * 0.7, s * 0.85, s * 0.7));
+            renderer.draw(spore, mat(x, H(x, z) + s * 0.32, z, i, s * 0.38, s * 0.48, s * 0.38), [0.65, 0.88, 0.62, 0.82]);
           }
         }
       }

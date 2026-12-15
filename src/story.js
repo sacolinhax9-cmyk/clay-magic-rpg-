@@ -9,6 +9,7 @@ import { FRAGMENT_DEFS } from './world.js';
 
 export function getQuestStatus(progression) {
   const mushroom = progression.state.character === 'cogumela';
+  const nexus = progression.state.character === 'nexus';
   const q = progression.state.quest;
   const count = progression.fragmentCount();
   const total = FRAGMENT_DEFS.length;
@@ -20,7 +21,7 @@ export function getQuestStatus(progression) {
       targetKind: 'elder',
     };
   }
-  if (!q.talkedElder && !q.trainingDefeated) {
+  if (!q.talkedElder && !q.trainingDefeated && !q.introCompleted) {
     return {
       actLabel: 'ATO 1 · O TESTE',
       objective: 'Converse com o Ancião Moldado perto da entrada.',
@@ -30,7 +31,8 @@ export function getQuestStatus(progression) {
   if (!q.trainingDefeated) {
     return {
       actLabel: 'ATO 1 · O TESTE',
-      objective: mushroom ? 'Derrote o Mago de Treino com Enxerto e Repasse.' : 'Derrote o Mago de Treino com Rasura e Colapso.',
+      objective: nexus ? 'Derrote o Mago de Treino com Abismo (Q) e Massa Infinita (R).'
+        : mushroom ? 'Derrote o Mago de Treino com Enxerto e Repasse.' : 'Derrote o Mago de Treino com Rasura e Colapso.',
       targetKind: 'training',
     };
   }
@@ -50,13 +52,15 @@ export function getQuestStatus(progression) {
   }
   return {
     actLabel: 'ATO 3 · O GUARDIÃO CORROMPIDO',
-    objective: mushroom ? 'Quebre a casca do Golem com Repasse e 3 impulsos.' : 'Quebre a casca do Golem com Exílio nos pilares ou Colapso.',
+    objective: nexus ? 'Desvie com Órbita (E) e desgaste o Golem com Abismo (Q) e Horizonte (F).'
+      : mushroom ? 'Quebre a casca do Golem com Repasse e 3 impulsos.' : 'Quebre a casca do Golem com Exílio nos pilares ou Colapso.',
     targetKind: 'boss',
   };
 }
 
 export function getElderDialogue(progression) {
   const mushroom = progression.state.character === 'cogumela';
+  const nexus = progression.state.character === 'nexus';
   const q = progression.state.quest;
   const count = progression.fragmentCount();
 
@@ -76,14 +80,16 @@ export function getElderDialogue(progression) {
     };
   }
 
-  if (!q.talkedElder && !q.trainingDefeated) {
+  if (!q.talkedElder && !q.trainingDefeated && !q.introCompleted) {
     return {
       speaker: 'Ancião Moldado',
       subtitle: 'Guardião das Antigas Formas',
       lines: [
         'Bem-vindo à Floresta dos Moldados, aprendiz. Uma praga chamada A Secura está rachando nossa argila e despertando golens hostis.',
         'Antes de entrar nas clareiras, mostre o que sabe contra o Mago de Treino logo à frente.',
-        mushroom
+        nexus
+          ? 'Puxe o inimigo com Abismo (Q), desvie com Órbita (E) e use Massa Infinita (R) para prendê-lo. Horizonte (F) atrai alvos em área.'
+          : mushroom
           ? 'Roube o impulso com Enxerto (Q) e Colheita (J). Use Repasse (R) para devolvê-lo ao inimigo. Com Jardim (F), capture projéteis e aperte F de novo para soltar a energia!'
           : 'Use Rasura (Q) e o cajado (J) para abrir rachaduras. Avanço (E) atravessa golpes, Exílio (R) arremessa inimigos e Colapso (F) detona as marcas!',
       ],
@@ -96,7 +102,9 @@ export function getElderDialogue(progression) {
       speaker: 'Ancião Moldado',
       subtitle: 'Ato 1 · O Teste',
       lines: [
-        mushroom
+        nexus
+          ? 'O Mago de Treino espera na clareira norte. Saia da área do ataque com Órbita (E) e use Abismo (Q) para puxá-lo.'
+          : mushroom
           ? 'O Mago de Treino espera ao norte. Roube o movimento dele com Enxerto (Q) e devolva a força com Repasse (R).'
           : 'O Mago de Treino espera na clareira norte. Desvie de seus projéteis com Avanço (E) e finalize com Colapso (F).',
         'Se precisar recuperar fôlego ou evoluir atributos com Argila Bruta, visite a Mesa de Escultura ao lado.',
@@ -111,7 +119,7 @@ export function getElderDialogue(progression) {
       subtitle: `Ato 2 · A Exploração (${count}/8 Fragmentos)`,
       lines: [
         'Excelente maestria! Agora a floresta precisa de você. Os 8 Fragmentos Arcanos estão espalhados pelas clareiras, ruínas e platôs elevados.',
-        `Alguns fragmentos ficam sobre pilares altos. Combine Pular (Espaço) com ${mushroom ? 'Rebote' : 'Avanço'} (E) no ar para alcançá-los!`,
+        `Alguns fragmentos ficam sobre pilares altos. Combine Pular (Espaço) com ${nexus ? 'Órbita' : mushroom ? 'Rebote' : 'Avanço'} (E) no ar para alcançá-los!`,
         'Cada fragmento fortalece sua argila permanentemente. Use a Argila Bruta dos inimigos na Mesa de Escultura para cozinhar atributos e modificadores.',
       ],
       actions: [
@@ -127,7 +135,9 @@ export function getElderDialogue(progression) {
     lines: [
       'Todos os 8 Fragmentos Arcanos ressoam em harmonia! O selo do Portal Norte agora responderá à sua presença.',
       'Cuidado: o Golem de Terracota guarda o portal. Sua casca dura absorve quase todo dano comum.',
-      mushroom
+      nexus
+        ? 'As magias do Nexus não quebram a casca. Desvie com Órbita (E) e desgaste o Golem com Abismo (Q) e Horizonte (F), ou troque de personagem para quebrá-la.'
+        : mushroom
         ? 'Use Repasse (R) contra um pilar ou gaste 3 impulsos de uma vez para estilhaçar a casca!'
         : 'Arremesse-o contra os pilares com Exílio (R) ou atinja-o com Colapso (F) para estilhaçar a casca!',
     ],

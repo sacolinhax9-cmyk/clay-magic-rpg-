@@ -30,6 +30,38 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
   const slashMesh = renderer.mesh(slashData);
   const edgeMesh = renderer.mesh(edgeData);
 
+  // Rasura is a layered light stroke, not the opaque rift used by Exílio
+  // and Colapso. All three layers share a curved, tapered centreline.
+  const rasuraRibbon = (width, hex) => {
+    const data = blank(), c = color(hex);
+    const at = (t, side) => {
+      const taper = Math.pow(Math.sin(PI * t), 1.35);
+      return [.29 * Math.sin(PI * t) + .49 * (t - .5) + side * width * taper, (t - .5) * 2, 0];
+    };
+    for (let i = 0; i < 18; i++) {
+      const t = i / 18, q = (i + 1) / 18;
+      const a = at(t, -1), b = at(t, 1), d = at(q, -1), e = at(q, 1);
+      tri(data, a, b, e, c);
+      tri(data, a, e, d, c);
+    }
+    return renderer.mesh(data);
+  };
+  const rasuraHalo = rasuraRibbon(.23, '7738f3');
+  const rasuraEdge = rasuraRibbon(.094, '84bcff');
+  const rasuraCore = rasuraRibbon(.031, 'eff8ff');
+  const speedlineData = blank();
+  for (let i = 0; i < 7; i++) {
+    const s = i % 2 ? 1 : -1, y = -.79 + i * .259;
+    const x = s * (.26 + (i % 3) * .11) + y * .29;
+    const d = .27 + (i % 3) * .09, z = (i % 3 - 1) * .12;
+    const a = [x, y, z], b = [x + .07, y + d * .55, z];
+    const c = [x + .11, y + d, z], e = [x + .085, y + d * .55, z];
+    const hex = color(i % 3 ? 'c7acff' : 'a7e9ff');
+    tri(speedlineData, a, b, e, hex);
+    tri(speedlineData, b, c, e, hex);
+  }
+  const rasuraLines = renderer.mesh(speedlineData);
+
   const ringData = blank();
   for (let i = 0; i < 32; i++) {
     const a = (i * TAU) / 32;
@@ -78,7 +110,8 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
     slot.az = az;
     slot.kind = kind;
     slot.t = 0;
-    slot.life = kind === 'sweep' ? 0.28 : kind === 'ultimate' ? 1.05 : kind === 'shockwave' ? 0.5 : 0.55;
+    slot.life = kind === 'rasura-cut' ? .36 : kind === 'rasura-hit' ? .27 : kind === 'rasura-echo' ? .22
+      : kind === 'sweep' ? 0.28 : kind === 'ultimate' ? 1.05 : kind === 'shockwave' ? 0.5 : 0.55;
     slot.scale = scale;
     slot.tint = tint;
   }
@@ -125,8 +158,10 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
     return best;
   }
 
-  function getSelectedTarget(player, maxRange = 12.5) {
-    const t = findBestTarget(player, maxRange);
+  function getSelectedTarget(player, maxRange = 12.5, preferred = null) {
+    const t = preferred?.alive && Math.hypot(player.x-preferred.x,player.z-preferred.z)<=maxRange
+      ? preferred : findBestTarget(player, maxRange);
+    state.targetId=t?.id??null;
     if (!t) return null;
     const dx = t.x - player.x;
     const dz = t.z - player.z;
@@ -188,9 +223,9 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
   }
 
   // Q — RASURA (Fast primary attack, applies Rachadura stacks up to 3; Modifier: Rasura Perfurante)
-  function castRasura(player) {
+  function castRasura(player,_dir,preferred) {
     if (state.rasuraCD > 0 || state.ultimate) return false;
-    const info = getSelectedTarget(player, 11.5);
+    const info = getSelectedTarget(player, 11.5, preferred);
     if (!info) {
       callbacks.onNotice?.('Rasura: aproxime-se de um inimigo (11 m)');
       return false;
@@ -202,7 +237,7 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
     player.rot = Math.atan2(ax, az);
 
     const baseDmg = 24 * derived.damageMult;
-    spawnFX(player.x + ax * Math.min(2.2, d * 0.45), player.z + az * Math.min(2.2, d * 0.45), ax, az, 'cut');
+    spawnFX(player.x + ax * Math.min(2.2, d * 0.45), player.z + az * Math.min(2.2, d * 0.45), ax, az, 'rasura-cut');
 
     if (piercing) {
       // Pierces all enemies along the 11.5m beam
@@ -215,7 +250,7 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
         if (proj < -0.5 || proj > 11.8) continue;
         const perp = Math.abs(rx * -az + rz * ax);
         if (perp <= e.radius + 1.25) {
-          spawnFX(e.x, e.z, ax, az, 'arrival');
+          spawnFX(e.x, e.z, ax, az, 'rasura-hit');
           enemySys.applyDamage(e, baseDmg * 0.92, { addCrack: 1, color: '#e6b8ff' });
           e.stun = Math.max(e.stun, 0.55);
           hits++;
@@ -228,11 +263,11 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
       const pullDist = enemy.isBoss ? Math.min(1.1, Math.max(0, d - 2.6)) : Math.min(3.4, Math.max(0, d - 1.75));
       if (pullDist > 0.15) {
         const res = world.tracePath(enemy.x, enemy.z, -ax, -az, pullDist, { radius: enemy.radius * 0.7 });
-        spawnFX(enemy.x, enemy.z, ax, az, 'arrival');
+        spawnFX(enemy.x, enemy.z, ax, az, 'rasura-echo');
         enemy.x = res.x;
         enemy.z = res.z;
       }
-      spawnFX(enemy.x, enemy.z, ax, az, 'arrival');
+      spawnFX(enemy.x, enemy.z, ax, az, 'rasura-hit');
       enemy.stun = Math.max(enemy.stun, enemy.isBoss ? 0.35 : 0.75);
       enemySys.applyDamage(enemy, baseDmg, { addCrack: 1, color: '#e6b8ff' });
       sfx.rasura(enemy.cracks);
@@ -476,6 +511,7 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
         const cx = target && target.alive ? target.x : player.x + u.ax * 2.2;
         const cz = target && target.alive ? target.z : player.z + u.az * 2.2;
         spawnFX(cx, cz, ax, az, 'shockwave', 0.3, 5.8, [1.0, 0.85, 0.42]);
+        callbacks.onImpact?.(cx,cz,5.8);
         for (let j = 0; j < 4; j++) {
           const ja = (j * TAU) / 4;
           spawnFX(cx + Math.sin(ja) * 1.5, cz + Math.cos(ja) * 1.5, Math.sin(ja), Math.cos(ja), 'ultimate');
@@ -549,7 +585,42 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
       const rot = Math.atan2(f.ax, f.az);
       const tintOpts = f.tint ? { tint: f.tint, tintAmt: 0.7 } : {};
 
-      if (f.kind === 'sweep') {
+      if (f.kind === 'rasura-cut' || f.kind === 'rasura-hit' || f.kind === 'rasura-echo') {
+        const cast = f.kind === 'rasura-cut', echo = f.kind === 'rasura-echo';
+        const gl = renderer.gl;
+        const open = .53 + .47 * smooth(0, .20, t);
+        const release = 1 - smooth(.17, 1, t);
+        const bright = (echo ? .35 : 1) * release;
+        const roll = rot + (cast ? .16 : -.29);
+        const height = (cast ? 1.07 : .74) * open * f.scale;
+        const width = (cast ? .98 : .78) * f.scale * (1 - .57 * smooth(.16, 1, t));
+        const center = mat(f.x, f.y, f.z, roll, width, height, 1);
+        // Add light to the scene without painting an opaque shape over enemies.
+        if (gl) {
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+          gl.depthMask(false);
+        }
+        renderer.draw(rasuraHalo, center, { glow: .90 * bright, alpha: .28 * bright });
+        renderer.draw(rasuraEdge, center, { glow: .65 * bright, alpha: .49 * bright });
+        renderer.draw(rasuraCore, center, { glow: .55 * bright, alpha: .91 * bright });
+        if (!echo) {
+          renderer.draw(rasuraLines, mat(f.x, f.y + .06 * t, f.z, roll, .72 + t * 1.06, 1 + t * .52, 1),
+            { glow: .72 * release, alpha: .67 * (1 - smooth(.09, .73, t)) });
+          if (!cast && t < .74) {
+            const ring = .17 + .95 * smooth(0, .85, t);
+            renderer.draw(ringMesh, mat(f.x, f.y, f.z, rot, ring, ring * .88, .65), {
+              tint: [.71, .88, 1], tintAmt: .83, glow: .68 * release, alpha: .47 * (1 - smooth(.05, .74, t)),
+            });
+          }
+        }
+        if (gl) {
+          gl.depthMask(true);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.disable(gl.BLEND);
+        }
+        continue;
+      } else if (f.kind === 'sweep') {
         renderer.draw(sweepMesh, mat(f.x, f.y, f.z, rot + (t - 0.4) * 1.7, f.scale, fade, f.scale),
           { glow: fade * 0.36 });
         continue;

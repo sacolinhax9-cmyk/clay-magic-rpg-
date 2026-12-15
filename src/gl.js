@@ -1,13 +1,19 @@
 import { PI, TAU, color, cross, norm, sub } from './math.js';
 
+import { waistShader } from './locomotion.js';
+
 const VERT_SRC = `
 attribute vec3 aPos, aNorm, aColor;
 attribute vec2 aUV;
 uniform mat4 uVP, uModel;
+uniform vec4 uHeroBody, uMageHem;
+uniform vec4 uHeroWalkBody;
+uniform float uHeroShoulder;
 uniform float uAnim, uMove, uPlayer, uAttack, uStrike, uHurt, uStun;
 varying mediump vec3 vN, vW, vColor, vLocal;
 varying mediump vec2 vUV;
 
+${waistShader}
 void main() {
   vec3 p = aPos;
   vec3 n = aNorm;
@@ -41,13 +47,35 @@ void main() {
       p.z += cos(uAnim * 0.7 + p.y * 3.0) * 0.022 * low;
       // Hat tip / upper tilt
       p.x += hi * sin(uAnim * 1.1) * 0.035;
-    } else {
+    } else if (uPlayer < 4.5) {
       // Style 4: Golem de Terracota seismic stomp, breathing furnace chest & towering smash
       float stomp = abs(sin(uAnim));
       p.y *= 1.0 + 0.035 * sin(uAnim * 0.55) - 0.025 * stomp * uMove;
       p.x *= 1.0 + 0.028 * sin(uAnim * 0.55) * mid;
       p.z += low * 0.055 * uMove * sin(uAnim + sign(p.x) * 1.57);
       p.z += smoothstep(0.35, 0.55, abs(p.x)) * sin(uAnim + sign(p.x) * 1.57) * 0.06 * uMove;
+    } else {
+      // The cloth trails independently of the boots; the front clears the toe.
+      float hem=1.-smoothstep(.016,.34,aPos.y);
+      float front=smoothstep(-.015,.164,aPos.z);
+      float behind=1.-smoothstep(-.125,.105,aPos.z);
+      p.z-=hem*uMageHem.x*(.32+.68*behind);
+      p.x+=hem*uMageHem.z*(.24+.76*behind);
+      p.y+=hem*(front*uMageHem.y+behind*uMageHem.w);
+      float armW=smoothstep(.18,.43,abs(p.x))*smoothstep(.21,.34,p.y)*(1.-smoothstep(.63,.80,p.y));
+      p.z-= armW * sin(uAnim+.17) * sign(p.x) * .096 * uMove;
+      float upper = smoothstep(.14,.51,p.y);
+      n=normalize(waistRotate(n,uHeroBody.xyz*upper));
+      p=waistPose(p,uHeroBody,upper);
+      if(aPos.y>.30){
+        float ribs=smoothstep(.30,.56,aPos.y)*(1.-.26*smoothstep(.72,.96,aPos.y));
+        float shoulders=smoothstep(.39,.57,aPos.y)*(1.-smoothstep(.67,.84,aPos.y));
+        vec3 hinge=vec3(0.,.42,0.);
+        vec3 twist=uHeroWalkBody.xyz*ribs+vec3(0.,uHeroShoulder*shoulders,0.);
+        p=waistRotate(p-hinge,twist)+hinge+vec3(uHeroWalkBody.w*ribs,0.,0.);
+        n=normalize(waistRotate(n,twist));
+      }
+
     }
 
     // Windup telegraph animation: lean back, puff chest & tremble with energy
@@ -96,7 +124,7 @@ precision mediump float;
 varying mediump vec3 vN, vW, vColor, vLocal;
 varying mediump vec2 vUV;
 uniform sampler2D uTex;
-uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha;
+uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha, uJelly;
 uniform vec3 uEye, uTint;
 
 float hash(vec3 p) {
@@ -136,6 +164,15 @@ void main() {
 
   vec3 lit = base * (amb + difK * diffuse + fill + clay) + vec3(0.08, 0.065, 0.04) * rim;
   vec3 col = mix(lit, base * 1.32, emitPop * 0.78) + base * uGlow;
+  if (uJelly > .5) {
+    vec3 V=normalize(uEye-vW);
+    vec3 h=normalize(V+normalize(vec3(-.55,1.,.45)));
+    float shine=pow(max(dot(n,h),0.),48.);
+    float broad=pow(max(dot(n,h),0.),11.);
+    float scatter=pow(1.-max(dot(n,V),0.),2.75);
+    col+=vec3(1.,.88,.75)*(.40*shine+.105*broad)+base*scatter*.16;
+  }
+
 
   // Dynamic glowing Rachadura crack veins when uCrack > 0
   if (uCrack > 0.01) {
@@ -194,9 +231,9 @@ export function createRenderer(canvas) {
   }
   const U = {};
   for (const k of [
-    'uVP', 'uModel', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
+    'uVP', 'uModel', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
     'uTex', 'uTextured', 'uShadow', 'uGlow',
-    'uEye', 'uTint', 'uTintAmt', 'uCrack', 'uAlpha',
+    'uEye', 'uTint', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly',
   ]) {
     U[k] = gl.getUniformLocation(prog, k);
   }
@@ -231,6 +268,14 @@ export function createRenderer(canvas) {
   function draw(m, matrix, opts = {}) {
     gl.uniformMatrix4fv(U.uModel, false, matrix);
     gl.uniform1f(U.uPlayer, opts.player || 0);
+    if((opts.player||0)>=4.5){
+      const walk=opts.walkBody;
+      const hem=opts.mageHem;
+      gl.uniform4f(U.uMageHem,hem?.[0]||0,hem?.[1]||0,hem?.[2]||0,hem?.[3]||0);
+      gl.uniform4f(U.uHeroWalkBody,walk?.[0]||0,walk?.[1]||0,walk?.[2]||0,walk?.[3]||0);
+      gl.uniform1f(U.uHeroShoulder,opts.walkShoulder||0);
+    }
+
     gl.uniform1f(U.uAttack, opts.attack || 0);
     gl.uniform1f(U.uStrike, opts.strike || 0);
     gl.uniform1f(U.uHurt, opts.hurt || 0);
@@ -238,6 +283,7 @@ export function createRenderer(canvas) {
     gl.uniform1f(U.uTextured, opts.textured || 0);
     gl.uniform1f(U.uShadow, opts.shadow || 0);
     gl.uniform1f(U.uGlow, opts.glow || 0);
+    gl.uniform1f(U.uJelly, opts.jelly || 0);
     gl.uniform1f(U.uTintAmt, opts.tintAmt || 0);
     gl.uniform1f(U.uCrack, opts.crack || 0);
     gl.uniform1f(U.uAlpha, opts.alpha !== undefined ? opts.alpha : 1.0);
@@ -286,7 +332,7 @@ export function createRenderer(canvas) {
     }
   }
 
-  return { gl, U, mesh, draw, resize };
+  return { gl, U, mesh, draw, resize, program: prog };
 }
 
 export const blank = () => ({ p: [], n: [], c: [], uv: [] });
