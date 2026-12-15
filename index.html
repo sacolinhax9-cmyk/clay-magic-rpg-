@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-  <title>Clay Magic • Beta 0.23</title>
+  <title>Clay Magic • Beta 0.24</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -19,7 +19,7 @@
     <header>
       <div class="hud-left">
         <div class="logo">CLAY MAGIC</div>
-        <div class="sub">OS MOLDADOS · BETA 0.23</div>
+        <div class="sub">OS MOLDADOS · BETA 0.24</div>
 
         <div class="panel player-panel">
           <div class="bar-row">
@@ -148,7 +148,7 @@
       </div>
       <ol id="skill-list"></ol>
       <div class="nexus-options">
-        <small id="nexus-status" aria-live="polite">Nexus original 4K</small>
+        <small id="nexus-status" aria-live="polite">Nexus</small>
       </div>
       <button id="equip"></button>
     </div>
@@ -207,6 +207,7 @@
     <p>Preparando a floresta de argila…</p>
   </div>
 
-  <script type="module" src="./src/main.js"></script>
+  <script type="application/json" id="nexus-web-manifest" data-profile="mobile">{"count":12,"size":10543676}</script>
+  <script type="module" src="./src/main.js?v=024"></script>
 </body>
 </html>

@@ -12,14 +12,21 @@ export function createOriginalNexus(renderer, assets, nexusInfo) {
   return sh;
  }
 
-async function loadOriginalNexus(blob){
+async function loadOriginalNexus(blob, profile='original'){
  if(nexusLoading)return;nexusLoading=true;let resources=[],textures=[],program=null;
  try{
+  const mobile = profile==='mobile';
+  const textureSize=mobile?2048:4096;
   nexusInfo('Lendo modelo…');const header=new DataView(await blob.slice(0,20).arrayBuffer());if(header.getUint32(0,true)!==0x46546c67||header.getUint32(4,true)!==2||header.getUint32(8,true)!==blob.size)throw Error('GLB inválido');
   const length=header.getUint32(12,true),j=JSON.parse(new TextDecoder().decode(await blob.slice(20,20+length).arrayBuffer())),off=28+length,primitive=j.meshes[0].primitives[0];
-  if(j.meshes.length!==1||j.meshes[0].primitives.length!==1||j.accessors[primitive.indices].count!==14661456)throw Error('Selecione o Nexus.glb original');
+  const indexAccessor=j.accessors[primitive.indices];
+  const trustedShape=mobile
+    ? indexAccessor.count>0&&indexAccessor.count<=1800000&&indexAccessor.count%3===0
+    : indexAccessor.count===14661456;
+  if(j.meshes.length!==1||j.meshes[0].primitives.length!==1||indexAccessor.componentType!==5125||!trustedShape)
+    throw Error('A geometria incluída do Nexus não corresponde à edição.');
   if(!gl.getExtension('OES_element_index_uint'))throw Error('Este WebGL não aceita índices de 32 bits');
-  if(gl.getParameter(gl.MAX_TEXTURE_SIZE)<4096)throw Error('GPU não suporta texturas de 4096');
+  if(gl.getParameter(gl.MAX_TEXTURE_SIZE)<textureSize)throw Error('A GPU não suporta texturas de '+textureSize+' px.');
   const derivatives=!!gl.getExtension('OES_standard_derivatives');
   const v=`attribute vec3 pos,norm;attribute vec2 uv;uniform mat4 vp,model;uniform vec4 feet,body,walkBody;uniform vec2 footSide,toes,cape;uniform vec3 staff,freeArm;varying highp vec3 world,n;varying highp vec2 st;
     ${waistShader}
@@ -89,10 +96,10 @@ async function loadOriginalNexus(blob){
   const sizes={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
   async function uploadAccessor(i,target){let a=j.accessors[i],b=j.bufferViews[a.bufferView];if(b.byteStride||a.sparse)throw Error('Formato de atributo inesperado');let start=off+(b.byteOffset||0)+(a.byteOffset||0),size=a.count*sizes[a.type]*({5125:4,5126:4}[a.componentType]);let arr=await blob.slice(start,start+size).arrayBuffer();if(arr.byteLength!==size)throw Error('GLB incompleto');let buf=gl.createBuffer();resources.push(buf);gl.bindBuffer(target,buf);gl.bufferData(target,arr,gl.STATIC_DRAW);let e=gl.getError();if(e!==gl.NO_ERROR)throw Error('Memória de GPU insuficiente ('+e+')');return buf;}
   nexusInfo('Geometria original…');const pos=await uploadAccessor(primitive.attributes.POSITION,gl.ARRAY_BUFFER),norm=await uploadAccessor(primitive.attributes.NORMAL,gl.ARRAY_BUFFER),uv=await uploadAccessor(primitive.attributes.TEXCOORD_0,gl.ARRAY_BUFFER),index=await uploadAccessor(primitive.indices,gl.ELEMENT_ARRAY_BUFFER);
-  async function uploadTexture(tid){const im=j.images[j.textures[tid].source],b=j.bufferViews[im.bufferView];let imageBlob=blob.slice(off+(b.byteOffset||0),off+(b.byteOffset||0)+b.byteLength,im.mimeType);let image,url;try{if(typeof createImageBitmap==='function'){image=await createImageBitmap(imageBlob,{imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'});}else throw Error('fallback');}catch(_){url=URL.createObjectURL(imageBlob);image=await new Promise((resolve,reject)=>{let i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});}try{if(image.width!==4096||image.height!==4096)throw Error('Textura original não encontrada');let tx=gl.createTexture();textures.push(tx);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tx);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);if(gl.getError()!==gl.NO_ERROR)throw Error('Memória insuficiente para textura 4K');return tx;}finally{if(image.close)image.close();if(url)URL.revokeObjectURL(url);gl.bindTexture(gl.TEXTURE_2D,assets.mageTex);}}
+  async function uploadTexture(tid){const im=j.images[j.textures[tid].source],b=j.bufferViews[im.bufferView];let imageBlob=blob.slice(off+(b.byteOffset||0),off+(b.byteOffset||0)+b.byteLength,im.mimeType);let image,url;try{if(typeof createImageBitmap==='function'){image=await createImageBitmap(imageBlob,{imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'});}else throw Error('fallback');}catch(_){url=URL.createObjectURL(imageBlob);image=await new Promise((resolve,reject)=>{let i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});}try{if(image.width!==textureSize||image.height!==textureSize)throw Error('A textura incluída não corresponde à edição.');let tx=gl.createTexture();textures.push(tx);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tx);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);if(gl.getError()!==gl.NO_ERROR)throw Error('Memória insuficiente para textura 4K');return tx;}finally{if(image.close)image.close();if(url)URL.revokeObjectURL(url);gl.bindTexture(gl.TEXTURE_2D,assets.mageTex);}}
   let m=j.materials[primitive.material],pbr=m.pbrMetallicRoughness;nexusInfo('Textura original 1/3…');const base=await uploadTexture(pbr.baseColorTexture.index);nexusInfo('Textura original 2/3…');const rm=await uploadTexture(pbr.metallicRoughnessTexture.index);nexusInfo('Textura original 3/3…');const nm=await uploadTexture(m.normalTexture.index);
   if(nexusOriginal){for(let b of nexusOriginal.resources)gl.deleteBuffer(b);for(let t of nexusOriginal.textures)gl.deleteTexture(t);gl.deleteProgram(nexusOriginal.program);}
-  nexusOriginal={program,attrs,un,pos,norm,uv,index,base,rm,nm,count:j.accessors[primitive.indices].count,resources,textures,derivatives};nexusInfo('Nexus original · texturas 4K');
+  nexusOriginal={program,attrs,un,pos,norm,uv,index,base,rm,nm,count:j.accessors[primitive.indices].count,resources,textures,derivatives};nexusInfo(mobile?'Nexus · edição leve (texturas 2K)':'Nexus original · texturas 4K');
  }catch(e){for(let b of resources)gl.deleteBuffer(b);for(let t of textures)gl.deleteTexture(t);if(program)gl.deleteProgram(program);nexusInfo('Modelo original indisponível: '+(e.message||String(e)));}
  finally{nexusLoading=false;gl.useProgram(renderer.program);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,assets.mageTex);}
 }

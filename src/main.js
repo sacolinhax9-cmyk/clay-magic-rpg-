@@ -4,7 +4,7 @@ import { createMageMotion } from './mage-motion.js';
 import { createSpellVFX } from './spell-vfx.js';
 import { takeoffSource, updateGait, updatePivot } from './locomotion.js';
 import { createNexusEffectModel, createNexus } from './nexus.js';
-import { createOriginalNexus } from './nexus-original.js';
+import { createOriginalNexus } from './nexus-original.js?v=024';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective } from './math.js';
 import { createRenderer } from './gl.js';
 import { loadAllAssets } from './glb.js';
@@ -336,29 +336,48 @@ async function boot() {
       $('quest-tracker').classList.toggle('quest-expanded',open);
     };
     const nexusChunks=[...document.querySelectorAll('script.nexus-embedded')];
-    let nativeState=nexusChunks.length?'idle':'missing';
-    nexusMessage(nexusChunks.length?'Nexus original 4K incluído no jogo.':'Nexus original não incluído. Abra a edição completa do jogo.');
+    const nexusWeb=document.getElementById('nexus-web-manifest');
+    const webAsset=nexusWeb ? JSON.parse(nexusWeb.textContent) : null;
+    const mobileNexus=(nexusWeb??nexusChunks[0])?.dataset.profile==='mobile';
+    const nexusLabel=mobileNexus?'Nexus da edição leve':'Nexus original 4K';
+    let nativeState=(webAsset||nexusChunks.length)?'idle':'missing';
+    nexusMessage((webAsset||nexusChunks.length)?nexusLabel+' incluído no jogo.':'Nexus original não incluído. Abra a edição completa do jogo.');
     async function tryEmbeddedNexus(){
       if(nativeState!=='idle')return;
       nativeState='loading';
       try{
-        nexusMessage('Carregando Nexus original em 4K…');
+        nexusMessage('Carregando '+nexusLabel+'…');
         await new Promise(requestAnimationFrame);
         const parts=[];
         for(let i=0;i<nexusChunks.length;i++){
           const encoded=nexusChunks[i].textContent;
           if(typeof Uint8Array.fromBase64==='function')parts.push(Uint8Array.fromBase64(encoded));
           else parts.push(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)));
-          if(i%12===0){nexusMessage('Carregando Nexus original '+Math.round((i+1)/nexusChunks.length*100)+'%');await new Promise(requestAnimationFrame);}
+          if(i%12===0){nexusMessage('Carregando '+nexusLabel+' · '+Math.round((i+1)/nexusChunks.length*100)+'%');await new Promise(requestAnimationFrame);}
+        }
+        if(webAsset){
+          let total=0;
+          for(let start=0;start<webAsset.count;start+=4){
+            const batch=await Promise.all(Array.from({length:Math.min(4,webAsset.count-start)},async (_,i)=>{
+              const n=String(start+i).padStart(2,'0');
+              const res=await fetch(new URL('../assets/nexus-mobile.'+n+'.bin?v=024',import.meta.url));
+              if(!res.ok)throw Error('O modelo não pôde ser baixado.');
+              return res.arrayBuffer();
+            }));
+            parts.push(...batch);
+            total+=batch.reduce((sum,part)=>sum+part.byteLength,0);
+            nexusMessage('Carregando '+nexusLabel+' · '+Math.round(Math.min(1,total/webAsset.size)*100)+'%');
+          }
+          if(total!==webAsset.size)throw Error('O download do modelo ficou incompleto.');
         }
         if(typeof DecompressionStream!=='function')throw Error('Abra esta edição num navegador com suporte a gzip.');
         const stream=new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'));
-        await original.load(await new Response(stream).blob());
+        await original.load(await new Response(stream).blob(),mobileNexus?'mobile':'original');
         nativeState=original.ready?'ready':'error';
         if(original.ready)for(const chunk of nexusChunks.splice(0))chunk.remove();
       }catch(e){
         nativeState='error';
-        nexusMessage('Nexus original indisponível: '+String(e.message||e));
+        nexusMessage(nexusLabel+' indisponível: '+String(e.message||e));
       }
       if(menu.isOpen)menu.syncAvailability();
       document.body.toggleAttribute('data-nexus-blocked',usingNexus()&&!original.ready);
@@ -618,7 +637,7 @@ async function boot() {
       if (menu.isOpen) {
         if(menu.preview==='nexus')tryEmbeddedNexus();
         const previewFrame=drawStage(menu, time);
-        if (window.__game) { window.__game.modalOpen = true; window.__game.preview=menu.preview; window.__game.previewMotion=menu.motion; window.__game.previewFrame=previewFrame; window.__game.originalNexus=original.ready; window.__game.nexusStatus=nativeState; }
+        if (window.__game) { window.__game.modalOpen = true; window.__game.preview=menu.preview; window.__game.previewMotion=menu.motion; window.__game.previewFrame=previewFrame; window.__game.originalNexus=original.ready&&!mobileNexus; window.__game.optimizedNexus=original.ready&&mobileNexus; window.__game.nexusStatus=nativeState; }
         requestAnimationFrame(frame);
         return;
       }
@@ -970,7 +989,7 @@ async function boot() {
 
       // Telemetry hook for automated QA
       window.__game = {
-        version: 'Beta 0.23',
+        version: 'Beta 0.24',
         meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,
         danger:enemySys.telegraphs.map(t=>[t.x,t.z,t.r,t.t,t.duration,!!t.training]),
         pivotAge:player.pivot?.age??null, pivotSupport:player.pivot?.side??null, facing:player.rot,
@@ -979,7 +998,7 @@ async function boot() {
         gardenBlooms:blooms.count,gardenCaptures:blooms.groups,
         spellVfxVertices: trails.vertices,
         gait: player.gaitAir ? 'air' : player.land>0 ? 'landing' : player.moving<.08 ? 'idle' : player.gaitRun>.5 ? 'run' : 'walk',
-        phase: player.phase, preview: null, originalNexus: original.ready, nexusStatus:nativeState, density:nexus.state.density,
+        phase: player.phase, preview: null, originalNexus: original.ready&&!mobileNexus, optimizedNexus: original.ready&&mobileNexus, nexusStatus:nativeState, density:nexus.state.density,
         character: progression.state.character,
         impulse: graft.state.energy,
         garden: graft.state.garden?.remaining || 0,

@@ -51,12 +51,14 @@ html=html.replace(
     '</script><script type="module">import "@clay/main.js";</script>')
 out=Path(sys.argv[1]) if len(sys.argv)>1 else root/'Clay_Magic_Beta_0_10.html'
 if len(sys.argv)>2:
+    mobile = len(sys.argv)>3 and sys.argv[3] == "--mobile"
+    profile = ' data-profile="mobile"' if mobile else ""
     compressed=gzip.compress(Path(sys.argv[2]).read_bytes(),compresslevel=4,mtime=0)
     with out.open('w') as stream:
         prefix,end=html.split('</body>',1)
         stream.write(prefix)
         for offset in range(0,len(compressed),768*1024):
-            stream.write('<script type="application/octet-stream" class="nexus-embedded">'+enc(compressed[offset:offset+768*1024])+'</script>\n')
+            stream.write('<script type="application/octet-stream" class="nexus-embedded"'+profile+'>'+enc(compressed[offset:offset+768*1024])+'</script>\n')
         stream.write('</body>'+end)
 else:
     out.write_text(html)

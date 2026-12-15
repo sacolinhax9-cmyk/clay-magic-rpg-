@@ -1,4 +1,4 @@
-# Clay Magic — Os Moldados (Beta 0.23)
+# Clay Magic — Os Moldados (Beta 0.24)
 
 Action RPG 3D em estética de argila (*stop-motion clay*) para navegador web (PC e Mobile via WebGL1 puro, zero dependências externas), com modelos 3D esculpidos no **Blender 5.2**.
 
@@ -133,3 +133,7 @@ O Mago ganha uma barra de tecido independente dos passos: a frente abre espaço 
 ## Beta 0.23: Rasura luminosa
 
 A Rasura abre uma fenda azul-violeta com núcleo claro, rastro afilado e faíscas curtas no impacto, em vez de um corte escuro. A versão perfurante usa o mesmo efeito em cada alvo acertado. Dano, alcance, puxão, Rachadura, recarga e demais habilidades permanecem iguais.
+
+## Beta 0.24 Leve
+
+A edição leve inclui uma cópia otimizada do mesmo Nexus: cerca de 380 mil triângulos e texturas de 2048 px. Os arquivos do Mago, da Cogumela e do cenário não foram alterados. Para reproduzir, execute `node tools/optimize-nexus.mjs /caminho/Nexus.glb Nexus-Mobile.glb` conforme os requisitos documentados no script e depois `python3 export_html.py Clay_Magic_Beta_0_24_Leve.html Nexus-Mobile.glb --mobile`. Para manter a edição de 4K, passe o Nexus.glb original ao exportador sem `--mobile`.
