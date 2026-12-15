@@ -18,10 +18,10 @@ import { createEnemySystem } from './enemies.js';
 import { drawArticulatedEnemy } from './enemy_anim.js';
 import { createCombatSystem } from './combat.js';
 import { createUI } from './ui.js';
-import { createEnxerto } from './enxerto.js';
+import { createEnxerto } from './enxerto.js?v=027';
 import { loadCogumela } from './cogumela.js?v=026';
 import { createStage, makeShrine, SHRINE } from './stage.js?v=026';
-import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js';
+import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=027';
 import { sfx } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1004,7 +1004,7 @@ async function boot() {
 
       // Telemetry hook for automated QA
       window.__game = {
-        version: 'Beta 0.26',
+        version: 'Beta 0.27',
         meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,
         danger:enemySys.telegraphs.map(t=>[t.x,t.z,t.r,t.t,t.duration,!!t.training]),
         pivotAge:player.pivot?.age??null, pivotSupport:player.pivot?.side??null, facing:player.rot,

@@ -168,9 +168,11 @@ test('Enxerto • E segue a direção de movimento e ganha distância com uma ca
 
 test('Enxerto • R empurra o Golem e só quebra a casca com impacto ou reserva suficiente', () => {
   for (const [energy, obstacle, shell] of [[0, Infinity, true], [0, 1, false], [3, Infinity, false]]) {
-    const { cast, target, graft } = arena({ kind: 'golem', z: 3, obstacle });
+    const { cast, target, graft, tick } = arena({ kind: 'golem', z: 3, obstacle });
     graft.state.energy = energy;
     assert.ok(cast('exile'));
+    assert.equal(target.z, 3);
+    tick(.4);
     assert.ok(target.z > 3 && target.z <= 3 + obstacle);
     assert.equal(target.shellActive, shell);
     assert.equal(graft.state.energy, 0);

@@ -145,3 +145,7 @@ O Mago conserva a capa comprida e a passada original, com as pernas visíveis ap
 ## Beta 0.26
 
 A Cogumela usa uma transferência de peso na cintura e balanço de braços em oposição aos pés. A barra traseira da capa do Nexus acompanha a passada sem mudar o modelo. O cajado do Nexus tem uma sequência de três golpes: varrida, revés e golpe descendente. O dano, o alcance, o tempo de recuperação e as habilidades não mudaram.
+
+## Beta 0.27
+
+Repasse arremessa o primeiro alvo e passa o impulso a um segundo inimigo se houver contato no caminho. O primeiro para na batida; o segundo recebe uma parte do impacto e é lançado. Paredes interrompem a passagem, e o arremesso ainda funciona contra um alvo sozinho. Jardim da Inércia e o custo em impulsos não mudaram.

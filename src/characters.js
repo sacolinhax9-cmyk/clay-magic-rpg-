@@ -1,5 +1,5 @@
-import { NEXUS_SKILLS } from './nexus.js';
-import { COGUMELA_SKILLS } from './enxerto.js';
+import { NEXUS_SKILLS } from './nexus.js?v=026';
+import { COGUMELA_SKILLS } from './enxerto.js?v=027';
 
 export const KEY_MAP = { melee: 'J', spell: 'Q', dash: 'E', exile: 'R', ultimate: 'F' };
 
