@@ -147,7 +147,8 @@ function createRig(gltf, skin, inverseBinds) {
 // clocks rather than an integrator, so pausing/sampling the portrait is safe.
 export function cogumelaCapLag(player, motion, action, progress) {
   const h=player.phase||0, age=player.landAge??1, pivot=player.pivot;
-  const stride=motion.ground*(.68+.32*motion.run);
+  const gait=player.gaitAir?(player.moving||0)*(1-smooth(0,.12,player.gaitAirAge??.12)):motion.ground;
+  const stride=gait*(.68+.32*motion.run)*(player.landFrom?smooth(0,.10,age):1);
   const sprint=(!action || action==='portrait') ? smooth(.30,.95,motion.run) : 0;
   const compress=smooth(.015,.082,age)*(1-smooth(.085,.165,age));
   const spring=smooth(.093,.167,age)*(1-smooth(.17,.24,age));
@@ -165,6 +166,17 @@ export function cogumelaCapLag(player, motion, action, progress) {
     pitch:clamp(stridePitch+.13*compress-.106*spring+.11*brake+.075*motion.rise-.071*motion.reach-.11*lift+.15*recoil-.06*settle,-.25,.26),
     yaw:.084*stride*(1-.27*sprint)*Math.sin(h-.54)-.21*toss,
     roll:clamp(.115*stride*(1-.36*sprint)*Math.sin(h-.82)-.48*toss+(pivot?.sign||0)*.13*brake-.10*lift+.09*settle,-.26,.26),
+  };
+}
+
+// Let the middle spine move first and the chest follow. The cap catches up
+// a fraction later so her long silhouette doesn't sway like one solid piece.
+export function cogumelaChestMotion(phase, weight) {
+  const lead=Math.sin(phase-.14)*weight;
+  const follow=Math.sin(phase-.74)*weight;
+  return {
+    middle:[.032*Math.cos(phase*2-.23)*weight,.079*lead,-.062*Math.cos(phase-.18)*weight],
+    chest:[.027*Math.cos(phase*2-.85)*weight,.043*follow,-.034*Math.cos(phase-.74)*weight],
   };
 }
 
@@ -192,6 +204,7 @@ function pose(b, player, time, action, progress) {
   const shoulder = (walking?.shoulder ?? 0)*walkAmount;
   const elasticWeight = (walking?.weight ?? 0)*walkAmount;
   const phase = player.phase || 0;
+  const spine = cogumelaChestMotion(phase,elasticWeight);
   const carriedGround = carry*(player.moving||0);
   const uprightPitch = locomoting
     ? .50*motion.pitch+.052*land
@@ -214,11 +227,13 @@ function pose(b, player, time, action, progress) {
   }
   rotations[b.Spine] = [0.024 * breath + uprightPitch + 0.19 * dash - 0.09 * raise -.25*cap.lift + .43*strike.hit + .24*strike.follow-.07*cap.settle+corePitch,
     motion.yaw - .54*strike.turn + coreYaw, uprightRoll-.19*strike.load+.13*strike.follow+coreRoll];
+  if(b.Spine1!==undefined)rotations[b.Spine1]=spine.middle;
+  if(b.Spine2!==undefined)rotations[b.Spine2]=spine.chest;
   // The broad cap follows the turn a fraction of a step later; a little
   // counter-rotation stops it from exaggerating every shoulder movement.
   rotations[b.Head] = [-0.04 * breath - 0.04 * (walk+carriedGround) - 0.09 * cast - .36*corePitch + (locomoting ? .31*cap.pitch-.27*uprightPitch : 0),
-    -0.04 * step + 0.035 * Math.sin(time)+cap.yaw - .42*coreYaw+.033*elasticWeight*Math.sin(phase-.65),
-    motion.head + 0.026 * breath + 0.06 * land+cap.roll - .55*coreRoll+.031*elasticWeight*Math.sin(phase-.75)];
+    -0.04 * step + 0.035 * Math.sin(time)+cap.yaw - .42*coreYaw-.53*(spine.middle[1]+spine.chest[1])+.033*elasticWeight*Math.sin(phase-.65),
+    motion.head + 0.026 * breath + 0.06 * land+cap.roll - .55*coreRoll-.49*(spine.middle[2]+spine.chest[2])+.031*elasticWeight*Math.sin(phase-.75)];
   rotations[b.RightArm] = [-armSwing - 0.5 * throwArm + (-rise * 0.28 + fall * 0.17)*(1-carry) + .70*shoulder, 0.43 * cast+.30*strike.load-.24*strike.hit,
     -0.055 * breath - 0.3 * airborne*(1-carry) - 0.74 * raise - .32*strike.load + .16*strike.hit + .19*shoulder];
   rotations[b.RightForeArm] = [-0.18 * walk, 0.24 * throwArm, -0.1 * cast];

@@ -76,13 +76,13 @@ export function createMageMotion(renderer, assets) {
     const plant=m.air?0:a.plant, stride=1-.77*plant, step=m.air?0:a.step;
     const left=a.lead===1?step:-.10*plant, right=a.lead===-1?step:-.10*plant;
     const unit=1.62;
-    const walk=action?null:walkTorso(p);
+    const walk=action?null:walkTorso(p), hem=mageHemPose(p,m);
     gl.uniform4f(U.uHeroBody,m.pitch+a.pitch,m.yaw+a.yaw,m.roll+a.roll,(m.bob+a.bob)/unit);
     gl.uniform1f(U.uAnim,p.phase);
     gl.uniform1f(U.uMove,m.ground);
     renderer.draw(assets.mage,matTRS(p.x,p.y,p.z,0,p.rot,0,unit,unit,unit),{
       walkBody:walk?[walk.pitch,walk.yaw,walk.roll,walk.lateral/unit]:null, walkShoulder:walk?.shoulder||0,
-      mageHem:mageHemPose(p,m),player:5,textured:1,tint:[1,.35,.28],attack:a.load,strike:a.hit,
+      mageHem:hem,player:5,textured:1,tint:[1,.35,.28],attack:a.load,strike:a.hit,
       tintAmt:p.hitFlash>0?.65:0,glow:Math.max(a.flare,p.invuln>.15?.25:0),
     });
     const cos=Math.cos(p.rot),sin=Math.sin(p.rot);
@@ -95,8 +95,14 @@ export function createMageMotion(renderer, assets) {
       const lift=foot.lift*stride+Math.abs(Math.sin(tilt))*.10*unit;
       const px=p.x+cos*x+sin*z,pz=p.z-sin*x+cos*z;
       const dx=side*.056*unit-x,dz=-z*.93,dy=Math.max(.12,.53-lift);
-      const tint={tint:[1,.35,.28],tintAmt:p.hitFlash>0?.65:0};
-      renderer.draw(leg,matTRS(px,p.y+lift+.075,pz,Math.atan2(Math.hypot(dx,dz),dy),p.rot+Math.atan2(dx,dz),0,
+      // Undo the small cloth trail before estimating the hem above this foot.
+      // The fabric occludes the upper boot and shin, even when the stride
+      // carries them beyond the silhouette of the sculpted robe.
+      const hemZ=z/unit+hem[0]*.54;
+      const hemFront=smooth(-.015,.164,hemZ), hemBack=1-smooth(-.125,.105,hemZ);
+      const mageLegClip=p.y+unit*(.013+hemFront*hem[1]+hemBack*hem[3]);
+      const tint={tint:[1,.35,.28],tintAmt:p.hitFlash>0?.65:0,mageLegClip};
+      if(p.y+lift+.06<mageLegClip)renderer.draw(leg,matTRS(px,p.y+lift+.075,pz,Math.atan2(Math.hypot(dx,dz),dy),p.rot+Math.atan2(dx,dz),0,
         unit,Math.hypot(dx,dy,dz),unit),tint);
       renderer.draw(boot,matTRS(px,p.y+lift,pz,tilt,p.rot,0,unit,unit,unit),tint);
     }

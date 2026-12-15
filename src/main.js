@@ -1,12 +1,12 @@
 import { createGravityOptics } from './gravity-optics.js';
 import { createGardenBloom } from './garden-bloom.js';
-import { createMageMotion } from './mage-motion.js';
+import { createMageMotion } from './mage-motion.js?v=025';
 import { createSpellVFX } from './spell-vfx.js';
 import { takeoffSource, updateGait, updatePivot } from './locomotion.js';
 import { createNexusEffectModel, createNexus } from './nexus.js';
 import { createOriginalNexus } from './nexus-original.js?v=024';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective } from './math.js';
-import { createRenderer } from './gl.js';
+import { createRenderer } from './gl.js?v=025';
 import { loadAllAssets } from './glb.js';
 import { ALTAR_POS, ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, createWorld } from './world.js';
 import { createProgression } from './progression.js';
@@ -18,7 +18,7 @@ import { drawArticulatedEnemy } from './enemy_anim.js';
 import { createCombatSystem } from './combat.js';
 import { createUI } from './ui.js';
 import { createEnxerto } from './enxerto.js';
-import { loadCogumela } from './cogumela.js';
+import { loadCogumela } from './cogumela.js?v=025';
 import { createStage, makeShrine, SHRINE } from './stage.js';
 import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js';
 import { sfx } from './audio.js';
@@ -989,7 +989,7 @@ async function boot() {
 
       // Telemetry hook for automated QA
       window.__game = {
-        version: 'Beta 0.24',
+        version: 'Beta 0.25',
         meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,
         danger:enemySys.telegraphs.map(t=>[t.x,t.z,t.r,t.t,t.duration,!!t.training]),
         pivotAge:player.pivot?.age??null, pivotSupport:player.pivot?.side??null, facing:player.rot,

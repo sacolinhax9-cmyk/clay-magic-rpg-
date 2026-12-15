@@ -126,12 +126,14 @@ varying mediump vec2 vUV;
 uniform sampler2D uTex;
 uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha, uJelly;
 uniform vec3 uEye, uTint;
+uniform vec2 uMageLegClip;
 
 float hash(vec3 p) {
   return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 }
 
 void main() {
+  if (uMageLegClip.y > .5 && vW.y > uMageLegClip.x) discard;
   if (uShadow > 0.5) {
     float a = 1.0 - smoothstep(0.12, 1.0, length(vUV * 2.0 - 1.0));
     gl_FragColor = vec4(0.13, 0.20, 0.13, a * 0.36);
@@ -233,7 +235,7 @@ export function createRenderer(canvas) {
   for (const k of [
     'uVP', 'uModel', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
     'uTex', 'uTextured', 'uShadow', 'uGlow',
-    'uEye', 'uTint', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly',
+    'uEye', 'uTint', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uMageLegClip',
   ]) {
     U[k] = gl.getUniformLocation(prog, k);
   }
@@ -265,7 +267,13 @@ export function createRenderer(canvas) {
     return m;
   }
 
+  let lastMageLegClip = null;
   function draw(m, matrix, opts = {}) {
+    const clip = opts.mageLegClip ?? null;
+    if (clip !== lastMageLegClip) {
+      gl.uniform2f(U.uMageLegClip, clip ?? 0, clip === null ? 0 : 1);
+      lastMageLegClip = clip;
+    }
     gl.uniformMatrix4fv(U.uModel, false, matrix);
     gl.uniform1f(U.uPlayer, opts.player || 0);
     if((opts.player||0)>=4.5){

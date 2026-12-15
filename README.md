@@ -137,3 +137,7 @@ A Rasura abre uma fenda azul-violeta com núcleo claro, rastro afilado e faísca
 ## Beta 0.24 Leve
 
 A edição leve inclui uma cópia otimizada do mesmo Nexus: cerca de 380 mil triângulos e texturas de 2048 px. Os arquivos do Mago, da Cogumela e do cenário não foram alterados. Para reproduzir, execute `node tools/optimize-nexus.mjs /caminho/Nexus.glb Nexus-Mobile.glb` conforme os requisitos documentados no script e depois `python3 export_html.py Clay_Magic_Beta_0_24_Leve.html Nexus-Mobile.glb --mobile`. Para manter a edição de 4K, passe o Nexus.glb original ao exportador sem `--mobile`.
+
+## Beta 0.25
+
+O Mago conserva a capa comprida e a passada original, com as pernas visíveis apenas abaixo da abertura da barra. Na Cogumela, a coluna, o peito e o chapéu acompanham a passada em tempos levemente diferentes. Controles, velocidade, modelos e combate não mudaram.
