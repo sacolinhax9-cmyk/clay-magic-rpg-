@@ -24,7 +24,7 @@ import { createStage, makeShrine, SHRINE } from './stage.js?v=029';
 import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=029';
 import { ARENA_XP, REGIONS, regionAt } from './overworld.js?v=029';
 import { createExplorerMap } from './explorer-map.js?v=029';
-import { loadArenaTitan, drawArenaTitan } from './arena-titan.js?v=031';
+import { loadArenaTitan, drawArenaTitan } from './arena-titan.js?v=032';
 import { sfx } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1034,7 +1034,7 @@ async function boot() {
 
       // Telemetry hook for automated QA
       window.__game = {
-        version: 'Beta 0.31', titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
+        version: 'Beta 0.32', titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
         region: regionAt(player.x,player.z).name, arenaXP: progression.state.arenaXp,
         farmGolemAlive: enemySys.enemies.some(e=>e.farmGolem&&e.alive), mapOpen:explorer.open,
         meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,

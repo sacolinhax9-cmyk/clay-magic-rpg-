@@ -2,6 +2,7 @@
 import {parseGLB,loadImageTexture} from './glb.js';
 import {clamp,matTRS,mix,mul,smooth} from './math.js';
 import {H} from './world.js?v=029';
+import {splitTitanSurface} from './titan-seams.js?v=032';
 import {computeEnemyPoses} from './enemy_anim.js?v=029';
 
 // Bind coordinates are measured on the Titã, not on the interchangeable Golem pieces.
@@ -15,39 +16,42 @@ export const titanRig = [
  ['forearm_L',2,[-.396,.567,-.054]],
  ['forearm_R',3,[ .396,.567,-.054]],
 ];
-export function titanWeights(x,y,z=0){
- const side=x<0, a=Math.abs(x), upper=side?2:3, lower=side?6:7;
- // The gauntlets sit below the waist and forward of the hips. Do not bind them to the legs.
- const sleeveEdge=mix(mix(.316,.211,smooth(-.06,.087,z)),.260,smooth(.52,.69,y));
- const sleeve=smooth(sleeveEdge-.036,sleeveEdge+.050,a)*smooth(mix(.36,.28,smooth(.25,.36,a)),mix(.44,.337,smooth(.25,.36,a)),y)*(1-smooth(.833,.892,y));
- const cuff=smooth(.205,.265,a)*smooth(.066,.128,z)*smooth(.291,.342,y)*(1-smooth(.705,.825,y));
- const arm=1-(1-sleeve)*(1-cuff);
- const elbow=1-smooth(.531,.610,y);
- const leg=(1-smooth(.382,.485,y))*smooth(.034,.109,a);
- const head=smooth(.786,.861,y)*(1-smooth(.176,.237,a));
- const other=head>=leg?1:side?4:5, otherWeight=(1-arm)*Math.max(head,leg);
- return {joints:[0,other,upper,lower], weights:[1-arm-otherWeight,otherWeight,arm*(1-elbow),arm*elbow]};
+export function titanWeights(x,y,z=0,group=0){
+ if(group===2||group===3){
+  const elbow=1-smooth(.515,.620,y);
+  return {joints:[group,group+4,0,0],weights:[1-elbow,elbow,0,0]};
+ }
+ const leg=(1-smooth(.382,.485,y))*smooth(.034,.109,Math.abs(x));
+ const head=smooth(.786,.861,y)*(1-smooth(.176,.237,Math.abs(x)));
+ const lower=x<0?4:5, other=head>=leg?1:lower, w=Math.max(head,leg);
+ return {joints:[0,other,0,0],weights:[1-w,w,0,0]};
 }
 
 export async function loadArenaTitan(renderer) {
- const [asset,texture]=await Promise.all([
-   parseGLB('./assets/titan_arena.glb'),loadImageTexture(renderer.gl,'./assets/titan_arena.jpg'),
+ const [asset,texture,groups]=await Promise.all([
+   parseGLB('./assets/titan_arena.glb'),
+   loadImageTexture(renderer.gl,'./assets/titan_arena.jpg'),
+   fetch('./assets/titan-rigid-arms.bin?v=032').then(async r=>{
+     if(!r.ok)throw Error('Mapa de juntas do Titã não carregou.');
+     return new Uint8Array(await r.arrayBuffer());
+   })
  ]);
  const prim=asset.gltf.meshes[0].primitives[0], read=k=>asset.readAccessor(prim.attributes[k]).data;
- const p=read('POSITION'),n=read('NORMAL'),uv=read('TEXCOORD_0'),c=new Float32Array(p.length);
- const idx=asset.readAccessor(prim.indices).data;
- if(p.length/3>65535)throw Error('Modelo do Titã excede o limite móvel.');
+ const p=read('POSITION'),n=read('NORMAL'),uv=read('TEXCOORD_0'),idx=asset.readAccessor(prim.indices).data;
  for(let i=0;i<p.length;i+=3){
   p[i]*=1.39;p[i+2]*=1.14;
   const nx=n[i]/1.39,ny=n[i+1],nz=n[i+2]/1.14,h=Math.hypot(nx,ny,nz)||1;
   n[i]=nx/h;n[i+1]=ny/h;n[i+2]=nz/h;
-  const {joints,weights}=titanWeights(p[i],p[i+1],p[i+2]);
+ }
+ const surface=splitTitanSurface(p,n,uv,idx,groups), c=new Float32Array(surface.p.length);
+ for(let i=0;i<surface.p.length;i+=3){
+  const {joints,weights}=titanWeights(surface.p[i],surface.p[i+1],surface.p[i+2],surface.pieces[i/3]);
   const w0=Math.round(weights[0]*255),w1=Math.min(255-w0,Math.round(weights[1]*255));
   const w2=Math.min(255-w0-w1,Math.round(weights[2]*255));
   c[i]=joints[0]+8*joints[1]+64*joints[2]+512*joints[3];
   c[i+1]=w0+256*w1;c[i+2]=w2;
  }
- return {mesh:renderer.mesh({p,n,uv,c},idx),texture, matrices:new Float32Array(titanRig.length*16)};
+ return {mesh:renderer.mesh({p:surface.p,n:surface.n,uv:surface.uv,c},surface.idx),texture,matrices:new Float32Array(titanRig.length*16)};
 }
 
 function aroundPivot([x,y,z],q){
@@ -67,7 +71,7 @@ export function titanMatrices(titan,poses,e={}){
    // Inherit the same attack cues; fit the range to this model's shoulders.
    q={rx:clamp((q?.rx??0)*.63,-1.43,1.0),ry:q?.ry,rz:clamp((q?.rz??0)*.68,-.78,.78)};
   }else if(i>=6){
-   const bend=.12*(e.moving||0)+.22*(e.attackBlend||0)-.12*(e.slamSquash||0);
+   const bend=.08*(e.moving||0)+.16*(e.attackBlend||0)-.09*(e.slamSquash||0);
    q={rx:-bend};
   }
   const local=aroundPivot(pivot,q), m=parent<0?local:mul(jointMatrices[parent],local);
