@@ -288,10 +288,49 @@ async function boot() {
       stored=0;return true;
     }
 
+
+    // Rounded hand-shaped clay geometry, shared by all Lume body parts.
+    function clayOval(){
+      const p=[],n=[],c=[],uv=[],idx=[];
+      for(let j=0;j<=12;j++)for(let i=0;i<=18;i++){
+        const t=j*Math.PI/12,a=i*TAU/18;
+        const x=Math.sin(t)*Math.cos(a),y=Math.cos(t),z=Math.sin(t)*Math.sin(a);
+        const w=1+.025*Math.sin(a*5+t*7)*Math.sin(t);
+        p.push(x*w,y*w,z*w);n.push(x,y,z);c.push(1,1,1);uv.push(i/18,j/12);
+      }
+      for(let j=0;j<12;j++)for(let i=0;i<18;i++){
+        const a=j*19+i,b=a+19;idx.push(a,a+1,b,b,a+1,b+1);
+      }
+      return renderer.mesh({p:new Float32Array(p),n:new Float32Array(n),c:new Float32Array(c),uv:new Float32Array(uv)},new Uint16Array(idx));
+    }
+    const lumeOval=clayOval();
+    let castPose=0;
+    function drawLume(time,bob){
+      const stride=Math.sin(player.phase)*player.moving, squash=1-.07*Math.abs(stride)-.08*castPose;
+      const rot=player.rot, cs=Math.cos(rot),sn=Math.sin(rot);
+      const cream=[.87,.73,.52],cap=[.64,.22,.17],spot=[.96,.85,.61],dark=[.12,.09,.07];
+      function part(x,y,z,sx,sy,sz,color,glow=0){
+        renderer.draw(lumeOval,mat(player.x+x*cs+z*sn,player.y+bob+y*squash,player.z-x*sn+z*cs,rot,sx,sy*squash,sz),{tint:color,tintAmt:1,glow});
+      }
+      part(0,.66,0,.32,.47,.25,cream);
+      part(0,1.13,0,.33,.31,.29,cream);
+      part(0,1.42,0,.62,.29,.51,cap);
+      part(0,1.27,0,.52,.09,.43,spot);
+      for(let i=0;i<7;i++){const a=i*TAU/7;part(Math.cos(a)*.38,1.58,Math.sin(a)*.29,.09,.035,.08,spot);}
+      for(const side of [-1,1]){
+        part(side*.12,1.13,.265,.047,.065,.035,dark);
+        part(side*.39,.75+castPose*.23,side*stride*.16,.13,.25,.13,cream);
+        part(side*.17,.22+Math.max(0,side*stride)*.12,side*stride*.19,.15,.23,.19,cream);
+      }
+      if(stored>0)for(let i=0;i<Math.min(6,Math.ceil(stored/5));i++){
+        const a=time*2+i*TAU/6;part(Math.cos(a)*.72,.9+.12*Math.sin(a*2),Math.sin(a)*.72,.055,.055,.055,green,.6);
+      }
+    }
+
     function triggerSkill(id, fn) {
       sfx.unlock();
       if (ui.isModalOpen) return;
-      if (lume ? lumeSkill(id) : fn()) ui.flashSkill(id);
+      if (lume ? lumeSkill(id) : fn()) { if(lume)castPose=1; ui.flashSkill(id); }
     }
 
     const skillBindings = [
@@ -562,6 +601,7 @@ async function boot() {
         }
         enemySys.update(dt, player, damagePlayer);
         for(const [e,x,z] of before)motion.set(e,Math.hypot(e.x-x,e.z-z)/Math.max(dt,.001));
+        castPose=Math.max(0,castPose-dt*3);
         gardenCD=Math.max(0,gardenCD-dt);graftCD=Math.max(0,graftCD-dt);
       }
 
@@ -707,7 +747,8 @@ async function boot() {
       const syPlayer = 1.62 * (1 - 0.02 * Math.cos(player.phase * 2) * player.moving);
       gl.uniform1f(U.uAnim, Math.floor(player.phase * 12) / 12);
       gl.uniform1f(U.uMove, player.moving);
-      renderer.draw(
+      if(lume) drawLume(time,bob);
+      else renderer.draw(
         assets.mage,
         mat(player.x, player.y + bob, player.z, player.rot, 1.62, syPlayer, 1.62),
         {
@@ -818,8 +859,8 @@ async function boot() {
       if(lume && garden>0){
         for(let i=0;i<12;i++){
           const a=i*TAU/12, x=gx+Math.cos(a)*3.7,z=gz+Math.sin(a)*3.7,y=H(x,z),k=.22+gardenEnergy*.009;
-          renderer.draw(combat.fxMesh,mat(x,y+k,z,a,k*.5,k*1.6,k*.5),{tint:[.88,.76,.52],tintAmt:1});
-          renderer.draw(combat.fxMesh,mat(x,y+k*2,z,a,k*1.4,k*.55,k*1.4),{tint:green,tintAmt:1,glow:.15});
+          renderer.draw(lumeOval,mat(x,y+k,z,a,k*.5,k*1.6,k*.5),{tint:[.88,.76,.52],tintAmt:1});
+          renderer.draw(lumeOval,mat(x,y+k*2,z,a,k*1.4,k*.55,k*1.4),{tint:green,tintAmt:1,glow:.15});
         }
       }
       // Combat VFX
