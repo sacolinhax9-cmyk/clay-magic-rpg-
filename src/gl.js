@@ -96,44 +96,21 @@ precision mediump float;
 varying mediump vec3 vN, vW, vColor, vLocal;
 varying mediump vec2 vUV;
 uniform sampler2D uTex;
-uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha, uSky, uTime, uSpec;
-uniform vec3 uEye, uTint, uKilnPos, uPortalPos;
+uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha;
+uniform vec3 uEye, uTint;
 
 float hash(vec3 p) {
   return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 }
 
 void main() {
-  // Stylized matte pastel clay sky dome with soft warm diorama sun
-  if (uSky > 0.5) {
-    vec3 dir = normalize(vW - uEye);
-    float h = clamp(dir.y * 1.45 + 0.08, 0.0, 1.0);
-    vec3 horizon = vec3(0.76, 0.84, 0.72);
-    vec3 midSky  = vec3(0.67, 0.82, 0.75);
-    vec3 zenith  = vec3(0.55, 0.74, 0.78);
-    vec3 sky = mix(horizon, midSky, smoothstep(0.0, 0.38, h));
-    sky = mix(sky, zenith, smoothstep(0.32, 0.95, h));
-
-    vec3 sunDir = normalize(vec3(-0.55, 0.58, 0.42));
-    float sdot = max(dot(dir, sunDir), 0.0);
-    sky += vec3(0.98, 0.93, 0.76) * pow(sdot, 9.0) * 0.22;
-    sky += vec3(1.0, 0.96, 0.85) * smoothstep(0.991, 0.996, sdot) * 0.55;
-    gl_FragColor = vec4(sky, 1.0);
-    return;
-  }
-
-  // Soft contact shadow discs
   if (uShadow > 0.5) {
-    float d = length(vUV * 2.0 - 1.0);
-    float a = (1.0 - smoothstep(0.10, 1.0, d));
-    gl_FragColor = vec4(0.13, 0.20, 0.14, a * a * 0.40);
+    float a = 1.0 - smoothstep(0.12, 1.0, length(vUV * 2.0 - 1.0));
+    gl_FragColor = vec4(0.13, 0.20, 0.13, a * 0.36);
     return;
   }
 
   vec3 n = normalize(vN);
-  vec3 viewDir = normalize(uEye - vW);
-  vec3 sunDir = normalize(vec3(-0.55, 0.95, 0.45));
-
   vec3 base = vColor;
   if (uTextured > 0.5) {
     base = texture2D(uTex, vUV).rgb;
@@ -142,60 +119,25 @@ void main() {
     base = mix(base, uTint, uTintAmt);
   }
 
-  // Authentic matte modeling-clay (massinha) lighting: soft wrap diffuse + cozy diorama bounce
-  float ndl = max(dot(n, sunDir), 0.0);
-  float wrapDiff = max(dot(n, sunDir) * 0.55 + 0.45, 0.0);
-  vec3 hemi = mix(vec3(0.60, 0.56, 0.49), vec3(0.75, 0.82, 0.79), n.y * 0.5 + 0.5);
-  vec3 sunCol = vec3(1.02, 0.96, 0.86) * (0.42 * ndl + 0.16 * wrapDiff);
+  float diffuse = max(dot(n, normalize(vec3(-0.55, 1.0, 0.45))), 0.0);
+  float fill = max(dot(n, normalize(vec3(0.6, 0.35, -0.5))), 0.0) * 0.14;
+  float rim = pow(1.0 - max(dot(n, normalize(uEye - vW)), 0.0), 3.0);
+  float noise = hash(floor(vW * 65.0));
+  float clay = sin(vW.x * 24.0 + vW.z * 12.0 + sin(vW.y * 13.0) * 2.0) * 0.015 + (noise - 0.5) * 0.052;
 
-  // Signature hand-kneaded massinha thumbprint texture & soft tactile grain
-  float noise = hash(floor(vW * 62.0));
-  float thumb = sin(vW.x * 24.0 + vW.z * 12.0 + sin(vW.y * 14.0) * 2.1) * 0.018;
-  float clay = thumb + (noise - 0.5) * 0.058;
-
-  // Velvety matte clay sheen (only crisp specular on arcane crystals via uSpec)
-  vec3 halfVec = normalize(sunDir + viewDir);
-  float matteSheen = pow(max(dot(n, halfVec), 0.0), 7.0) * 0.055;
-  float crystalSpec = pow(max(dot(n, halfVec), 0.0), 22.0) * max(0.0, uSpec - 0.5) * 0.45;
-
-  // Soft warm pastel rim light (signature clay miniature look)
-  float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 2.8);
-  vec3 rimCol = vec3(0.11, 0.10, 0.06) * rim;
-
-  // Gentle ground contact occlusion
-  float groundAO = mix(0.89, 1.0, smoothstep(-0.04, 0.36, vW.y));
-
-  // Warm flickering firelight from the Sculpting Altar Kiln
-  float dKiln = distance(vW, uKilnPos);
-  float kilnAtt = 1.0 / (1.0 + dKiln * dKiln * 0.30);
-  float flicker = 0.93 + 0.07 * sin(uTime * 8.0 + vW.x * 2.0);
-  vec3 kilnLight = vec3(1.0, 0.60, 0.26) * kilnAtt * flicker * 0.34;
-
-  // Arcane violet glow near the Northern Portal
-  float dPortal = distance(vW, uPortalPos);
-  float portalAtt = 1.0 / (1.0 + dPortal * dPortal * 0.20);
-  vec3 portalLight = vec3(0.66, 0.46, 0.96) * portalAtt * 0.22;
-
-  vec3 col = base * (hemi * 0.64 + sunCol + clay) * groundAO
-           + vec3(1.0, 0.96, 0.88) * (matteSheen + crystalSpec)
-           + rimCol
-           + base * (kilnLight + portalLight)
-           + base * uGlow;
+  vec3 col = base * (0.64 + 0.44 * diffuse + fill + clay) + vec3(0.06, 0.05, 0.03) * rim + base * uGlow;
 
   // Dynamic glowing Rachadura crack veins when uCrack > 0
   if (uCrack > 0.01) {
     float v1 = abs(sin(vLocal.x * 26.0 + vLocal.y * 18.0 + sin(vLocal.z * 21.0) * 1.8));
     float v2 = abs(cos(vLocal.z * 24.0 - vLocal.y * 15.0 + cos(vLocal.x * 19.0) * 1.6));
     float vein = smoothstep(0.14, 0.02, min(v1, v2));
-    float pulse = 0.85 + 0.15 * sin(uTime * 9.0);
-    vec3 crackCol = mix(vec3(0.95, 0.42, 1.0), vec3(1.0, 0.86, 0.42), uCrack * 0.55);
-    col = mix(col, crackCol * 1.40 * pulse, vein * uCrack * 0.90);
+    vec3 crackCol = mix(vec3(0.95, 0.42, 1.0), vec3(1.0, 0.85, 0.42), uCrack * 0.5);
+    col = mix(col, crackCol * 1.35, vein * uCrack * 0.9);
   }
 
-  // Signature sage-pastel clay diorama fog
-  float fog = smoothstep(23.0, 58.0, distance(uEye, vW));
-  col = mix(col, vec3(0.75, 0.83, 0.72), fog * 0.88);
-
+  float fog = smoothstep(23.0, 56.0, distance(uEye, vW));
+  col = mix(col, vec3(0.72, 0.81, 0.69), fog * 0.88);
   gl_FragColor = vec4(col, uAlpha);
 }
 `;
@@ -243,8 +185,8 @@ export function createRenderer(canvas) {
   const U = {};
   for (const k of [
     'uVP', 'uModel', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
-    'uTex', 'uTextured', 'uShadow', 'uGlow', 'uSky', 'uTime', 'uSpec',
-    'uEye', 'uTint', 'uTintAmt', 'uCrack', 'uAlpha', 'uKilnPos', 'uPortalPos',
+    'uTex', 'uTextured', 'uShadow', 'uGlow',
+    'uEye', 'uTint', 'uTintAmt', 'uCrack', 'uAlpha',
   ]) {
     U[k] = gl.getUniformLocation(prog, k);
   }
@@ -286,8 +228,6 @@ export function createRenderer(canvas) {
     gl.uniform1f(U.uTextured, opts.textured || 0);
     gl.uniform1f(U.uShadow, opts.shadow || 0);
     gl.uniform1f(U.uGlow, opts.glow || 0);
-    gl.uniform1f(U.uSky, opts.sky || 0);
-    gl.uniform1f(U.uSpec, opts.spec || 0);
     gl.uniform1f(U.uTintAmt, opts.tintAmt || 0);
     gl.uniform1f(U.uCrack, opts.crack || 0);
     gl.uniform1f(U.uAlpha, opts.alpha !== undefined ? opts.alpha : 1.0);

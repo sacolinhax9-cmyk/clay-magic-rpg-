@@ -511,40 +511,20 @@ async function boot() {
         lookY + Math.sin(pitch) * dist + sy,
         camZ + Math.cos(yaw) * Math.cos(pitch) * dist,
       ];
-      const vp = mul(perspective(PI / 3, canvas.width / canvas.height, 0.1, 140), look(eye, [camX, lookY, camZ]));
+      const vp = mul(perspective(PI / 3, canvas.width / canvas.height, 0.1, 80), look(eye, [camX, lookY, camZ]));
 
       // ---- RENDER SCENE ----
-      gl.clearColor(0.76, 0.86, 0.78, 1);
+      gl.clearColor(0.72, 0.81, 0.69, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
       gl.uniformMatrix4fv(U.uVP, false, vp);
       gl.uniform3fv(U.uEye, eye);
-      gl.uniform1f(U.uTime, time);
-      gl.uniform3f(U.uKilnPos, ALTAR_POS.x, H(ALTAR_POS.x, ALTAR_POS.z) + 1.0, ALTAR_POS.z);
-      gl.uniform3f(U.uPortalPos, PORTAL_POS.x, 1.3, PORTAL_POS.z);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, assets.mageTex);
       gl.uniform1i(U.uTex, 0);
 
-      // Atmospheric Clay Sky Dome (sunlit sky gradient + warm clay sun)
-      gl.depthMask(false);
-      renderer.draw(world.skyMesh, mat(eye[0], eye[1] - 4, eye[2]), { sky: 1 });
-      gl.depthMask(true);
-
-      // Drifting sculpted clay clouds (bright cream-white matte clay from all angles)
-      for (const cl of world.clouds) {
-        const a = cl.angle + time * cl.speed;
-        const cx = Math.cos(a) * cl.radius;
-        const cz = Math.sin(a) * cl.radius;
-        renderer.draw(world.cloudMesh, mat(cx, cl.y, cz, -a, cl.scale, cl.scale * 0.85, cl.scale), {
-          glow: 0.58,
-          tint: [1.0, 0.99, 0.94],
-          tintAmt: 0.5,
-        });
-      }
-
-      // Static forest terrain & props
-      renderer.draw(world.sceneMesh, identity, { spec: 0.15 });
+      // Static forest terrain & props (classic massinha look)
+      renderer.draw(world.sceneMesh, identity, {});
 
       // Blender-sculpted Central Sculpting Table / Kiln Altar
       const altarY = H(ALTAR_POS.x, ALTAR_POS.z);
@@ -635,28 +615,15 @@ async function boot() {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
 
-      // Blender-sculpted Arcane Fragments (with crisp crystal sheen)
+      // Blender-sculpted Arcane Fragments
       for (let i = 0; i < world.fragments.length; i++) {
         const f = world.fragments[i];
         if (progression.state.fragments[f.id]) continue;
         renderer.draw(
           assets.fragmento,
           mat(f.x, f.y + 0.18 + Math.sin(time * 2.6 + i) * 0.1, f.z, time * 1.0 + i, 0.85, 0.85, 0.85),
-          { glow: 0.36, spec: 0.95 }
+          { glow: 0.32 }
         );
-      }
-
-      // Floating forest fireflies & arcane dust motes
-      for (const ff of world.fireflies) {
-        const fy = H(ff.x, ff.z) + ff.baseY + Math.sin(time * ff.speed + ff.phase) * 0.42;
-        const fx = ff.x + Math.cos(time * ff.speed * 0.7 + ff.phase) * 0.55;
-        const fz = ff.z + Math.sin(time * ff.speed * 0.6 + ff.phase) * 0.55;
-        const pulse = 0.042 + 0.02 * Math.sin(time * 4.0 + ff.phase);
-        renderer.draw(combat.fxMesh, mat(fx, fy, fz, time, pulse), {
-          tint: ff.color,
-          tintAmt: 0.95,
-          glow: 1.5,
-        });
       }
 
       // Raw Clay Drops
