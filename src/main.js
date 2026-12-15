@@ -531,12 +531,16 @@ async function boot() {
       renderer.draw(world.skyMesh, mat(eye[0], eye[1] - 4, eye[2]), { sky: 1 });
       gl.depthMask(true);
 
-      // Drifting sculpted clay clouds
+      // Drifting sculpted clay clouds (bright cream-white matte clay from all angles)
       for (const cl of world.clouds) {
         const a = cl.angle + time * cl.speed;
         const cx = Math.cos(a) * cl.radius;
         const cz = Math.sin(a) * cl.radius;
-        renderer.draw(world.cloudMesh, mat(cx, cl.y, cz, -a, cl.scale, cl.scale * 0.85, cl.scale), { glow: 0.18 });
+        renderer.draw(world.cloudMesh, mat(cx, cl.y, cz, -a, cl.scale, cl.scale * 0.85, cl.scale), {
+          glow: 0.58,
+          tint: [1.0, 0.99, 0.94],
+          tintAmt: 0.5,
+        });
       }
 
       // Static forest terrain & props
