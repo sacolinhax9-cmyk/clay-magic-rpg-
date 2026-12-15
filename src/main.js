@@ -7,7 +7,7 @@ import { createNexusEffectModel, createNexus } from './nexus.js?v=029';
 import { createOriginalNexus } from './nexus-original.js';
 import { createNexusCombo } from './nexus-combo.js';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective } from './math.js';
-import { createRenderer } from './gl.js?v=030';
+import { createRenderer } from './gl.js?v=031';
 import { loadAllAssets } from './glb.js';
 import { ALTAR_POS, ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, createWorld } from './world.js?v=029';
 import { createProgression } from './progression.js?v=029';
@@ -24,7 +24,7 @@ import { createStage, makeShrine, SHRINE } from './stage.js?v=029';
 import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=029';
 import { ARENA_XP, REGIONS, regionAt } from './overworld.js?v=029';
 import { createExplorerMap } from './explorer-map.js?v=029';
-import { loadArenaTitan, drawArenaTitan } from './arena-titan.js?v=030';
+import { loadArenaTitan, drawArenaTitan } from './arena-titan.js?v=031';
 import { sfx } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -110,7 +110,7 @@ async function boot() {
     async function prepareTitan(){
       if(titanStatus!=='idle')return;
       titanStatus='loading';
-      try{ arenaTitan=await loadArenaTitan(renderer,assets.golem);titanStatus='ready'; }
+      try{ arenaTitan=await loadArenaTitan(renderer);titanStatus='ready'; }
       catch(error){ titanStatus='error';console.warn('Titã da arena:',error); }
     }
     const explorer=createExplorerMap(player,progression,()=>clearInput());
@@ -1034,7 +1034,7 @@ async function boot() {
 
       // Telemetry hook for automated QA
       window.__game = {
-        version: 'Beta 0.30', titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
+        version: 'Beta 0.31', titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
         region: regionAt(player.x,player.z).name, arenaXP: progression.state.arenaXp,
         farmGolemAlive: enemySys.enemies.some(e=>e.farmGolem&&e.alive), mapOpen:explorer.open,
         meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,

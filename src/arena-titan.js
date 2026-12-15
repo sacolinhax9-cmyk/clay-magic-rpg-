@@ -1,21 +1,35 @@
 // Titã Primordial: the user-supplied original surface, attached to the existing Golem joints.
 import {parseGLB,loadImageTexture} from './glb.js';
-import {clamp,matTRS,mix,smooth} from './math.js';
+import {clamp,matTRS,mix,mul,smooth} from './math.js';
 import {H} from './world.js?v=029';
 import {computeEnemyPoses} from './enemy_anim.js?v=029';
 
-export const titanParts=['torso','head','arm_L','arm_R','leg_L','leg_R'];
-export function titanWeights(x,y){
- const side=x<0, a=Math.abs(x);
- const arm=smooth(.179+(y>.66?.024:0),.294+(y>.66?.005:0),a)*smooth(.315,.425,y)*(1-smooth(.806,.877,y));
- const leg=(1-smooth(.31,.455,y))*smooth(.046,.126,a);
- const head=smooth(.764,.855,y)*(1-smooth(.204,.285,a));
- const candidates=[[1,head],[side?2:3,arm],[side?4:5,leg]].sort((a,b)=>b[1]-a[1]);
- const [joint,w]=candidates[0];
- return [0,joint,w];
+// Bind coordinates are measured on the Titã, not on the interchangeable Golem pieces.
+export const titanRig = [
+ ['torso',-1,[0,.475,-.025]],
+ ['head',0,[0,.80,-.028]],
+ ['arm_L',0,[-.306,.745,-.073]],
+ ['arm_R',0,[ .306,.745,-.073]],
+ ['leg_L',-1,[-.157,.450,-.032]],
+ ['leg_R',-1,[ .157,.450,-.032]],
+ ['forearm_L',2,[-.396,.567,-.054]],
+ ['forearm_R',3,[ .396,.567,-.054]],
+];
+export function titanWeights(x,y,z=0){
+ const side=x<0, a=Math.abs(x), upper=side?2:3, lower=side?6:7;
+ // The gauntlets sit below the waist and forward of the hips. Do not bind them to the legs.
+ const sleeveEdge=mix(mix(.316,.211,smooth(-.06,.087,z)),.260,smooth(.52,.69,y));
+ const sleeve=smooth(sleeveEdge-.036,sleeveEdge+.050,a)*smooth(mix(.36,.28,smooth(.25,.36,a)),mix(.44,.337,smooth(.25,.36,a)),y)*(1-smooth(.833,.892,y));
+ const cuff=smooth(.205,.265,a)*smooth(.066,.128,z)*smooth(.291,.342,y)*(1-smooth(.705,.825,y));
+ const arm=1-(1-sleeve)*(1-cuff);
+ const elbow=1-smooth(.531,.610,y);
+ const leg=(1-smooth(.382,.485,y))*smooth(.034,.109,a);
+ const head=smooth(.786,.861,y)*(1-smooth(.176,.237,a));
+ const other=head>=leg?1:side?4:5, otherWeight=(1-arm)*Math.max(head,leg);
+ return {joints:[0,other,upper,lower], weights:[1-arm-otherWeight,otherWeight,arm*(1-elbow),arm*elbow]};
 }
 
-export async function loadArenaTitan(renderer,golem) {
+export async function loadArenaTitan(renderer) {
  const [asset,texture]=await Promise.all([
    parseGLB('./assets/titan_arena.glb'),loadImageTexture(renderer.gl,'./assets/titan_arena.jpg'),
  ]);
@@ -27,19 +41,37 @@ export async function loadArenaTitan(renderer,golem) {
   p[i]*=1.39;p[i+2]*=1.14;
   const nx=n[i]/1.39,ny=n[i+1],nz=n[i+2]/1.14,h=Math.hypot(nx,ny,nz)||1;
   n[i]=nx/h;n[i+1]=ny/h;n[i+2]=nz/h;
-  const w=titanWeights(p[i],p[i+1]);c[i]=w[0];c[i+1]=w[1];c[i+2]=w[2];
+  const {joints,weights}=titanWeights(p[i],p[i+1],p[i+2]);
+  const w0=Math.round(weights[0]*255),w1=Math.min(255-w0,Math.round(weights[1]*255));
+  const w2=Math.min(255-w0-w1,Math.round(weights[2]*255));
+  c[i]=joints[0]+8*joints[1]+64*joints[2]+512*joints[3];
+  c[i+1]=w0+256*w1;c[i+2]=w2;
  }
- return {mesh:renderer.mesh({p,n,uv,c},idx),texture,
-   pivots:titanParts.map(name=>golem.parts[name].pivot), matrices:new Float32Array(6*16)};
+ return {mesh:renderer.mesh({p,n,uv,c},idx),texture, matrices:new Float32Array(titanRig.length*16)};
 }
 
-export function titanMatrices(titan,poses){
- for(let i=0;i<titanParts.length;i++){
-  const [x,y,z]=titan.pivots[i], q=poses[titanParts[i]];
-  const m=matTRS(x+(q?.dx??0),y+(q?.dy??0),z+(q?.dz??0),q?.rx??0,q?.ry??0,q?.rz??0,q?.sx??1,q?.sy??1,q?.sz??1);
-  m[12]-=m[0]*x+m[4]*y+m[8]*z;
-  m[13]-=m[1]*x+m[5]*y+m[9]*z;
-  m[14]-=m[2]*x+m[6]*y+m[10]*z;
+function aroundPivot([x,y,z],q){
+ const m=matTRS(x+(q?.dx??0),y+(q?.dy??0),z+(q?.dz??0),q?.rx??0,q?.ry??0,q?.rz??0);
+ m[12]-=m[0]*x+m[4]*y+m[8]*z;
+ m[13]-=m[1]*x+m[5]*y+m[9]*z;
+ m[14]-=m[2]*x+m[6]*y+m[10]*z;
+ return m;
+}
+
+export function titanMatrices(titan,poses,e={}){
+ const jointMatrices=[];
+ for(let i=0;i<titanRig.length;i++){
+  const [name,parent,pivot]=titanRig[i];
+  let q=poses[name];
+  if(i===2||i===3){
+   // Inherit the same attack cues; fit the range to this model's shoulders.
+   q={rx:clamp((q?.rx??0)*.63,-1.43,1.0),ry:q?.ry,rz:clamp((q?.rz??0)*.68,-.78,.78)};
+  }else if(i>=6){
+   const bend=.12*(e.moving||0)+.22*(e.attackBlend||0)-.12*(e.slamSquash||0);
+   q={rx:-bend};
+  }
+  const local=aroundPivot(pivot,q), m=parent<0?local:mul(jointMatrices[parent],local);
+  jointMatrices.push(m);
   titan.matrices.set(m,i*16);
  }
  return titan.matrices;
@@ -62,5 +94,5 @@ export function drawArenaTitan(renderer,titan,e,time){
    glow+=(e.attackBlend||0)*(.36+Math.sin(time*22)*.14);
    if(e.hitFlash>0){tint=[1,.92,.8];tintAmt=.52;glow+=.48;}
  }
- renderer.draw(titan.mesh,root,{textured:1,tint,tintAmt,crack,glow,titanSkin:titanMatrices(titan,poses)});
+ renderer.draw(titan.mesh,root,{textured:1,tint,tintAmt,crack,glow,titanSkin:titanMatrices(titan,poses,e)});
 }

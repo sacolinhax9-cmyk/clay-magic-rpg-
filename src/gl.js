@@ -10,7 +10,7 @@ uniform vec4 uHeroBody, uMageHem;
 uniform vec4 uHeroWalkBody;
 uniform float uHeroShoulder;
 uniform float uTitanSkin;
-uniform mat4 uTitanBones[6];
+uniform mat4 uTitanBones[8];
 uniform float uAnim, uMove, uPlayer, uAttack, uStrike, uHurt, uStun;
 varying mediump vec3 vN, vW, vColor, vLocal;
 varying mediump vec2 vUV;
@@ -22,7 +22,9 @@ mat4 titanBone(float i){
   if(i<2.5)return uTitanBones[2];
   if(i<3.5)return uTitanBones[3];
   if(i<4.5)return uTitanBones[4];
-  return uTitanBones[5];
+  if(i<5.5)return uTitanBones[5];
+  if(i<6.5)return uTitanBones[6];
+  return uTitanBones[7];
 }
 void main() {
   vec3 p = aPos;
@@ -119,9 +121,15 @@ void main() {
   }
 
   if(uTitanSkin>.5){
-    mat4 a=titanBone(aColor.x), b=titanBone(aColor.y);
-    p=mix((a*vec4(p,1.)).xyz,(b*vec4(p,1.)).xyz,aColor.z);
-    n=normalize(mix(mat3(a)*n,mat3(b)*n,aColor.z));
+    float ids=aColor.x, pair=aColor.y;
+    vec4 w=vec4(mod(pair,256.),floor(pair/256.),aColor.z,0.)/255.;
+    w.w=max(0.,1.-w.x-w.y-w.z);
+    mat4 bone=w.x*titanBone(mod(ids,8.))+
+      w.y*titanBone(mod(floor(ids/8.),8.))+
+      w.z*titanBone(mod(floor(ids/64.),8.))+
+      w.w*titanBone(floor(ids/512.));
+    p=(bone*vec4(p,1.)).xyz;
+    n=normalize(mat3(bone)*n);
   }
   vec4 world = uModel * vec4(p, 1.0);
   vec3 nn = normalize(mat3(uModel) * n);
