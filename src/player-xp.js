@@ -4,10 +4,10 @@ export const MAX_PLAYER_XP = Number.MAX_SAFE_INTEGER;
 
 const stat = (label, description, cap, increment) => Object.freeze({label, description, cap, increment});
 export const PLAYER_STATS = Object.freeze({
-  vitalidade: stat('Vitalidade', 'Aumenta a vida máxima.', 30, .01),
-  tecnica: stat('Técnica', 'Aumenta o dano das habilidades.', 30, .0075),
-  vigor: stat('Vigor', 'Reduz o tempo de recarga da esquiva.', 30, .005),
-  precisao: stat('Precisão', 'Aumenta o dano corpo a corpo.', 30, .0075),
+  vitalidade: stat('Vitalidade', 'Aumenta a vida máxima.', 100, .01),
+  tecnica: stat('Técnica', 'Aumenta o dano das habilidades.', 100, .0075),
+  vigor: stat('Vigor', 'Reduz o tempo de recarga da esquiva.', 60, .005),
+  precisao: stat('Precisão', 'Aumenta o dano corpo a corpo.', 100, .0075),
 });
 const keys = Object.keys(PLAYER_STATS);
 

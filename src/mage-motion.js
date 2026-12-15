@@ -1,7 +1,7 @@
 import { clamp, matTRS, smooth } from './math.js';
 import { nexusMotion, walkTorso } from './locomotion.js';
 import { meleePose } from './melee-pose.js';
-import { blank, ellipsoid } from './gl.js';
+import { blank, crystal, ellipsoid } from './gl.js';
 
 const combos = [
   {lead:1, twist:.93, pitch:.34, load:.29, drop:.09, lay:.13, reach:.25, power:.72},
@@ -71,6 +71,9 @@ export function createMageMotion(renderer, assets) {
   const legMesh=blank();
   ellipsoid(legMesh,0,.51,0,.036,.52,.038,'623c36',0,8,5,0);
   const leg=renderer.mesh(legMesh);
+  const wispMesh=blank();
+  crystal(wispMesh,0,-.06,0,.075,'c794ff');
+  const wisp=renderer.mesh(wispMesh);
   return (p,time,action,progress=0)=>{
     const m=nexusMotion(p,time), a=mageActionPose(action,progress,p.visualCombo);
     const plant=m.air?0:a.plant, stride=1-.77*plant, step=m.air?0:a.step;
@@ -106,5 +109,18 @@ export function createMageMotion(renderer, assets) {
         unit,Math.hypot(dx,dy,dz),unit),tint);
       renderer.draw(boot,matTRS(px,p.y+lift,pz,tilt,p.rot,0,unit,unit,unit),tint);
     }
+    // Orbiting sculpted arcane wisp crystal that dances faster on sprint & flares during spells/combos
+    const wispSpeed = action ? 6.5 : 2.2 + m.run * 2.8;
+    const wispAng = time * wispSpeed;
+    const wispRad = 0.56 + a.flare * 0.28 + m.run * 0.1;
+    const wx = p.x + Math.cos(wispAng) * wispRad;
+    const wy = p.y + 1.28 + Math.sin(time * 4.2) * 0.14 + a.load * 0.25;
+    const wz = p.z + Math.sin(wispAng) * wispRad;
+    const wScale = 0.85 + a.flare * 0.7 + a.hit * 0.45;
+    renderer.draw(wisp, matTRS(wx, wy, wz, 0.25, wispAng * 1.4, 0, wScale, wScale, wScale), {
+      glow: 0.72 + a.flare * 1.1,
+      tint: p.darkCasting ? [0.72, 0.24, 1.0] : [0.85, 0.68, 1.0],
+      tintAmt: p.darkCasting ? 0.85 : 0.35,
+    });
   };
 }

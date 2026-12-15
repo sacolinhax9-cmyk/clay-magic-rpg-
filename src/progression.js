@@ -9,21 +9,21 @@ export const STAT_DEFS = [
     name: 'Maleabilidade',
     icon: '〰',
     desc: 'Aumenta velocidade de movimento e acelera a recarga de Avanço e Rebote.',
-    costs: [15, 25, 40, 60, 85],
+    costs: [15, 25, 40, 60, 85, 115, 150, 195, 245, 305, 380, 470],
   },
   {
     key: 'densidade',
     name: 'Densidade',
     icon: '⬡',
     desc: 'Aumenta Pontos de Vida máximos (+22 PV) e resistência a golpes.',
-    costs: [15, 25, 40, 60, 85],
+    costs: [15, 25, 40, 60, 85, 115, 150, 195, 245, 305, 380, 470],
   },
   {
     key: 'potencia',
     name: 'Potência',
     icon: '✦',
-    desc: 'Aumenta o dano base dos dois personagens em 18% por nível.',
-    costs: [15, 25, 40, 60, 85],
+    desc: 'Aumenta o dano base dos três personagens em 18% por nível.',
+    costs: [15, 25, 40, 60, 85, 115, 150, 195, 245, 305, 380, 470],
   },
 ];
 
@@ -159,9 +159,9 @@ export function createProgression() {
         playerXp: createPlayerXP(parsed.playerXp, parsed.arenaXp),
         fragments: def.fragments.map((_, i) => Boolean(parsed.fragments?.[i])),
         stats: {
-          maleabilidade: Math.min(5, Math.max(0, Number(parsed.stats?.maleabilidade) || 0)),
-          densidade: Math.min(5, Math.max(0, Number(parsed.stats?.densidade) || 0)),
-          potencia: Math.min(5, Math.max(0, Number(parsed.stats?.potencia) || 0)),
+          maleabilidade: Math.min(12, Math.max(0, Number(parsed.stats?.maleabilidade) || 0)),
+          densidade: Math.min(12, Math.max(0, Number(parsed.stats?.densidade) || 0)),
+          potencia: Math.min(12, Math.max(0, Number(parsed.stats?.potencia) || 0)),
         },
         modifiersUnlocked: { ...def.modifiersUnlocked, ...(parsed.modifiersUnlocked || {}) },
         modifiersEquipped: { ...def.modifiersEquipped, ...(parsed.modifiersEquipped || {}) },
@@ -216,8 +216,8 @@ export function createProgression() {
 
   function awardArenaXP(amount) { awardXP(amount, true); return state.arenaXp; }
 
-  function spendPlayerPoint(key) {
-    const next = allocatePlayerStat(state.playerXp, key);
+  function spendPlayerPoint(key, quantity = 1) {
+    const next = allocatePlayerStat(state.playerXp, key, quantity);
     if (state.playerXp === next) return false;
     state.playerXp = next;
     refreshXP();
@@ -276,10 +276,10 @@ export function createProgression() {
       damageMult: (1 + potencia * 0.18 + fragDmg) * bonuses.abilityDamageMultiplier,
       meleeDamageMult: (1 + potencia * 0.18 + fragDmg) * bonuses.meleeDamageMultiplier,
       dodgeCooldownMult: bonuses.dodgeCooldownMultiplier,
-      moveSpeedMult: 1 + maleabilidade * 0.08,
-      dashRechargeTime: Math.max(3.2, (7.5 - maleabilidade * 0.85) * bonuses.dodgeCooldownMultiplier),
+      moveSpeedMult: 1 + maleabilidade * 0.065,
+      dashRechargeTime: Math.max(2.4, (7.5 - maleabilidade * 0.65) * bonuses.dodgeCooldownMultiplier),
       cdMult: Math.max(0.55, 1 - fragCd),
-      damageReduction: Math.min(0.42, densidade * 0.07),
+      damageReduction: Math.min(0.58, densidade * 0.055),
       fragHp,
       fragDmg,
       fragCd,

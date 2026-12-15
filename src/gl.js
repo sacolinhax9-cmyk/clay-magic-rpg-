@@ -233,11 +233,12 @@ varying mediump vec3 vN, vW, vColor, vLocal;
 varying mediump vec2 vUV;
 uniform sampler2D uTex;
 uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha, uJelly;
-uniform vec3 uEye, uTint;
+uniform vec3 uEye, uTint, uFogColor;
 uniform vec2 uMageLegClip;
 
 float hash(vec3 p) {
-  return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  vec3 q = mod(p, 64.0);
+  return fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 4375.5453);
 }
 
 void main() {
@@ -260,8 +261,9 @@ void main() {
   float diffuse = max(dot(n, normalize(vec3(-0.55, 1.0, 0.45))), 0.0);
   float fill = max(dot(n, normalize(vec3(0.6, 0.35, -0.5))), 0.0) * 0.14;
   float rim = pow(1.0 - max(dot(n, normalize(uEye - vW)), 0.0), 3.0);
-  float noise = hash(floor(vW * 65.0));
-  float clay = sin(vW.x * 24.0 + vW.z * 12.0 + sin(vW.y * 13.0) * 2.0) * 0.015 + (noise - 0.5) * 0.052;
+  vec3 wMod = mod(vW, 128.0);
+  float noise = hash(floor(wMod * 65.0));
+  float clay = sin(wMod.x * 24.0 + wMod.z * 12.0 + sin(wMod.y * 13.0) * 2.0) * 0.015 + (noise - 0.5) * 0.052;
 
   // Give Cycles-baked textured characters richer sculptural depth & vivid color punch
   float amb = mix(0.64, 0.52, uTextured);
@@ -293,8 +295,8 @@ void main() {
     col = mix(col, crackCol * 1.35, vein * uCrack * 0.9);
   }
 
-  float fog = smoothstep(23.0, 56.0, distance(uEye, vW));
-  col = mix(col, vec3(0.72, 0.81, 0.69), fog * 0.88);
+  float fog = smoothstep(42.0, 140.0, distance(uEye, vW));
+  col = mix(col, uFogColor, fog * 0.85);
   gl_FragColor = vec4(col, uAlpha);
 }
 `;
@@ -343,10 +345,11 @@ export function createRenderer(canvas) {
   for (const k of [
     'uVP', 'uModel', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
     'uTex', 'uTextured', 'uShadow', 'uGlow',
-    'uEye', 'uTint', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uMageLegClip', 'uTitanSkin', 'uTitanBones[0]',
+    'uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uMageLegClip', 'uTitanSkin', 'uTitanBones[0]',
   ]) {
     U[k] = gl.getUniformLocation(prog, k);
   }
+  gl.uniform3f(U.uFogColor, 0.72, 0.81, 0.69);
 
   function makeBuffer(data) {
     const b = gl.createBuffer();

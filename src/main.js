@@ -24,7 +24,10 @@ import { createEnxerto } from './enxerto.js?v=034';
 import { loadCogumela } from './cogumela.js?v=033';
 import { createStage, makeShrine, SHRINE } from './stage.js?v=029';
 import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=034';
-import { ARENA_XP, REGIONS, regionAt } from './overworld.js?v=029';
+import { ARENA_XP, REGIONS, atmosphereAt, getAllKilns, regionAt } from './overworld.js?v=029';
+import { createClimateSystem, createWeatherVFX } from './climate.js';
+import { createEnemyAuraVFX } from './enemy-vfx.js';
+import { createBiomeEnemyModels } from './biome-models.js';
 import { createExplorerMap } from './explorer-map.js?v=029';
 import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=036';
 import { sfx } from './audio.js';
@@ -49,6 +52,11 @@ async function boot() {
     const [assets, cogumela] = await Promise.all([
       loadAllAssets(renderer, setStage), loadCogumela(renderer),
     ]);
+    // Keep procedural biome models only as fallback if any sculpted Blender GLB fails to load
+    const fallbackModels = createBiomeEnemyModels(renderer);
+    for (const [k, rig] of Object.entries(fallbackModels)) {
+      if (!assets[k]) assets[k] = rig;
+    }
     const usingCogumela = () => progression.state.character === 'cogumela';
     const usingNexus = () => progression.state.character === 'nexus';
     const nexusEffects = createNexusEffectModel(renderer);
@@ -92,9 +100,15 @@ async function boot() {
 
     let shake = 0;
     let yaw = 0.25;
-    let pitch = 0.44;
-    let dist = 7.2, titanFraming=0;
+    let pitch = 0.40;
+    let dist = 8.6, titanFraming=0;
+    let targetYaw = yaw;
+    let targetPitch = pitch;
+    let targetDist = dist;
+    let yawVel = 0;
+    let manualCamCooldown = 0;
     let camX = player.x;
+    let camY = player.y + 1.1;
     let camZ = player.z;
     let joyX = 0;
     let joyY = 0;
@@ -116,7 +130,33 @@ async function boot() {
       try{ arenaTitan=await loadArenaTitan(renderer);titanStatus='ready'; }
       catch(error){ titanStatus='error';console.warn('Titã da arena:',error); }
     }
-    const explorer=createExplorerMap(player,progression,()=>clearInput());
+    let curFog = [0.72, 0.81, 0.69];
+    let curSky = [0.72, 0.81, 0.69];
+    function fastTravelTo(kiln) {
+      if (!kiln) return;
+      if (combat?.state?.ultimate || graft?.state?.garden || darkBlades?.state?.active) {
+        ui?.notice('Aguarde o fim da magia para viajar.');
+        return;
+      }
+      arenaInside = false;
+      player.x = kiln.spawnX;
+      player.z = kiln.spawnZ;
+      player.y = world.groundHeight(player.x, player.z, H(player.x, player.z) + 1);
+      player.vy = 0;
+      player.gaitAir = false;
+      camX = player.x;
+      camY = player.y + 1.1;
+      camZ = player.z;
+      const targetAtmo = atmosphereAt(camX, camZ);
+      curFog = [...targetAtmo.fog];
+      curSky = [...targetAtmo.sky];
+      climate?.reset();
+      healPlayerFull();
+      sfx.upgrade();
+      explorer.updateRegion();
+      ui?.notice(`Viagem Rápida · ${kiln.name}`, 2800);
+    }
+    const explorer=createExplorerMap(player,progression,()=>clearInput(),{onFastTravel:fastTravelTo});
     let combat = null;
     let enemySys = null;
 
@@ -184,6 +224,11 @@ async function boot() {
           const xp = progression.awardXP(ARENA_XP, true);
           sfx.fragment();
           ui?.notice('+'+ARENA_XP+' XP de Arena! Saia do círculo e entre de novo para repetir.'+levelNotice(xp),4600);
+        } else if (enemy.biomeBoss) {
+          const reward = enemy.xpReward || 120;
+          const xp = progression.awardXP(reward, false);
+          sfx.fragment();
+          ui?.notice(`${enemy.name} derrotado! +${reward} XP${levelNotice(xp)}`, 4400);
         } else if (enemy.isBoss) {
           progression.state.quest.bossDefeated = true;
           progression.state.quest.act = 4;
@@ -191,7 +236,7 @@ async function boot() {
           sfx.fragment();
           ui?.notice('VITÓRIA! Golem de Terracota derrotado — a Floresta dos Moldados foi salva!', 5500);
         } else {
-          const amount = enemy.kind === 'rachado' ? 24 : enemy.kind === 'errante' ? 12 : 0;
+          const amount = enemy.xpReward || (enemy.kind === 'rachado' ? 24 : enemy.kind === 'errante' ? 12 : 0);
           const xp = progression.awardXP(amount);
           ui?.notice(`${enemy.name} derrotado! +${enemy.clayDrop} Argila${xp.gained ? ' · +'+xp.gained+' XP' : ''}${levelNotice(xp)}`);
         }
@@ -221,6 +266,31 @@ async function boot() {
       onShake: triggerShake,
     });
     const darkBladesVFX = createDarkBladesVFX(renderer);
+    const enemyVFX = createEnemyAuraVFX(renderer);
+    const weatherVFX = createWeatherVFX(renderer);
+    const climate = createClimateSystem({
+      onNotice: (txt, dur) => ui?.notice(txt, dur),
+      onHazardDamage: (rawDmg, clim) => {
+        if (ui?.isModalOpen) return;
+        const dmg = Math.max(2, Math.round(rawDmg));
+        player.hp = Math.max(0, player.hp - dmg);
+        sfx.playerHit();
+        triggerShake(0.14);
+        ui?.spawnFloatingText(player.x, player.y + 1.9, player.z, `-${dmg} ${clim.icon}`, clim.color || '#7ae2ff');
+        if (player.hp <= 0) {
+          player.x = 0;
+          player.z = 1.5;
+          player.y = H(0, 1.5);
+          camX = player.x;
+          camY = player.y + 1.1;
+          camZ = player.z;
+          arenaInside = false;
+          climate.reset();
+          healPlayerFull();
+          ui?.notice(`${clim.dangerLabel} Você foi trazido de volta ao Forno da Clareira.`, 3600);
+        }
+      },
+    });
     ui = createUI(progression, {
       onStatsChanged: () => {
         const maxHp = progression.getDerivedStats().maxHp;
@@ -281,6 +351,12 @@ async function boot() {
       }
       if (Math.hypot(player.x - ALTAR_POS.x, player.z - ALTAR_POS.z) <= ALTAR_POS.interactDist) {
         return { action: 'altar', label: 'Abrir Mesa de Escultura (Cozimento)' };
+      }
+      for (const kiln of getAllKilns()) {
+        if (kiln.id === 'core') continue;
+        if (Math.hypot(player.x - kiln.x, player.z - kiln.z) <= 3.15) {
+          return { action: 'altar', label: `Forno · ${kiln.shortName} (Curar & Mesa)` };
+        }
       }
       if (
         progression.fragmentCount() === 8 &&
@@ -514,8 +590,35 @@ async function boot() {
       e.preventDefault();
       triggerInteract();
     };
+    let freeLook = false;
+    const freeLookBtn = $('btn-freelook');
+    function setFreeLook(enable) {
+      if (!canvas.requestPointerLock) return;
+      if (enable && document.pointerLockElement !== canvas) {
+        canvas.requestPointerLock?.();
+      } else if (!enable && document.pointerLockElement === canvas) {
+        document.exitPointerLock?.();
+      }
+    }
+    document.addEventListener('pointerlockchange', () => {
+      freeLook = document.pointerLockElement === canvas;
+      if (freeLookBtn) {
+        freeLookBtn.classList.toggle('active', freeLook);
+        freeLookBtn.innerHTML = freeLook ? 'Livre ✓ <kbd>L</kbd>' : 'Livre ◎ <kbd>L</kbd>';
+      }
+      if (freeLook) ui?.notice('Câmera Livre ativada · Mova o mouse para olhar (ESC/L sai)', 2400);
+    });
+    if (freeLookBtn) freeLookBtn.onclick = () => { sfx.unlock(); setFreeLook(!freeLook); };
+    window.addEventListener('mousemove', (e) => {
+      if (!freeLook || ui.isModalOpen || explorer.open || menu.isOpen) return;
+      targetYaw -= e.movementX * 0.0042;
+      targetPitch = clamp(targetPitch + e.movementY * 0.0032, 0.12, 1.15);
+      manualCamCooldown = 1.6;
+    });
+
     $('btn-altar-quick').onclick = () => {
       sfx.unlock();
+      if (freeLook) setFreeLook(false);
       if (ui.isModalOpen) ui.closeModals();
       else ui.openAltar();
     };
@@ -550,8 +653,11 @@ async function boot() {
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') syncRunButton();
       if (e.code === 'KeyM') {
         clearInput();
+        if (freeLook) setFreeLook(false);
         ui.openAltar();
-      } else if (e.code === 'KeyV') $('btn-audio').click();
+      } else if (e.code === 'KeyL') setFreeLook(!freeLook);
+      else if (e.code === 'KeyH') ui.toggleMissions();
+      else if (e.code === 'KeyV') $('btn-audio').click();
       else if (e.code === 'KeyC') $('settings').click();
       else if (e.code === 'Space') jump();
       else if (shortcuts.has(e.code)) useSkill(shortcuts.get(e.code));
@@ -627,18 +733,24 @@ async function boot() {
       syncRunButton();
     };
     $('settings').onclick = () => {
-      yaw = player.rot + PI;
-      pitch = 0.44;
-      dist = 7.2;
+      targetYaw = player.rot + PI;
+      targetPitch = 0.40;
+      targetDist = 8.6;
+      yawVel = 0;
       ui.notice('Câmera centralizada');
     };
 
-    // Camera pointer drag & pinch-to-zoom
+    // Camera pointer drag (left or right mouse + touch) & pinch-to-zoom with smooth inertia
+    canvas.oncontextmenu = (e) => e.preventDefault();
     canvas.onpointerdown = (e) => {
       sfx.unlock();
       canvas.setPointerCapture(e.pointerId);
       zoomPointers.set(e.pointerId, [e.clientX, e.clientY]);
-      if (zoomPointers.size === 1) drag = [e.clientX, e.clientY];
+      if (zoomPointers.size === 1) {
+        drag = [e.clientX, e.clientY];
+        yawVel = 0;
+        manualCamCooldown = 1.6;
+      }
       if (zoomPointers.size === 2) {
         const a = [...zoomPointers.values()];
         pinch = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]);
@@ -651,11 +763,16 @@ async function boot() {
       if (zoomPointers.size === 2) {
         const a = [...zoomPointers.values()];
         const d = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]);
-        if (pinch) dist = clamp((dist * pinch) / d, 3.8, 12.5);
+        if (pinch) targetDist = clamp((targetDist * pinch) / d, 4.0, 16.5);
         pinch = d;
       } else if (drag) {
-        yaw -= (e.clientX - drag[0]) * 0.007;
-        pitch = clamp(pitch + (e.clientY - drag[1]) * 0.004, 0.22, 0.96);
+        const dxDrag = e.clientX - drag[0];
+        const dyDrag = e.clientY - drag[1];
+        const deltaYaw = -dxDrag * 0.0068;
+        targetYaw += deltaYaw;
+        yawVel = mix(yawVel, clamp(deltaYaw * 42, -5.5, 5.5), 0.55);
+        targetPitch = clamp(targetPitch + dyDrag * 0.0046, 0.12, 1.15);
+        manualCamCooldown = 1.8;
         drag = [e.clientX, e.clientY];
       }
     };
@@ -666,7 +783,7 @@ async function boot() {
     };
     canvas.onwheel = (e) => {
       e.preventDefault();
-      dist = clamp(dist + e.deltaY * 0.006, 3.8, 12.5);
+      targetDist = clamp(targetDist + e.deltaY * 0.0075, 4.0, 16.5);
     };
 
     window.addEventListener('resize', renderer.resize);
@@ -708,8 +825,8 @@ async function boot() {
         const wx = ix * Math.cos(yaw) - iz * Math.sin(yaw);
         const wz = -ix * Math.sin(yaw) - iz * Math.cos(yaw);
         const sprint = running();
-        const baseSpd = sprint ? 5.8 : 3.25;
-        const speed = baseSpd * derived.moveSpeedMult;
+        const baseSpd = sprint ? 6.2 : 3.45;
+        const speed = baseSpd * derived.moveSpeedMult * (climate?.state?.speedMult ?? 1);
         const sm = 1 - Math.exp(-dt * 12);
 
         const canPivot = !action && !combat.state.ultimate;
@@ -788,6 +905,7 @@ async function boot() {
           arenaInside=false;
         }
         explorer.updateRegion();
+        climate.update(dt, player);
         // Update combat & enemies
         if (action) {
           action.progress += dt / durations[action.id];
@@ -815,10 +933,46 @@ async function boot() {
 
       const active = mushroom ? graft.state : isNexus ? nexus.state : combat.state;
 
-      // Camera & screen shake
+      // Silky-smooth responsive camera with Free-Look, inertia, sprint/boss framing, look-ahead & terrain clearance
       shake = Math.max(0, shake - dt * 1.4);
-      camX = mix(camX, player.x, 1 - Math.exp(-dt * 7));
-      camZ = mix(camZ, player.z, 1 - Math.exp(-dt * 7));
+      if (!drag && !freeLook) {
+        targetYaw += yawVel * dt;
+        yawVel *= Math.exp(-dt * 11.0);
+        if (Math.abs(yawVel) < 0.01) yawVel = 0;
+        manualCamCooldown = Math.max(0, manualCamCooldown - dt);
+        const moveHoriz = Math.hypot(player.vx, player.vz);
+        if (manualCamCooldown <= 0 && moveHoriz > 1.8 && !ui.isModalOpen && !explorer.open) {
+          const strafeDot = (player.vx * Math.cos(targetYaw) - player.vz * Math.sin(targetYaw)) / moveHoriz;
+          targetYaw -= strafeDot * dt * 0.58;
+        }
+      }
+      const rotDamp = 1 - Math.exp(-dt * 22);
+      const posDamp = 1 - Math.exp(-dt * 11);
+      yaw += Math.atan2(Math.sin(targetYaw - yaw), Math.cos(targetYaw - yaw)) * rotDamp;
+      pitch = mix(pitch, targetPitch, rotDamp);
+      const nearBigBoss = enemySys.enemies.some((e) => e.biomeBoss && e.alive && Math.hypot(e.x - player.x, e.z - player.z) < 24);
+      const dynZoom = targetDist + (running() && player.moving > 0.35 ? 1.15 : 0) + (nearBigBoss ? 1.45 : 0);
+      dist = mix(dist, dynZoom, 1 - Math.exp(-dt * 10));
+
+      // Tactile hero animation polish: sprint clay dust puffs & jump/landing burst rings for all 3 heroes!
+      const wasAir = player._wasAir || false;
+      if (!wasAir && player.gaitAir) {
+        combat.spawnFX(player.x, player.z, 0, 1, 'shockwave', 0.14, 0.72, [0.88, 0.82, 0.68]);
+      } else if (wasAir && !player.gaitAir) {
+        combat.spawnFX(player.x, player.z, 0, 1, 'shockwave', 0.16, 0.95, [0.92, 0.84, 0.66]);
+      }
+      player._wasAir = player.gaitAir;
+      player._dustTimer = (player._dustTimer || 0) - dt;
+      if (!player.gaitAir && player.moving > 0.45 && running() && player._dustTimer <= 0) {
+        player._dustTimer = 0.22;
+        combat.spawnFX(player.x - Math.sin(player.rot) * 0.25, player.z - Math.cos(player.rot) * 0.25, 0, 1, 'shockwave', 0.12, 0.42, [0.86, 0.8, 0.65]);
+      }
+      player.darkCasting = !!darkBlades.state.active;
+
+      const lookAheadX = clamp(player.vx * 0.24, -1.5, 1.5);
+      const lookAheadZ = clamp(player.vz * 0.24, -1.5, 1.5);
+      camX = mix(camX, player.x + lookAheadX, posDamp);
+      camZ = mix(camZ, player.z + lookAheadZ, posDamp);
       const sx = shake > 0 ? (Math.random() - 0.5) * shake * 0.45 : 0;
       const sy = shake > 0 ? (Math.random() - 0.5) * shake * 0.35 : 0;
       // Let the overhead lift read above the boss HUD without turning or taking
@@ -836,20 +990,33 @@ async function boot() {
       // Fade it briefly during the lift; the ground warning remains visible.
       $('boss-panel').style.opacity=titanFraming>.015?String(1-.97*smooth(.18,.84,titanFraming)):'';
       const shotDist=dist+2.3*titanFraming;
-      const lookY = player.y + 1.05 + 1.25*titanFraming;
+      camY = mix(camY, player.y + 1.18 + 1.25 * titanFraming + (nearBigBoss ? 0.45 : 0), 1 - Math.exp(-dt * 11));
+      const lookY = camY;
+      const rawEyeX = camX + Math.sin(yaw) * Math.cos(pitch) * shotDist + sx;
+      const rawEyeZ = camZ + Math.cos(yaw) * Math.cos(pitch) * shotDist;
+      const minEyeY = H(rawEyeX, rawEyeZ) + 0.95;
       const eye = [
-        camX + Math.sin(yaw) * Math.cos(pitch) * shotDist + sx,
-        lookY + Math.sin(pitch) * shotDist + sy,
-        camZ + Math.cos(yaw) * Math.cos(pitch) * shotDist,
+        rawEyeX,
+        Math.max(minEyeY, lookY + Math.sin(pitch) * shotDist + sy),
+        rawEyeZ,
       ];
-      const vp = mul(perspective(PI / 3, canvas.width / canvas.height, 0.1, 80), look(eye, [camX, lookY, camZ]));
+      const vp = mul(perspective(PI / 3, canvas.width / canvas.height, 0.1, 315), look(eye, [camX, lookY, camZ]));
+
+      // Smooth per-biome sky & fog atmosphere blending
+      const targetAtmo = atmosphereAt(camX, camZ);
+      const atmoBlend = 1 - Math.exp(-dt * 2.4);
+      for (let c = 0; c < 3; c++) {
+        curFog[c] = mix(curFog[c], targetAtmo.fog[c], atmoBlend);
+        curSky[c] = mix(curSky[c], targetAtmo.sky[c], atmoBlend);
+      }
 
       // ---- RENDER SCENE ----
-      gl.clearColor(0.72, 0.81, 0.69, 1);
+      gl.clearColor(curSky[0], curSky[1], curSky[2], 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
       gl.uniformMatrix4fv(U.uVP, false, vp);
       gl.uniform3fv(U.uEye, eye);
+      gl.uniform3fv(U.uFogColor, curFog);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, assets.mageTex);
       gl.uniform1i(U.uTex, 0);
@@ -887,7 +1054,7 @@ async function boot() {
 
       // Northern Portal energy curtain (glows once 8/8 fragments collected)
       if (progression.fragmentCount() === 8) {
-        const bossAlive = enemySys.enemies.some((e) => e.isBoss && !e.farmGolem && e.alive);
+        const bossAlive = enemySys.enemies.some((e) => e.isBoss && !e.farmGolem && !e.biomeBoss && e.alive);
         renderer.draw(
           world.portalMesh,
           mat(PORTAL_POS.x, 1.08, PORTAL_POS.z, 0, 1.3, 1.18, 0.14),
@@ -995,7 +1162,7 @@ async function boot() {
       // Enemies (Crisp Articulated Clay Figurines with full limb animations & death collapse!)
       for (const e of enemySys.enemies) {
         if (!e.alive && !e.dying) continue;
-        const rig = assets[e.meshKey];
+        const rig = assets[e.meshKey] || assets.errante;
         if (e.farmGolem && arenaTitan) drawArenaTitan(renderer,arenaTitan,e,time);
         else drawArticulatedEnemy(renderer, rig, e, time);
         if (e.dying) continue;
@@ -1052,10 +1219,12 @@ async function boot() {
       if(!lensCount)nexus.renderFX(time);
       trails.render(vp,eye,focus,nexus.state.fields,graft.state.garden);
       darkBladesVFX.render(vp, darkBlades, time);
+      enemyVFX.render(vp, enemySys.enemies, camX, camZ, eye, time, H);
+      weatherVFX.render(vp, camX, lookY, camZ, eye, time, H);
 
       // Update HUD & floating 3D projections
       ui.setInteractPrompt(getInteractionContext());
-      ui.updateHUD(player, combat, enemySys, graft, nexus, darkBlades);
+      ui.updateHUD(player, combat, enemySys, graft, nexus, darkBlades, climate);
       if(training.active()){
         $('quest-act').textContent=training.stage()==='dodge'?'TREINO 1/2 · ESQUIVA':'TREINO 2/2 · HABILIDADE';
         $('quest-obj').textContent=training.hint(progression.state.character);

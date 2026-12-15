@@ -37,7 +37,82 @@ export function computeEnemyPoses(e, time) {
     extra: pose(),
   };
 
-  if (e.kind === 'errante') {
+  const mk = e.meshKey || '';
+  const enraged = !!(e.biomeBoss && e.hp <= e.maxHp * 0.5);
+  const spdMul = enraged ? 1.55 : 1.0;
+
+  if (mk === 'ourico') {
+    // Spiky clay urchin: bouncy hop-waddle, coils back on windup, rolls & spins forward like a spiky cannonball on lunge!
+    const bounce = Math.abs(s) * 0.085 * mv;
+    const rollSpin = lunge ? time * 18.0 : s * 0.22 * mv;
+    poses.torso = pose(
+      0, bounce - slam * 0.1 - atk * 0.05, 0,
+      rollSpin - atk * 0.45 - hurt * 0.3,
+      s * 0.2 * mv,
+      c * 0.14 * mv + (stun ? Math.sin(time * 9) * 0.25 : 0),
+      1 + slam * 0.2 + atk * 0.12,
+      1 - slam * 0.22 - atk * 0.1,
+      1 + slam * 0.2 + atk * 0.12
+    );
+    poses.head = pose(0, bounce - slam * 0.08, 0, -atk * 0.25, stun ? Math.sin(time * 10) * 0.4 : 0, 0);
+    poses.leg_L = pose(0, Math.max(0, -s) * 0.09 * mv, 0, -s * 0.85 * mv);
+    poses.leg_R = pose(0, Math.max(0, s) * 0.09 * mv, 0, s * 0.85 * mv);
+  } else if (mk === 'gargula' || mk === 'brasa') {
+    // Winged porcelain gargoyle / blazing magma elemental: rhythmic wing flaps + banking hover + flare on cast!
+    const hover = Math.sin(time * 4.2 + ph * 0.4) * 0.09 + 0.14 + atk * 0.16;
+    const flap = Math.sin(time * 9.5 + e.id) * 0.58 + atk * 0.45;
+    poses.torso = pose(0, hover, 0, 0.18 * mv - atk * 0.24 + strk * 0.34 - hurt * 0.28, Math.sin(time * 2.2) * 0.12, -s * 0.12 * mv);
+    poses.head = pose(0, hover + 0.02, 0, -atk * 0.28 + strk * 0.22, stun ? Math.sin(time * 11) * 0.5 : 0, 0);
+    poses.arm_L = pose(0, hover, 0, -atk * 0.5 + strk * 0.6, flap * 0.55, flap * 0.65 + atk * 0.3);
+    poses.arm_R = pose(0, hover, 0, -atk * 0.5 + strk * 0.6, -flap * 0.55, -flap * 0.65 - atk * 0.3);
+    poses.extra = pose(0, hover, 0, Math.sin(time * 3.1) * 0.22, time * (mk === 'brasa' ? 3.8 : 2.2), Math.cos(time * 2.6) * 0.22, 1 + atk * 0.22, 1 + atk * 0.22, 1 + atk * 0.22);
+  } else if (mk === 'matriarca') {
+    // Giant Mushroom Matriarch: pulsing bioluminescent cap, sweeping twin root-tentacle whips, spinning spore ring!
+    const pulse = Math.sin(time * 3.4 * spdMul) * 0.06;
+    poses.torso = pose(0, Math.abs(s) * 0.04 * mv - slam * 0.12, 0, 0.08 * mv - atk * 0.26 + strk * 0.28, s * 0.12 * mv, s * 0.06 * mv, 1 + pulse + slam * 0.16, 1 - pulse * 0.6 - slam * 0.22, 1 + pulse + slam * 0.16);
+    poses.head = pose(0, pulse * 0.6 - slam * 0.08, 0, -atk * 0.22 + slam * 0.24, Math.sin(time * 1.8) * 0.15, Math.sin(time * 2.4) * 0.08, 1 + pulse * 1.2 + atk * 0.12, 1 - pulse * 0.5, 1 + pulse * 1.2 + atk * 0.12);
+    const whip = Math.sin(time * 5.2 * spdMul) * 0.42;
+    poses.arm_L = pose(0, 0, 0, whip - atk * 1.35 + strk * 1.1, 0.25 * whip, 0.28 + atk * 0.45);
+    poses.arm_R = pose(0, 0, 0, -whip - atk * 1.35 + strk * 1.1, -0.25 * whip, -0.28 - atk * 0.45);
+    poses.leg_L = pose(0, Math.max(0, -s) * 0.05 * mv, 0, -s * 0.45 * mv);
+    poses.leg_R = pose(0, Math.max(0, s) * 0.05 * mv, 0, s * 0.45 * mv);
+    const ringS = e.shellActive ? 1.05 + atk * 0.15 : 0.68;
+    poses.extra = pose(0, Math.sin(time * 3.0) * 0.05, 0, 0, time * 1.9 * spdMul, Math.sin(time * 2.1) * 0.12, ringS, ringS, ringS);
+  } else if (mk === 'escriba' || mk === 'imperatriz' || mk === 'sombra' || mk === 'artesao') {
+    // Regal/ethereal hovering bosses & apparitions: levitating glide, sweeping arcane gestures, spinning orbiting swords/mirrors/hands!
+    const hover = Math.sin(time * 3.1 * spdMul + e.id) * 0.08 + (mk === 'artesao' ? 0.14 : 0.08) + atk * 0.16;
+    const isArtesao = mk === 'artesao';
+    poses.torso = pose(0, hover - slam * 0.1, 0, 0.14 * mv - atk * 0.22 + strk * 0.26 - hurt * 0.2, Math.sin(time * 1.6) * 0.1, stun ? Math.sin(time * 8) * 0.16 : -s * 0.06 * mv, 1 + slam * 0.1, 1 - slam * 0.12, 1 + slam * 0.1);
+    poses.head = pose(0, hover + 0.02, 0, -atk * 0.24 + strk * 0.18 - hurt * 0.25, stun ? Math.sin(time * 9) * 0.48 : Math.sin(time * 1.5) * 0.12, Math.sin(time * 2.0) * 0.06);
+    const wave = Math.sin(time * 3.8 * spdMul);
+    poses.arm_L = pose(
+      isArtesao ? Math.sin(time * 2.6) * 0.08 : 0,
+      hover + (isArtesao ? Math.cos(time * 3.2) * 0.1 : 0),
+      strk * 0.16,
+      -0.35 + wave * 0.28 - atk * 1.45 + strk * 1.2,
+      wave * 0.22,
+      0.24 + atk * 0.48
+    );
+    poses.arm_R = pose(
+      isArtesao ? -Math.sin(time * 2.6) * 0.08 : 0,
+      hover + (isArtesao ? -Math.cos(time * 3.2) * 0.1 : 0),
+      strk * 0.16,
+      -0.35 - wave * 0.28 - atk * 1.45 + strk * 1.2,
+      -wave * 0.22,
+      -0.24 - atk * 0.48
+    );
+    const spinSpeed = (mk === 'imperatriz' ? 2.8 : mk === 'escriba' ? 2.4 : 1.7) * spdMul * (1 + atk * 1.4);
+    const extraScale = e.isBoss ? (e.shellActive ? 1.06 + atk * 0.18 : 0.72) : 1 + atk * 0.2;
+    poses.extra = pose(
+      0,
+      hover + Math.sin(time * 3.6) * 0.06,
+      0,
+      isArtesao ? Math.sin(time * 2.2) * 0.18 - atk * 0.35 : Math.sin(time * 1.9) * 0.14,
+      isArtesao ? Math.sin(time * 1.5) * 0.25 : time * spinSpeed,
+      Math.cos(time * 2.3) * 0.12,
+      extraScale, extraScale, extraScale
+    );
+  } else if (e.kind === 'errante') {
     // Heavy clay gorilla brute: alternating leg stomp, huge arm swings, overhead double-fist windup & smash!
     const breath = Math.sin(ph * 0.65) * 0.03;
     poses.torso = pose(
@@ -252,18 +327,41 @@ export function drawArticulatedEnemy(renderer, rig, e, time) {
     );
 
     const isShell = e.isBoss && part.name === 'extra';
-    const isGlowingShard = (e.kind === 'rachado' || e.kind === 'training') && part.name === 'extra';
+    const isGlowingShard =
+      ((e.kind === 'rachado' || e.kind === 'training') && part.name === 'extra') ||
+      (['escriba', 'imperatriz', 'matriarca', 'artesao', 'gargula', 'brasa', 'sombra', 'xama'].includes(e.meshKey) && part.name === 'extra') ||
+      e.meshKey === 'brasa';
+    const enragedGlow = e.biomeBoss && e.hp <= e.maxHp * 0.5 ? 0.22 + Math.sin(time * 9) * 0.1 : 0;
     const partGlow =
-      (e.hitFlash > 0 ? 0.48 : 0.04) +
+      (e.hitFlash > 0 ? 0.48 : 0.05) +
       windupGlow +
+      enragedGlow +
       (isGlowingShard ? 0.42 : 0) +
-      (isShell && e.shellActive ? 0.12 : 0);
+      (isShell && e.shellActive ? 0.14 : 0);
 
+    const isBespoke = !useTex || [
+      'ourico', 'matriarca', 'xama', 'escriba', 'porcelana', 'gargula',
+      'imperatriz', 'fundido', 'brasa', 'fornalha', 'sombra', 'artesao',
+    ].includes(e.meshKey);
     renderer.draw(part.mesh, mul(rootMat, localMat), {
       player: 0,
       textured: useTex,
-      tint: e.hitFlash > 0 ? [1.0, 0.92, 0.8] : isShell && !e.shellActive ? [0.42, 0.22, 0.16] : [1, 1, 1],
-      tintAmt: e.hitFlash > 0 ? 0.52 : isShell && !e.shellActive ? 0.55 : 0,
+      tint:
+        e.hitFlash > 0
+          ? [1.0, 0.92, 0.8]
+          : isShell && !e.shellActive
+          ? [0.42, 0.22, 0.16]
+          : isBespoke
+          ? [1, 1, 1]
+          : e.tint || [1, 1, 1],
+      tintAmt:
+        e.hitFlash > 0
+          ? 0.52
+          : isShell && !e.shellActive
+          ? 0.55
+          : isBespoke
+          ? 0
+          : e.tintAmt || 0,
       glow: partGlow,
       crack: isShell && e.shellActive ? crackAmt * 0.35 : crackAmt,
     });

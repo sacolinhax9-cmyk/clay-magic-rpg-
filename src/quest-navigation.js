@@ -21,7 +21,7 @@ export function selectQuestTarget({kind, trainingStage, player, enemies, fragmen
     case 'training':
     case 'boss': {
       const target=closest(player,enemies.filter(enemy=>enemy.alive&&
-        (kind==='training'?enemy.kind==='training':enemy.isBoss&&!enemy.farmGolem)));
+        (kind==='training'?enemy.kind==='training':enemy.isBoss&&!enemy.farmGolem&&!enemy.biomeBoss)));
       return target?{x:target.x,z:target.z,label:kind==='training'?'Mago de Treino':'Golem de Terracota',arrival:kind==='training'?3:4}:null;
     }
     case 'fragment': {

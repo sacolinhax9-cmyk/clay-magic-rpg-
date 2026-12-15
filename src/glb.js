@@ -158,19 +158,24 @@ export async function loadRGB565Texture(gl, url, width = 512, height = 512) {
   return tex;
 }
 
+export const BIOME_ENEMY_GLBS = [
+  'ourico',
+  'matriarca',
+  'xama',
+  'escriba',
+  'porcelana',
+  'gargula',
+  'imperatriz',
+  'fundido',
+  'brasa',
+  'fornalha',
+  'sombra',
+  'artesao',
+];
+
 export async function loadAllAssets(renderer, onStage) {
-  onStage?.('Carregando modelos articulados de massinha…');
-  const [
-    mage,
-    mageTex,
-    errante,
-    magoRachado,
-    magoTreino,
-    golem,
-    anciao,
-    mesa,
-    fragmento,
-  ] = await Promise.all([
+  onStage?.('Carregando modelos esculpidos de massinha e peles Cycles…');
+  const corePromise = Promise.all([
     loadGLB(renderer, './assets/mage.glb'),
     loadRGB565Texture(renderer.gl, './assets/mage_rgb565.bin', 512, 512),
     loadArticulatedGLB(renderer, './assets/moldado_errante.glb', './assets/moldado_errante.png'),
@@ -182,7 +187,23 @@ export async function loadAllAssets(renderer, onStage) {
     loadGLB(renderer, './assets/fragmento_arcano.glb'),
   ]);
 
-  return {
+  const biomePromise = Promise.all(
+    BIOME_ENEMY_GLBS.map((key) =>
+      loadArticulatedGLB(renderer, `./assets/biome_${key}.glb`, `./assets/biome_${key}.png`)
+        .then((rig) => [key, rig])
+        .catch((err) => {
+          console.warn(`Falha ao carregar skin esculpida biome_${key}:`, err);
+          return [key, null];
+        })
+    )
+  );
+
+  const [
+    [mage, mageTex, errante, magoRachado, magoTreino, golem, anciao, mesa, fragmento],
+    biomeEntries,
+  ] = await Promise.all([corePromise, biomePromise]);
+
+  const assets = {
     mage,
     mageTex,
     errante,
@@ -193,4 +214,8 @@ export async function loadAllAssets(renderer, onStage) {
     mesa,
     fragmento,
   };
+  for (const [key, rig] of biomeEntries) {
+    if (rig) assets[key] = rig;
+  }
+  return assets;
 }

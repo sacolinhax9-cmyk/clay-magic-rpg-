@@ -9,8 +9,9 @@ import {selectQuestTarget} from '../src/quest-navigation.js';
 const progress=()=>({state:{quest:{trainingDefeated:false}},addClay(){}});
 const flat={collide:()=>false,tracePath:(x,z,a,b,d)=>({x:x+a*d,z:z+b*d,dist:d})};
 
-test('triples usable surface, preserves core terrain and fragments, and crosses the old edge',()=>{
-  assert.ok((EXPLORE_LIMIT/18.6)**2>2.98 && (EXPLORE_LIMIT/18.6)**2<3.04);
+test('expands usable multi-biome surface, preserves core terrain and fragments, and crosses the old edge',()=>{
+  assert.ok(EXPLORE_LIMIT>=96);
+  assert.ok((EXPLORE_LIMIT/18.6)**2>20);
   assert.equal(FRAGMENT_DEFS.length,8);
   for(let x=-20;x<=20;x+=1.7)for(let z=-20;z<=20;z+=1.7){
     assert.equal(H(x,z),.10*Math.sin(x*.42)*Math.sin(z*.38)+.04*Math.cos(z*.68+x*.22));

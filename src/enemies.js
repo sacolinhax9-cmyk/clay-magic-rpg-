@@ -1,11 +1,11 @@
 import { TAU, mix } from './math.js';
 import { H, PORTAL_POS, WORLD_LIMIT } from './world.js?v=029';
-import { REGIONS } from './overworld.js?v=029';
+import { REGIONS, getOuterBiomes } from './overworld.js?v=029';
 import { sfx } from './audio.js';
 import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=036';
 
-const PROJ_POOL_SIZE = 32;
-const DROP_POOL_SIZE = 28;
+const PROJ_POOL_SIZE = 64;
+const DROP_POOL_SIZE = 42;
 
 export const ENEMY_TEMPLATES = {
   training: {
@@ -194,6 +194,44 @@ export function createEnemySystem(world, progression, callbacks) {
     regional('rachado',27,-6.3,ruins);
     regional('rachado',28.3,-2.5,ruins);
     regional('rachado',24.1,-4.5,ruins);
+
+    // Declarative outer-biome encounters (automatically scales as new biomes are registered)
+    for (const biome of getOuterBiomes()) {
+      if (!Array.isArray(biome.encounters)) continue;
+      for (const enc of biome.encounters) {
+        const e = spawnEnemy(enc.kind, enc.x, enc.z, enc.isBiomeBoss ? 3.4 : 4.6);
+        e.zone = biome;
+        if (enc.meshKey) e.meshKey = enc.meshKey;
+        if (enc.name) e.name = enc.name;
+        if (enc.tint) e.tint = enc.tint;
+        if (enc.tintAmt !== undefined) e.tintAmt = enc.tintAmt;
+        if (enc.maxHp) {
+          e.maxHp = enc.maxHp;
+          e.hp = enc.maxHp;
+        }
+        if (enc.damage) e.damage = enc.damage;
+        if (enc.speed) e.speed = enc.speed;
+        if (enc.scale) e.scale = enc.scale;
+        if (enc.flank) e.flank = enc.flank;
+        if (enc.multiShot) e.multiShot = enc.multiShot;
+        e.aggroRange = enc.isBiomeBoss ? 22.0 : 17.5;
+        if (enc.kind === 'rachado') e.attackRange = 12.2;
+        if (enc.rusher) {
+          e.rusher = true;
+          e.attackRange = 4.9;
+        }
+        if (enc.clayDrop !== undefined) e.clayDrop = enc.clayDrop;
+        if (enc.xpReward !== undefined) e.xpReward = enc.xpReward;
+        if (enc.isBiomeBoss) {
+          e.biomeBoss = true;
+          e.isBoss = true;
+          e.shellActive = true;
+          e.enragedNoticed = false;
+          e.respawnTime = 48;
+          e.xpReward = enc.xpReward || 180;
+        }
+      }
+    }
   }
 
   function spawnArenaGolem() {
@@ -213,9 +251,9 @@ export function createEnemySystem(world, progression, callbacks) {
   }
 
   function spawnBoss() {
-    const existing = enemies.find((e) => e.isBoss && !e.farmGolem && e.alive);
+    const existing = enemies.find((e) => e.isBoss && !e.farmGolem && !e.biomeBoss && e.alive);
     if (existing) return existing;
-    const old = enemies.find((e) => e.isBoss && !e.farmGolem);
+    const old = enemies.find((e) => e.isBoss && !e.farmGolem && !e.biomeBoss);
     if (old) {
       Object.assign(old, {
         x: 0,
@@ -373,7 +411,7 @@ export function createEnemySystem(world, progression, callbacks) {
     const z = e.z + dz;
     if (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) return false;
     if(e.zone){
-      const limit=e.farmGolem?TITAN_LEASH.boss:e.zone.r-.15;
+      const limit=e.farmGolem?TITAN_LEASH.boss:(e.zone.tier==='outer'&&!e.biomeBoss?(e.zone.domainRadius||32)-2:e.zone.r-.15);
       const d=Math.hypot(x-e.zone.x,z-e.zone.z);
       if(d>limit && (!e.farmGolem||!e.titanReturning||d>=Math.hypot(e.x-e.zone.x,e.z-e.zone.z)))return false;
     }
@@ -628,20 +666,19 @@ export function createEnemySystem(world, progression, callbacks) {
             e.lungeDuration=e.aiTimer;
             e.hopY = 0.22;
           } else if (e.kind === 'rachado' || e.kind === 'training') {
-            const spd = e.kind === 'training' ? 4.4 : 5.6;
-            fireProjectile(
-              e.x,
-              H(e.x, e.z) + 1.2,
-              e.z,
-              dx,
-              dz,
-              spd,
-              e.damage,
-              e.kind === 'training' ? [0.76, 0.65, 1.0] : [0.95, 0.38, 1.0], 0.25, e
-            );
+            const outerMob = e.zone?.tier === 'outer';
+            const spd = e.kind === 'training' ? 4.4 : outerMob ? 7.0 : 5.6;
+            const shots = e.multiShot || 1;
+            const baseAng = Math.atan2(dx, dz);
+            const spread = 0.24;
+            const col = e.kind === 'training' ? [0.76, 0.65, 1.0] : (e.tintAmt > 0.35 ? e.tint : [0.95, 0.38, 1.0]);
+            for (let s = 0; s < shots; s++) {
+              const a = baseAng + (s - (shots - 1) / 2) * spread;
+              fireProjectile(e.x, H(e.x, e.z) + 1.2, e.z, Math.sin(a), Math.cos(a), spd, e.damage, col, 0.26, e);
+            }
             e.strikeBlend = 1.0;
             e.aiState = 'chase';
-            e.attackCD = e.kind === 'training' ? 2.6 : 2.3;
+            e.attackCD = e.kind === 'training' ? 2.6 : outerMob ? 1.65 : 2.3;
           } else if (e.isBoss) {
             e.slamSquash = 0.42;
             e.hopY = 0;
@@ -655,20 +692,21 @@ export function createEnemySystem(world, progression, callbacks) {
       if (e.aiState === 'lunge') {
         e.aiTimer -= dt;
         e.hopY = Math.sin((e.aiTimer / (e.lungeDuration||.34)) * Math.PI) * 0.36;
-        const step = dt * (e.rusher?9.0:8.0);
+        const outerMob = e.zone?.tier === 'outer';
+        const step = dt * (e.rusher ? (outerMob ? 10.6 : 9.0) : (outerMob ? 9.2 : 8.0));
         if (!tryStep(e, e.lungeDirX * step, e.lungeDirZ * step)) {
           e.aiTimer = 0;
         } else if (Math.hypot(player.x - e.x, player.z - e.z) < e.radius + 0.65 && player.jump < 0.75) {
           damagePlayer(e.damage, e.x, e.z);
           e.slamSquash = 0.28;
           e.aiState = 'chase';
-          e.attackCD = 1.85;
+          e.attackCD = outerMob ? 1.2 : 1.85;
         }
         if (e.aiTimer <= 0) {
           e.slamSquash = 0.22;
           e.hopY = 0;
           e.aiState = 'chase';
-          e.attackCD = 1.65;
+          e.attackCD = outerMob ? 1.1 : 1.65;
         }
         e.moving = 1;
         e.phase += dt * 18;
@@ -685,8 +723,14 @@ export function createEnemySystem(world, progression, callbacks) {
       e.hopY = mix(e.hopY, strideHop, Math.min(1, dt * 9));
 
       const homeDist = Math.hypot(e.x - e.homeX, e.z - e.homeZ);
-      const engaged = dist < e.aggroRange && (e.isBoss || homeDist < 12.5) &&
-        (!e.zone || Math.hypot(player.x-e.zone.x, player.z-e.zone.z) < e.zone.r+.5);
+      const outerMob = e.zone?.tier === 'outer' && !e.biomeBoss;
+      const zoneAggroLimit = e.zone
+        ? outerMob
+          ? (e.zone.domainRadius || 48)
+          : e.zone.r + (e.biomeBoss ? 4.5 : 0.5)
+        : Infinity;
+      const engaged = dist < e.aggroRange && (e.isBoss || homeDist < (outerMob ? 24.0 : 12.5)) &&
+        (!e.zone || Math.hypot(player.x - e.zone.x, player.z - e.zone.z) < zoneAggroLimit);
 
       if (!engaged) {
         e.aiState = 'patrol';
@@ -769,61 +813,165 @@ export function createEnemySystem(world, progression, callbacks) {
         }
       } else if (e.isBoss) {
         const phase2 = e.hp <= e.maxHp * 0.5;
+        if (phase2 && e.biomeBoss && !e.enragedNoticed) {
+          e.enragedNoticed = true;
+          callbacks.onShake?.(0.35);
+          callbacks.onNotice?.(`⚡ ${e.name} entrou em FÚRIA!`, 3200);
+        }
         if (e.attackCD <= 0) {
-          const pattern = e.bossAttackIndex++ % 2;
-          if (pattern === 0 || dist < 4.0) {
-            const slamRadius = phase2 ? 4.1 : 3.35;
-            const slamX = e.x;
-            const slamZ = e.z;
-            e.aiState = 'windup';
-            e.aiTimer = phase2 ? 0.82 : 1.05;
-            e.attackCD = phase2 ? 2.4 : 3.1;
-            const slam = {
-              owner: e,
-              arenaSlam: !!e.farmGolem,
-              x: slamX,
-              z: slamZ,
-              r: slamRadius,
-              t: 0,
-              duration: e.aiTimer,
-              onTrigger: () => {
-                sfx.bossSlam();
-                e.slamSquash = 0.45;
-                if (e.farmGolem) e.farmSlamImpact = .40;
-                callbacks.onShake?.(0.35);
-                callbacks.onBossSlamFX?.(slamX, slamZ, slamRadius);
-                const pd = Math.hypot(player.x - slamX, player.z - slamZ);
-                if (pd <= slamRadius && player.jump < 0.85) {
-                  damagePlayer(phase2 ? e.damage + 6 : e.damage, slamX, slamZ);
-                }
-              },
-            };
-            telegraphs.push(slam);
-            if (e.farmGolem) e.farmSlamRemaining = slam.duration;
-          } else {
-            const count = phase2 ? 5 : 3;
-            const baseAng = Math.atan2(dx, dz);
-            const spread = 0.34;
-            for (let k = 0; k < count; k++) {
-              const a = baseAng + (k - (count - 1) / 2) * spread;
-              fireProjectile(
-                e.x,
-                H(e.x, e.z) + 1.55,
-                e.z,
-                Math.sin(a),
-                Math.cos(a),
-                phase2 ? 6.2 : 5.2,
-                e.damage * 0.72,
-                [1.0, 0.56, 0.22],
-                0.34, e
-              );
+          if (e.biomeBoss) {
+            // Signature 3-attack kits per bespoke Biome Boss!
+            const pattern = e.bossAttackIndex++ % 3;
+            const mk = e.meshKey;
+            const projCol =
+              mk === 'matriarca' ? [0.36, 0.96, 0.84]
+              : mk === 'escriba' ? [0.82, 0.42, 1.0]
+              : mk === 'imperatriz' ? [0.52, 0.92, 1.0]
+              : mk === 'fornalha' ? [1.0, 0.46, 0.14]
+              : [1.0, 0.82, 0.36];
+
+            if (pattern === 0) {
+              // Attack 1: Targeted Eruptions / Rune Blasts / Spore Pods / Crystal Rings under the player!
+              const bursts = phase2 ? 4 : 3;
+              e.aiState = 'windup';
+              e.aiTimer = phase2 ? 0.65 : 0.82;
+              e.attackCD = phase2 ? 2.0 : 2.75;
+              const baseAng = Math.atan2(dx, dz);
+              for (let b = 0; b < bursts; b++) {
+                const spreadDist = b === 0 ? 0 : 2.3 + b * 0.85;
+                const ang = baseAng + (b - 1) * 1.15;
+                const tx = player.x + (b === 0 ? 0 : Math.sin(ang) * spreadDist);
+                const tz = player.z + (b === 0 ? 0 : Math.cos(ang) * spreadDist);
+                const rad = phase2 ? 2.85 : 2.45;
+                telegraphs.push({
+                  owner: e,
+                  x: tx,
+                  z: tz,
+                  r: rad,
+                  t: -b * 0.18,
+                  duration: phase2 ? 0.78 : 0.96,
+                  onTrigger: () => {
+                    sfx.bossSlam();
+                    callbacks.onShake?.(0.24);
+                    callbacks.onBossSlamFX?.(tx, tz, rad);
+                    if (Math.hypot(player.x - tx, player.z - tz) <= rad && player.jump < 0.85) {
+                      damagePlayer(phase2 ? e.damage + 8 : e.damage * 0.9, tx, tz);
+                    }
+                  },
+                });
+              }
+            } else if (pattern === 1) {
+              // Attack 2: Signature Radial / Spiral Volley (8-12 shards/orbs!)
+              const count = phase2 ? (mk === 'imperatriz' || mk === 'artesao' ? 12 : 9) : 6;
+              const baseAng = Math.atan2(dx, dz);
+              const radial = phase2 || mk === 'imperatriz' || mk === 'matriarca' || mk === 'artesao';
+              const stepAng = radial ? TAU / count : 0.28;
+              for (let k = 0; k < count; k++) {
+                const a = radial ? baseAng + k * stepAng : baseAng + (k - (count - 1) / 2) * stepAng;
+                fireProjectile(
+                  e.x,
+                  H(e.x, e.z) + 1.65,
+                  e.z,
+                  Math.sin(a),
+                  Math.cos(a),
+                  phase2 ? 8.0 : 6.5,
+                  e.damage * 0.75,
+                  projCol,
+                  0.36, e
+                );
+              }
+              e.strikeBlend = 1.0;
+              sfx.bossSlam();
+              e.attackCD = phase2 ? 1.85 : 2.55;
+            } else {
+              // Attack 3: Colossal Arena Slam + Secondary Shockwave Ring / Magma Bolts!
+              const slamRadius = phase2 ? 5.2 : 4.2;
+              const slamX = e.x;
+              const slamZ = e.z;
+              e.aiState = 'windup';
+              e.aiTimer = phase2 ? 0.72 : 0.95;
+              e.attackCD = phase2 ? 2.1 : 2.85;
+              telegraphs.push({
+                owner: e,
+                x: slamX,
+                z: slamZ,
+                r: slamRadius,
+                t: 0,
+                duration: e.aiTimer,
+                onTrigger: () => {
+                  sfx.bossSlam();
+                  e.slamSquash = 0.48;
+                  callbacks.onShake?.(0.4);
+                  callbacks.onBossSlamFX?.(slamX, slamZ, slamRadius);
+                  if (Math.hypot(player.x - slamX, player.z - slamZ) <= slamRadius && player.jump < 0.88) {
+                    damagePlayer(phase2 ? e.damage + 14 : e.damage + 4, slamX, slamZ);
+                  }
+                  // Follow-up ring of elemental projectiles on slam!
+                  const bolts = phase2 ? 8 : 5;
+                  for (let k = 0; k < bolts; k++) {
+                    const a = (k * TAU) / bolts + e.rot;
+                    fireProjectile(slamX, H(slamX, slamZ) + 1.2, slamZ, Math.sin(a), Math.cos(a), 6.2, e.damage * 0.65, projCol, 0.32, e);
+                  }
+                },
+              });
             }
-            e.strikeBlend = 1.0;
-            sfx.bossSlam();
-            e.attackCD = phase2 ? 2.5 : 3.2;
+          } else {
+            // Classic Story Terracotta Golem Boss (unchanged behavior for tests & story!)
+            const pattern = e.bossAttackIndex++ % 2;
+            if (pattern === 0 || dist < 4.0) {
+              const slamRadius = phase2 ? 4.1 : 3.35;
+              const slamX = e.x;
+              const slamZ = e.z;
+              e.aiState = 'windup';
+              e.aiTimer = phase2 ? 0.82 : 1.05;
+              e.attackCD = phase2 ? 2.4 : 3.1;
+              const slam = {
+                owner: e,
+                arenaSlam: !!e.farmGolem,
+                x: slamX,
+                z: slamZ,
+                r: slamRadius,
+                t: 0,
+                duration: e.aiTimer,
+                onTrigger: () => {
+                  sfx.bossSlam();
+                  e.slamSquash = 0.45;
+                  if (e.farmGolem) e.farmSlamImpact = .40;
+                  callbacks.onShake?.(0.35);
+                  callbacks.onBossSlamFX?.(slamX, slamZ, slamRadius);
+                  const pd = Math.hypot(player.x - slamX, player.z - slamZ);
+                  if (pd <= slamRadius && player.jump < 0.85) {
+                    damagePlayer(phase2 ? e.damage + 6 : e.damage, slamX, slamZ);
+                  }
+                },
+              };
+              telegraphs.push(slam);
+              if (e.farmGolem) e.farmSlamRemaining = slam.duration;
+            } else {
+              const count = phase2 ? 5 : 3;
+              const baseAng = Math.atan2(dx, dz);
+              const spread = 0.34;
+              for (let k = 0; k < count; k++) {
+                const a = baseAng + (k - (count - 1) / 2) * spread;
+                fireProjectile(
+                  e.x,
+                  H(e.x, e.z) + 1.55,
+                  e.z,
+                  Math.sin(a),
+                  Math.cos(a),
+                  phase2 ? 6.2 : 5.2,
+                  e.damage * 0.72,
+                  [1.0, 0.56, 0.22],
+                  0.34, e
+                );
+              }
+              e.strikeBlend = 1.0;
+              sfx.bossSlam();
+              e.attackCD = phase2 ? 2.5 : 3.2;
+            }
           }
         } else if (dist > 2.6) {
-          const step = dt * (phase2 ? e.speed * 1.25 : e.speed);
+          const step = dt * (phase2 ? e.speed * (e.biomeBoss ? 1.38 : 1.25) : e.speed);
           const moved = walk(e, dx, dz, step);
           e.moving = mix(e.moving, moved ? 0.9 : 0, Math.min(1, dt * 8));
           e.phase += dt * 7.5;

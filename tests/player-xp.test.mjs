@@ -65,10 +65,10 @@ test('allocations are bounded, immutable, and reject insufficient or invalid inp
   for (const key of ['tecnica','__proto__','toString','bad-key']) assert.equal(allocatePlayerStat(next,key),next);
   for (const quantity of [-1,0,1.5,NaN,Infinity,'2']) assert.equal(allocatePlayerStat(start,'precisao',quantity),start);
   for (const amount of [-1,0,1.5,NaN,Infinity,'2']) assert.equal(grantPlayerXP(start,amount),start);
-  const high = grantPlayerXP(start,totalXPAtLevel(15));
+  const high = grantPlayerXP(start,totalXPAtLevel(25));
   const capped = allocatePlayerStat(high,'vigor',PLAYER_STATS.vigor.cap);
   assert.equal(allocatePlayerStat(capped,'vigor'),capped);
-  assert.equal(playerStatBonuses(capped).dodgeCooldownMultiplier,.85);
+  assert.ok(Math.abs(playerStatBonuses(capped).dodgeCooldownMultiplier - (1 - PLAYER_STATS.vigor.cap * PLAYER_STATS.vigor.increment)) < 1e-9);
   assert.deepEqual(playerStatBonuses(start),{maxHealthMultiplier:1,abilityDamageMultiplier:1,dodgeCooldownMultiplier:1,meleeDamageMultiplier:1});
 });
 

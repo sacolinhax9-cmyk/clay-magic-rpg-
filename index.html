@@ -4,18 +4,20 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <title>Clay Magic • Beta 0.36</title>
-  <link rel="stylesheet" href="./styles.css?v=034" />
+  <link rel="stylesheet" href="./styles.css?v=037" />
   <style>#dash.needs-enxerto .skill-body small{color:#ffd99e} #dash.needs-enxerto .skill-body svg{opacity:.55}</style>
 </head>
 <body>
   <canvas id="game"></canvas>
+  <div id="climate-vignette" aria-hidden="true"></div>
   <div id="region-entry" role="status"></div>
   <dialog id="explorer-map" aria-labelledby="map-title">
     <section>
-      <header><div><small>FLORESTA DOS MOLDADOS</small><h2 id="map-title">Mapa do mundo</h2></div><button type="button" id="close-explorer-map" aria-label="Fechar mapa">✕</button></header>
-      <svg id="explorer-graphic" viewBox="19 20 322 320" role="img" aria-label="Mapa com clareira central, arena ao norte, magos a leste, moldados a oeste e mirante ao sul"></svg>
+      <header><div><small>MUNDO DOS MOLDADOS</small><h2 id="map-title">Atlas dos Biomas</h2></div><button type="button" id="close-explorer-map" aria-label="Fechar mapa">✕</button></header>
+      <svg id="explorer-graphic" viewBox="19 20 322 320" role="img" aria-label="Mapa expandido com Clareira Central e 5 biomas: Pântano dos Esporos, Deserto de Terracota, Picos de Porcelana, Cratera da Fornalha e Abismo do Molde Quebrado"></svg>
       <p class="map-summary"><strong id="map-location"></strong><span id="map-xp"></span></p>
-      <p class="map-guide">Norte: arena repetível · Leste: Magos Rachados · Oeste: Moldados Errantes · Sul: mirante</p>
+      <div id="map-fast-travel" class="fast-travel-bar" aria-label="Viagem Rápida para Fornos"></div>
+      <p class="map-guide">Clique em qualquer bioma no mapa ou nos botões acima para Viagem Rápida ao Forno da região.</p>
     </section>
   </dialog>
   <div id="nexus-world-status" role="status"></div>
@@ -32,11 +34,17 @@
         <div class="sub">OS MOLDADOS · BETA 0.36</div>
 
         <div class="panel player-panel">
-          <div class="bar-row">
-            <span id="hero-name">Mago</span>
+          <div class="bar-row hero-header-row">
+            <div class="hero-id-wrap">
+              <span id="hero-level-badge" class="hero-lvl-pill">Nv. 1</span>
+              <span id="hero-name">Mago</span>
+            </div>
             <b id="player-hp-text">100 / 100 PV</b>
           </div>
-          <div class="hpbar"><div id="player-hp-fill"></div></div>
+          <div class="hpbar player-hpbar" id="player-hp-bar">
+            <div id="player-hp-trail"></div>
+            <div id="player-hp-fill"></div>
+          </div>
           <div id="player-xp-bar" class="xp-line"><span id="player-xp-label">Nv. 1 · 0/60 XP</span><progress id="player-xp-progress" value="0" max="60" aria-label="XP até o próximo nível"></progress></div>
           <div id="impulse" class="hidden">
             <span>Impulso</span>
@@ -44,9 +52,22 @@
             <b id="impulse-count">0/5</b>
           </div>
           <div id="quest-tracker" class="quest-tracker">
-            <div id="quest-act" class="quest-act">ATO 1 · O TESTE</div>
-            <div id="quest-obj" class="quest-obj">Saia da marca laranja no treino da clareira.</div>
+            <div class="quest-head-row">
+              <div id="quest-act" class="quest-act">ATO 1 · O TESTE</div>
+              <button id="btn-hide-missions" class="quest-hide-btn" type="button" aria-pressed="false" title="Esconder ou mostrar missões (H)">Ocultar</button>
+            </div>
+            <div id="quest-body" class="quest-body">
+              <div id="quest-obj" class="quest-obj">Saia da marca laranja no treino da clareira.</div>
+            </div>
             <button id="quest-toggle" type="button" aria-controls="quest-obj" aria-expanded="false" aria-label="Expandir objetivo da missão"><span aria-hidden="true">⌄</span></button>
+          </div>
+          <div id="climate-meter" class="climate-meter hidden" role="status" aria-live="polite">
+            <div class="climate-row">
+              <span id="climate-label">❄ Frio Glacial</span>
+              <b id="climate-pct">0%</b>
+            </div>
+            <div class="climate-track"><div id="climate-fill"></div></div>
+            <small id="climate-hint">Procure uma Fogueira!</small>
           </div>
         </div>
       </div>
@@ -72,6 +93,7 @@
         </div>
         <div class="top-tools">
           <button id="btn-altar-quick" class="tool-btn" title="Abrir Mesa de Escultura (M)">Mesa ⚒ <kbd>M</kbd></button>
+          <button id="btn-freelook" class="tool-btn" title="Alternar Câmera Livre com mouse sem segurar botão (L)">Livre ◎ <kbd>L</kbd></button>
           <button id="settings" class="tool-btn" title="Centralizar Câmera (C)">Câmera ↻ <kbd>C</kbd></button>
           <button id="btn-audio" class="tool-btn" title="Alternar Som (V)">Som ♪ <kbd>V</kbd></button>
           <button class="tool-btn" id="open-explorer-map" type="button" aria-controls="explorer-map" aria-haspopup="dialog" aria-expanded="false" title="Abrir mapa do mundo (B)">Mapa <kbd>B</kbd></button>
@@ -80,13 +102,16 @@
       </div>
     </header>
 
-    <!-- Terracotta Golem Boss Health Bar -->
+    <!-- Terracotta Golem / Biome Boss Health Bar -->
     <div id="boss-panel" class="panel boss-panel hidden">
       <div class="boss-head">
         <strong id="boss-name">GOLEM DE TERRACOTA · GUARDIÃO CORROMPIDO</strong>
         <span id="boss-hp-text">460 / 460 PV</span>
       </div>
-      <div class="hpbar boss-bar"><div id="boss-hp-fill"></div></div>
+      <div class="hpbar boss-bar">
+        <div id="boss-hp-trail"></div>
+        <div id="boss-hp-fill"></div>
+      </div>
       <div id="boss-shell-badge" class="shell-badge hardened">CASCA DURA</div>
     </div>
 
@@ -236,6 +261,6 @@
   </div>
 
   <script type="application/json" id="nexus-web-manifest" data-profile="mobile">{"count":12,"size":10543676}</script>
-  <script type="module" src="./src/main.js?v=036b"></script>
+  <script type="module" src="./src/main.js?v=037"></script>
 </body>
 </html>

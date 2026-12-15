@@ -1,52 +1,180 @@
-import { EXPLORE_LIMIT, REGIONS, TRAILS, regionAt } from './overworld.js?v=029';
+import {
+  EXPLORE_LIMIT,
+  REGIONS,
+  getAllKilns,
+  getAllTrails,
+  getOuterBiomes,
+  regionAt,
+} from './overworld.js?v=029';
 import { ALTAR_POS, PORTAL_POS } from './world.js?v=029';
 
-const fmt=new Intl.NumberFormat('pt-BR');
-const projection=(x,z)=>[180+x*4.65,180+z*4.65];
-const path=points=>points.map(([x,z],i)=>(i?'L':'M')+projection(x,z).join(' ')).join(' ');
-const pt=(x,z)=>projection(x,z).join(' ');
-export function createExplorerMap(player,progression,clearInput){
- const dialog=document.getElementById('explorer-map'), button=document.getElementById('open-explorer-map'),
-  svg=document.getElementById('explorer-graphic'), status=document.getElementById('region-entry');
- const cx=180-EXPLORE_LIMIT*4.65,width=EXPLORE_LIMIT*9.3;
- svg.innerHTML=`<defs><pattern id="explorer-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M 20 0 L 0 0 0 20" fill="none" stroke="#dac99b" stroke-opacity=".13"/></pattern></defs>
-  <rect x="${cx}" y="${cx}" width="${width}" height="${width}" rx="21" fill="#62765d" stroke="#e2c899" stroke-width="2"/>
-  <rect x="${cx}" y="${cx}" width="${width}" height="${width}" rx="21" fill="url(#explorer-grid)"/>
-  <ellipse cx="179" cy="184" rx="85" ry="78" fill="#a8a36e" fill-opacity=".5"/>
-  <path d="${path([[27,7],[26,11],[28,14],[27,18]])}" stroke="#87c9c3" opacity=".65" stroke-width="8" stroke-linecap="round" fill="none"/>
-  ${TRAILS.map(t=>`<path d="${path(t)}" fill="none" stroke="#e3be88" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity=".86"/>`).join('')}
-  <path d="${path([[0,-23],[0,-13],[0,0],[0,18]])}" fill="none" stroke="#e3be88" stroke-width="2.5" opacity=".85"/>
-  ${Object.entries(REGIONS).filter(([k])=>k!=='core').map(([k,r])=>{const [x,z]=projection(r.x,r.z);
-  return `<circle cx="${x}" cy="${z}" r="${r.r*4.65}" fill="${r.color}" fill-opacity=".28" stroke="${r.color}" stroke-width="1.3" stroke-dasharray="3 3"/>
-  <g transform="translate(${x} ${z})"><circle r="9" fill="#302c30" stroke="${r.color}" stroke-width="2"/>
-  <text y="3.4" text-anchor="middle" fill="#fff5de" font-size="8" font-weight="900">${{arena:'G',ruins:'R',woods:'B',ridge:'M'}[k]}</text>
-  <text y="${k==='ridge'?23:-15}" class="map-label" text-anchor="middle">${{arena:'Arena do Golem',ruins:'Ruínas',woods:'Bosque',ridge:'Mirante'}[k]}</text></g>`;}).join('')}
-  <g transform="translate(${pt(PORTAL_POS.x,PORTAL_POS.z)})"><path d="M-4 5v-4a4 4 0 0 1 8 0v4" fill="none" stroke="#e9d8fd" stroke-width="2"/><text class="map-label" x="9" y="3">Portal Norte</text></g>
-  <g transform="translate(${pt(ALTAR_POS.x,ALTAR_POS.z)})"><circle r="4" fill="#fff1c5"/><text class="map-label" x="-10" y="6" text-anchor="end">Clareira</text></g>
-  <g transform="translate(317 48)" fill="#fff6d5"><text y="-5" x="0" text-anchor="middle" font-weight="900" font-size="10">N</text><path d="M0 0L5 13 0 10 -5 13Z"/></g>
-  <g id="map-you"><circle r="9" fill="#473622" opacity=".8"/><path d="M0 -7L5 5 0 3 -5 5Z" fill="#fff09c" stroke="#3b2b28"/></g>`;
- let last=REGIONS.core,hide;
- function updateRegion(){
-  const r=regionAt(player.x,player.z);
-  if(r===last)return;
-  last=r;
-  status.textContent=r.name;
-  status.classList.add('visible');
-  clearTimeout(hide);hide=setTimeout(()=>status.classList.remove('visible'),2600);
- }
- function show(){
-  if(dialog.open)return;
-  clearInput();
-  document.getElementById('map-you').setAttribute('transform',`translate(${pt(player.x,player.z)}) rotate(${180-player.rot*180/Math.PI})`);
-  document.getElementById('map-location').textContent=regionAt(player.x,player.z).name;
-  document.getElementById('map-xp').textContent=fmt.format(progression.state.arenaXp)+' XP de Arena';
-  dialog.showModal();
-  button.setAttribute('aria-expanded','true');
- }
- function close(){if(dialog.open)dialog.close();}
- button.onclick=show;
- document.getElementById('close-explorer-map').onclick=close;
- dialog.addEventListener('click',e=>{if(e.target===dialog)close();});
- dialog.addEventListener('close',()=>{button.setAttribute('aria-expanded','false');clearInput();});
- return {show,close,updateRegion,get open(){return dialog.open;}};
+const fmt = new Intl.NumberFormat('pt-BR');
+
+export function createExplorerMap(player, progression, clearInput, callbacks = {}) {
+  const dialog = document.getElementById('explorer-map');
+  const button = document.getElementById('open-explorer-map');
+  const svg = document.getElementById('explorer-graphic');
+  const status = document.getElementById('region-entry');
+  const travelBar = document.getElementById('map-fast-travel');
+
+  const scale = 148 / EXPLORE_LIMIT;
+  const projection = (x, z) => [180 + x * scale, 180 + z * scale];
+  const path = (points) => points.map(([x, z], i) => (i ? 'L' : 'M') + projection(x, z).join(' ')).join(' ');
+  const pt = (x, z) => projection(x, z).join(' ');
+
+  function renderMapGraphic() {
+    const cx = 180 - EXPLORE_LIMIT * scale;
+    const width = EXPLORE_LIMIT * scale * 2;
+    const outerBiomes = getOuterBiomes();
+    const trails = getAllTrails();
+    const kilns = getAllKilns();
+    const innerR = 20.25 * scale;
+
+    svg.innerHTML = `<defs>
+      <pattern id="explorer-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+        <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#dac99b" stroke-opacity=".12"/>
+      </pattern>
+    </defs>
+    <rect x="${cx}" y="${cx}" width="${width}" height="${width}" rx="18" fill="#465645" stroke="#e2c899" stroke-width="2"/>
+    <rect x="${cx}" y="${cx}" width="${width}" height="${width}" rx="18" fill="url(#explorer-grid)"/>
+    ${outerBiomes
+      .map((b) => {
+        const [bx, bz] = projection(b.x, b.z);
+        const domR = (b.domainRadius || 32) * scale * 1.05;
+        return `<circle cx="${bx}" cy="${bz}" r="${domR.toFixed(1)}" fill="${b.color}" fill-opacity=".22"/>`;
+      })
+      .join('')}
+    <circle cx="180" cy="180" r="${(innerR * 1.45).toFixed(1)}" fill="#8fb36b" fill-opacity=".35" stroke="#c8d8a2" stroke-opacity=".35" stroke-width="1"/>
+    <circle cx="180" cy="180" r="${innerR.toFixed(1)}" fill="#9bb873" fill-opacity=".48"/>
+    ${trails
+      .map(
+        (t) =>
+          `<path d="${path(t)}" fill="none" stroke="#e3be88" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity=".84"/>`
+      )
+      .join('')}
+    <path d="${path([[0, -23], [0, -13], [0, 0], [0, 18]])}" fill="none" stroke="#e3be88" stroke-width="1.8" opacity=".82"/>
+    ${Object.values(REGIONS)
+      .filter((r) => r.tier === 'inner')
+      .map((r) => {
+        const [x, z] = projection(r.x, r.z);
+        const rr = Math.max(4, (r.r || 5) * scale);
+        return `<circle cx="${x}" cy="${z}" r="${rr.toFixed(1)}" fill="${r.color}" fill-opacity=".32" stroke="${r.color}" stroke-width="1"/>
+        <g transform="translate(${x} ${z})">
+          <circle r="5.5" fill="#2d292d" stroke="${r.color}" stroke-width="1.4"/>
+          <text y="2.3" text-anchor="middle" fill="#fff5de" font-size="5.6" font-weight="900">${r.badge || '?'}</text>
+        </g>`;
+      })
+      .join('')}
+    ${outerBiomes
+      .map((b) => {
+        const [x, z] = projection(b.x, b.z);
+        const arenaR = Math.max(8, (b.r || 9) * scale);
+        const labelY = b.z > 40 ? -15 : 19;
+        return `<g class="map-biome-pin" data-kiln="${b.id}" style="cursor:pointer">
+          <circle cx="${x}" cy="${z}" r="${arenaR.toFixed(1)}" fill="${b.color}" fill-opacity=".3" stroke="${b.color}" stroke-width="1.4" stroke-dasharray="3 2.5"/>
+          <g transform="translate(${x} ${z})">
+            <circle r="9.2" fill="#282328" stroke="${b.color}" stroke-width="2"/>
+            <text y="3.2" text-anchor="middle" fill="#fff6e0" font-size="8.2" font-weight="900">${b.badge}</text>
+            <text y="${labelY}" class="map-label" text-anchor="middle">${b.shortName}</text>
+            <text y="${labelY + 9}" class="map-sub-label" text-anchor="middle">${b.levelRange || ''}</text>
+          </g>
+        </g>`;
+      })
+      .join('')}
+    ${kilns
+      .filter((k) => k.id !== 'core')
+      .map((k) => {
+        const [kx, kz] = projection(k.x, k.z);
+        return `<g class="map-kiln-dot" data-kiln="${k.id}" transform="translate(${kx} ${kz})" style="cursor:pointer">
+          <circle r="3.4" fill="#ffe29a" stroke="#2c221b" stroke-width="1.1"/>
+        </g>`;
+      })
+      .join('')}
+    <g transform="translate(${pt(PORTAL_POS.x, PORTAL_POS.z)})"><path d="M-3 4v-3a3 3 0 0 1 6 0v3" fill="none" stroke="#e9d8fd" stroke-width="1.5"/></g>
+    <g class="map-biome-pin" data-kiln="core" transform="translate(${pt(ALTAR_POS.x, ALTAR_POS.z)})" style="cursor:pointer">
+      <circle r="4.5" fill="#fff1c5" stroke="#473622" stroke-width="1.2"/>
+      <text class="map-label" x="0" y="13" text-anchor="middle">Clareira</text>
+    </g>
+    <g transform="translate(321 44)" fill="#fff6d5"><text y="-5" x="0" text-anchor="middle" font-weight="900" font-size="10">N</text><path d="M0 0L4.5 12 0 9.5 -4.5 12Z"/></g>
+    <g id="map-you"><circle r="7.5" fill="#473622" opacity=".85"/><path d="M0 -6L4.5 4.5 0 2.5 -4.5 4.5Z" fill="#fff09c" stroke="#3b2b28" stroke-width="0.9"/></g>`;
+
+    for (const pin of svg.querySelectorAll('[data-kiln]')) {
+      pin.addEventListener('click', () => {
+        const kiln = kilns.find((k) => k.id === pin.dataset.kiln);
+        if (kiln && callbacks.onFastTravel) {
+          close();
+          callbacks.onFastTravel(kiln);
+        }
+      });
+    }
+
+    if (travelBar) {
+      travelBar.replaceChildren();
+      for (const kiln of kilns) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'fast-travel-btn';
+        btn.style.setProperty('--biome-accent', kiln.color || '#edcf91');
+        btn.innerHTML = `<span class="ft-dot"></span>${kiln.shortName}${kiln.levelRange ? ` <small>${kiln.levelRange}</small>` : ''}`;
+        btn.onclick = () => {
+          close();
+          callbacks.onFastTravel?.(kiln);
+        };
+        travelBar.appendChild(btn);
+      }
+    }
+  }
+
+  renderMapGraphic();
+
+  let last = REGIONS.core;
+  let hide;
+  function updateRegion() {
+    const r = regionAt(player.x, player.z);
+    if (r === last) return;
+    last = r;
+    status.textContent = r.tier === 'outer' && r.levelRange ? `${r.name} · ${r.levelRange}` : r.name;
+    status.classList.add('visible');
+    clearTimeout(hide);
+    hide = setTimeout(() => status.classList.remove('visible'), 2900);
+  }
+
+  function show() {
+    if (dialog.open) return;
+    clearInput();
+    renderMapGraphic();
+    document
+      .getElementById('map-you')
+      .setAttribute('transform', `translate(${pt(player.x, player.z)}) rotate(${180 - (player.rot * 180) / Math.PI})`);
+    const cur = regionAt(player.x, player.z);
+    document.getElementById('map-location').textContent =
+      cur.tier === 'outer' && cur.levelRange ? `${cur.name} (${cur.levelRange})` : cur.name;
+    document.getElementById('map-xp').textContent = fmt.format(progression.state.arenaXp) + ' XP de Arena';
+    dialog.showModal();
+    button.setAttribute('aria-expanded', 'true');
+  }
+
+  function close() {
+    if (dialog.open) dialog.close();
+  }
+
+  button.onclick = show;
+  document.getElementById('close-explorer-map').onclick = close;
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) close();
+  });
+  dialog.addEventListener('close', () => {
+    button.setAttribute('aria-expanded', 'false');
+    clearInput();
+  });
+
+  return {
+    show,
+    close,
+    updateRegion,
+    renderMapGraphic,
+    get open() {
+      return dialog.open;
+    },
+  };
 }
