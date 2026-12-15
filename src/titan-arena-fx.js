@@ -2,7 +2,7 @@ import {blank, crystal, ellipsoid, tri} from './gl.js?v=035';
 import {clamp, color, mat, mix} from './math.js';
 
 // Arena VFX are built once; the simulation owns target positions and time.
-export function createTitanArenaFX(renderer, world, floor) {
+export function createTitanArenaFX(renderer, world, floor, gripAt) {
   const boulder = blank();
   ellipsoid(boulder,0,0,0,.89,.42,.67,'95664d',.3,10,4,.23);
   ellipsoid(boulder,.17,.13,-.13,.67,.36,.54,'ad7858',1.4,9,4,.18);
@@ -18,6 +18,16 @@ export function createTitanArenaFX(renderer, world, floor) {
   };
   slab(-1,1,-1,1);
   const lane = renderer.mesh(outline);
+  const torn = blank();
+  const dirt=color('684132');
+  for(let i=0;i<9;i++){
+    const ang=i*2.399, r=.55+.42*(1+Math.sin(i*1.7))*.5;
+    const dx=Math.cos(ang),dz=Math.sin(ang);
+    tri(torn,[dx*.31,0,dz*.31],[dx*r,0,dz*r],[Math.cos(ang+.17)*.70,0,Math.sin(ang+.17)*.70],dirt);
+  }
+  const tornGround=renderer.mesh(torn);
+  const boulderScale=.86;
+
   function circle(x,z,r,tint,opacity,progress) {
     const y=floor(x,z)+.105;
     renderer.draw(world.dangerDiscMesh,mat(x,y,z,0,r,1,r),{glow:.52,tint,tintAmt:1,alpha:opacity*.48});
@@ -32,12 +42,14 @@ export function createTitanArenaFX(renderer, world, floor) {
       if(a.kind==='titan-boulder'||a.kind==='titan-sweep'){
         const tint=a.kind==='titan-sweep'?[1,.55,.2]:a.locked?[1,.21,.13]:[1,.69,.22];
         circle(a.x,a.z,a.r,tint,recovering?.72*(1-p):.85,recovering?1:p);
-        // Dark, irregular scar signals the chunk is coming from the arena soil.
-        if(a.kind==='titan-boulder'&&!recovering&&a.phase==='windup'){
-          const tx=a.owner.x+Math.sin(a.owner.rot)*1.25;
-          const tz=a.owner.z+Math.cos(a.owner.rot)*1.25;
-          renderer.draw(world.dangerDiscMesh,mat(tx,floor(tx,tz)+.075,tz,0,.83,1,.68),
-            {tint:[.36,.14,.065],tintAmt:1,alpha:.48});
+        if(a.kind==='titan-boulder'&&a.dig){
+          const {x,y,z,rot}=a.dig;
+          const lifted=a.phase!=='windup'||p>.42;
+          const f=recovering?1-p*.7:1;
+          renderer.draw(world.dangerDiscMesh,mat(x,y+.055,z,rot,.66,1,.53),
+            {tint:[.24,.105,.07],tintAmt:1,alpha:(lifted?.78:.3)*f});
+          renderer.draw(tornGround,mat(x,y+.075,z,rot,lifted?.99:.78,1,.83),
+            {tint:[.26,.12,.07],tintAmt:1,alpha:(lifted?.92:.41)*f});
         }
         continue;
       }
@@ -76,17 +88,26 @@ export function createTitanArenaFX(renderer, world, floor) {
       }
     }
   }
-  function drawSolid(attacks) {
+  function drawSolid(attacks, time=0) {
     for(const a of attacks) {
       if(a.kind!=='titan-boulder')continue;
       const p=a.projectile;
       if(p){
-        renderer.draw(rock,mat(p.x,p.y,p.z,p.rotation??0,1.1,1.1,1.1),{spec:.38,glow:.08});
-      }else if(a.phase==='windup'){
-        const w=clamp(a.progress??0,0,1);
-        const x=a.owner.x+Math.sin(a.owner.rot)*1.25, z=a.owner.z+Math.cos(a.owner.rot)*1.25;
-        const y=floor(x,z)+mix(-.22,2.05,clamp((w-.26)*1.4,0,1));
-        renderer.draw(rock,mat(x,y,z,w*.38,.99),{spec:.28});
+        renderer.draw(rock,mat(p.x,p.y,p.z,p.rotation??0,boulderScale,boulderScale,boulderScale),{spec:.38,glow:.08});
+      }else if(a.phase==='windup'&&a.dig){
+        const w=clamp(a.progress??0,0,1), {x,y,z,rot}=a.dig;
+        const g=w>=.42?gripAt?.(a.owner,time):null;
+        const k=clamp((w-.42)*16,0,1), blend=k*k*(3-2*k);
+        const px=g?mix(x,g.x,blend):x, py=g?mix(y+.10,g.y,blend):y+.10, pz=g?mix(z,g.z,blend):z;
+        const turn=rot+(g?Math.atan2(Math.sin(a.owner.rot-rot),Math.cos(a.owner.rot-rot))*blend:0);
+        renderer.draw(rock,mat(px,py,pz,turn,boulderScale,boulderScale,boulderScale),{spec:.28});
+        const tear=clamp((w-.43)*3.2,0,1);
+        if(tear>0&&tear<1)for(let i=0;i<9;i++){
+          const t=i*2.399, d=.32+tear*(.48+(i%4)*.11);
+          const dx=x+Math.cos(t)*d,dz=z+Math.sin(t)*d;
+          const dy=floor(dx,dz)+.14+Math.sin(tear*Math.PI)*(.18+(i%4)*.105);
+          renderer.draw(rock,mat(dx,dy,dz,t+tear*3,.17*(1-.64*tear)),{tint:[.84,.64,.47],tintAmt:.18,spec:.15});
+        }
       }else if(a.phase==='recover'||a.phase==='recovery'){
         const f=clamp(a.progress??0,0,1);
         for(let i=0;i<6;i++){

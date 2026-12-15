@@ -13,7 +13,7 @@ const rotate=(e,x,z,dt)=>{
  e.rot+=Math.atan2(Math.sin(a-e.rot),Math.cos(a-e.rot))*Math.min(1,dt*10);
 };
 const defs={
-  'titan-boulder': {windup:1.15,release:2.03,duration:2.78,r:2.2,range:[0,14],damage:30,jump:1.25},
+  'titan-boulder': {windup:1.55,release:2.43,duration:3.18,r:2.2,range:[0,14],damage:30,jump:1.25},
   'titan-sweep': {windup:.83,release:1.12,duration:1.81,r:4.25,range:[0,4.6],damage:20,jump:.61},
   'titan-fissure': {windup:.78,release:1.47,duration:2.14,r:1.04,range:[0,12],damage:22,jump:.81},
   'titan-charge': {windup:.88,release:1.55,duration:2.28,r:1.22,range:[2.6,10.5],damage:24,jump:.96},
@@ -92,6 +92,12 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
   if(a.hit||player.jump>=a.jump)return;
   a.hit=true;damagePlayer(amount,a.x,a.z);
  }
+ function positionAtGrip(e,a,f){
+  const snapshot={...e,titanMove:{...a,t:f*a.windup}};
+  return callbacks.titanBoulderGrip?.(snapshot)??{
+   x:e.x+Math.sin(e.rot)*1.25,y:H(e.x,e.z)+2.6,z:e.z+Math.cos(e.rot)*1.25,
+  };
+ }
  function stepAttack(e,player,dt,damagePlayer){
   const a=e.titanMove,prev=a.t;
   a.t=Math.min(a.duration,a.t+dt);
@@ -105,14 +111,23 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
   const active=a.t>=a.windup&&prev<a.release;
   const crossedImpact=prev<a.release&&a.t>=a.release;
   const crossedWindup=prev<a.windup&&a.t>=a.windup;
-  if(a.phase==='windup')rotate(e,a.kind==='titan-sweep'?player.x:a.toX,a.kind==='titan-sweep'?player.z:a.toZ,dt);
+  if(a.phase==='windup'&&(a.kind!=='titan-boulder'||p<.18||p>.46))
+   rotate(e,a.kind==='titan-sweep'?player.x:a.toX,a.kind==='titan-sweep'?player.z:a.toZ,dt);
   e.moving=mix(e.moving,0,Math.min(1,dt*9));
   e.hopY=mix(e.hopY,0,Math.min(1,dt*10));
   e.phase+=dt*(a.phase==='windup'?5:8);
   if(a.kind==='titan-boulder'){
+   if(!a.dig && a.t>=a.windup*.18){
+    const g=positionAtGrip(e,a,.42);
+    a.dig={x:g.x,y:H(g.x,g.z),z:g.z,rot:e.rot};
+   }
+   if(crossedWindup){
+    const g=positionAtGrip(e,a,1);
+    a.launch={x:g.x,y:g.y,z:g.z};
+   }
    if(a.t>=a.windup&&a.t<a.release){
-    const x=mix(a.fromX,a.toX,p),z=mix(a.fromZ,a.toZ,p);
-    a.projectile={x,y:mix(H(a.fromX,a.fromZ)+2.45,H(a.toX,a.toZ)+.46,p)+Math.sin(Math.PI*p)*3.1,z,rotation:p*5.6};
+    const src=a.launch, x=mix(src.x,a.toX,p),z=mix(src.z,a.toZ,p);
+    a.projectile={x,y:mix(src.y,H(a.toX,a.toZ)+.46,p)+Math.sin(Math.PI*p)*2.55,z,rotation:p*5.6};
    } else a.projectile=null;
    if(crossedImpact){
     effect(a.toX,a.toZ,a.r,.36);

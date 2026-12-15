@@ -58,17 +58,44 @@ export function titanFingerWeights(x,y,z,group) {
 
 export const TITAN_HEIGHT=1.12;
 
+// All values below use normalized time from preparation to release. Keep
+// both hands and the held chunk on this same clock.
+export const TITAN_BOULDER_KEYS=Object.freeze({
+ grasp:.36, closed:.45, lifted:.78, release:1,
+});
+const BOULDER_POSES=[
+ // p, torso(rx,dy,dz), right arm(rx,ry,rz), right forearm(rx,ry,rz)
+ [.36,[.97,-.339,.072],[-1.307,.073,-.428],[.147,.077,.071]],
+ [.45,[.97,-.339,.072],[-1.307,.073,-.428],[.147,.077,.071]],
+ [.53,[.78,-.235,.073],[-1.342,.102,-.494],[.239,.148,-.009]],
+ [.65,[.18,-.065,.025],[-1.625,.135,-.636],[.68,.523,.442]],
+ [.78,[-.35,.012,0],[-1.728,-.007,-.36],[.127,.058,.068]],
+ [.85,[-.35,.012,0],[-1.728,-.007,-.36],[.127,.058,.068]],
+ [1,[.30,-.012,.039],[-1.97,-.067,-.392],[.738,.331,.446]],
+ [1.13,[.48,-.088,.052],[-1.596,.046,-.337],[.651,.128,.213]],
+];
+function boulderJointPose(f){
+ for(let i=1;i<BOULDER_POSES.length;i++){
+  const a=BOULDER_POSES[i-1],b=BOULDER_POSES[i];
+  if(f<=b[0]){
+   // Smooth each weight shift while moving the actual hand socket with them.
+   const t=ease(a[0],b[0],f);
+   return a.slice(1).map((values,j)=>values.map((v,k)=>v+(b[j+1][k]-v)*t));
+  }
+ }
+ return BOULDER_POSES[BOULDER_POSES.length-1].slice(1);
+}
+
 export function titanGrip(e,impact=0){
  const m=e.titanMove;
- if(e.dying)return .55;
+ if(e.dying)return .75;
  if(m?.kind==='titan-boulder'){
-  if(m.t<m.windup){
-   const f=m.t/Math.max(.01,m.windup);
-   return .82-.78*(ease(.02,.27,f)-ease(.31,.63,f));
-  }
-  return .10+.73*ease(m.release,m.duration,m.t);
+  const f=m.t/Math.max(.01,m.windup);
+  const reach=ease(.12,.31,f)-ease(TITAN_BOULDER_KEYS.grasp,TITAN_BOULDER_KEYS.closed,f);
+  const release=ease(.925,1.018,f)-ease(1.045,1.22,f);
+  return 1.10-1.10*Math.max(reach,release);
  }
- return Math.min(1,.76+.24*Math.max(e.attackBlend||0,impact,m?1:0));
+ return 1.10+.045*Math.max(e.attackBlend||0,impact,m?1:0);
 }
 
 // Four poses use the same telegraph clock as enemy AI. Attack rig motion is
@@ -85,12 +112,21 @@ export function titanSkillPose(poses,e){
  const approach=ease(0,.35,f);
  const swing=ease(.67,1.04,f);
  if(m.kind==='titan-boulder'){
-  const dig=ease(0,.37,f)-ease(.35,.72,f);
-  const lift=ease(.30,.70,f)-ease(.77,1.02,f);
-  pose('torso',{rx:.52*dig-.26*lift+.47*swing,dy:-.14*dig},approach);
-  for(const [side,sign] of [['L',1],['R',-1]]){
-   pose('arm_'+side,{rx:-.95*dig-2.05*lift-1.61*swing,rz:sign*(-.19-.19*lift-.45*swing)},approach);
-   pose('forearm_'+side,{rx:-.12-.32*lift},approach);
+  const [torso,arm,forearm]=boulderJointPose(f);
+  // Lower the upper body while shifting the legs back around planted soles.
+  // End the follow-through promptly instead of holding the last throw pose
+  // throughout the flight.
+  const strength=ease(0,.36,f)*(1-ease(1.13,1.49,f));
+  const crouch=ease(.03,.35,f)*(1-ease(.46,.71,f));
+  pose('torso',{rx:torso[0],dy:torso[1]-crouch*(e.hopY||0)/(e.scale||1)/TITAN_HEIGHT,dz:torso[2]},strength);
+  pose('head',{rx:-.45*torso[0]},strength);
+  for(const [side,sign] of [['L',-1],['R',1]]){
+   pose('arm_'+side,{rx:arm[0],ry:sign*arm[1],rz:sign*arm[2]},strength);
+   pose('forearm_'+side,{rx:forearm[0],ry:sign*forearm[1],rz:sign*forearm[2]},strength);
+   const rx=-.075*crouch;
+   // Compensate for rotation about hip so the global ground contact stays put.
+   pose('leg_'+side,{rx,dy:.009*crouch-.45*(1-Math.cos(rx))+.032*Math.sin(rx),
+    dz:.45*Math.sin(rx)+.032*(1-Math.cos(rx))},strength);
   }
  }else if(m.kind==='titan-sweep'){
   const sweep=ease(w-.22,r,t);

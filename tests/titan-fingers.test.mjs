@@ -54,7 +54,7 @@ test('closing curls the digits together without stretching the forearm or long a
 });
 test('open during purchase of the rock, close on lift, release at throw; height anchors at existing ground',()=>{
  const b={kind:'titan-boulder',windup:1,release:2,duration:2.5};
- assert.ok(titanGrip({titanMove:{...b,t:.25}})<.25);
+ assert.ok(titanGrip({titanMove:{...b,t:.33}})<.25);
  assert.ok(titanGrip({titanMove:{...b,t:.75}})>.75);
  assert.ok(titanGrip({titanMove:{...b,t:1.02}})<.25);
  let root;
@@ -64,4 +64,40 @@ test('open during purchase of the rock, close on lift, release at throw; height 
  assert.ok(Math.abs(root[5]-2*TITAN_HEIGHT)<1e-6);
  assert.equal(root[0],2);
  assert.equal(root[10],2);
+});
+
+import {titanBoulderGrip} from '../src/arena-titan.js';
+import {H} from '../src/world.js?v=029';
+test('the attached grip reaches actual soil, lifts overhead, then releases forward without a jump',()=>{
+ const e={x:0,z:-28.55,rot:0,scale:2.88,moving:0,phase:0,isBoss:true,
+  shellActive:true,hopY:.045,attackBlend:.75,
+  titanMove:{kind:'titan-boulder',windup:1.55,release:2.44,duration:3.10}};
+ function get(f,rot=0){
+  const entity={...e,rot,titanMove:{...e.titanMove,t:e.titanMove.windup*f}};
+  return titanBoulderGrip(entity);
+ }
+ const reach=get(.42),hold=get(.8),throwAt=get(1), ground=H(reach.x,reach.z);
+ assert.ok(reach.y>ground+.12&&reach.y<ground+.27,'the fingers reach down around a partly buried chunk');
+ assert.ok(hold.y>H(e.x,e.z)+e.scale*1.12+.28,'hold above maximum mesh height');
+ assert.ok(throwAt.z>hold.z+1.05&&throwAt.y<hold.y-.42,'throw pushes into the lane, not up again');
+ assert.ok(Math.abs(throwAt.x-e.x)<.02&&throwAt.left.x<throwAt.x&&throwAt.right.x>throwAt.x);
+ const side=get(1,Math.PI/2);
+ assert.ok(Math.abs(side.x-e.x-(throwAt.z-e.z))<.01&&Math.abs(side.z-e.z)<.02);
+ for(const hz of [30,60]){
+  let last=get(.28);
+  for(let t=.28*e.titanMove.windup;t<=1.4*e.titanMove.windup;t+=1/hz){
+   const at=get(t/e.titanMove.windup);
+   assert.ok(Math.hypot(at.x-last.x,at.y-last.y,at.z-last.z)<30/hz,'continuous sampled socket');
+   last=at;
+  }
+ }
+});
+
+test('crouching does not drive the real soles through the floor',()=>{
+ const e={moving:0,phase:0,isBoss:true,titanMove:{kind:'titan-boulder',t:.42*1.55,windup:1.55,release:2.44,duration:3.10}};
+ const pose=observe(e);
+ const soles=points.map((p,i)=>{return p[1]<.015&&p[3]===0?pose[i]:null}).filter(Boolean);
+ assert.ok(soles.length>150);
+ const y=soles.map(p=>p[1]);
+ assert.ok(Math.min(...y)>-.015&&Math.max(...y)<.05);
 });

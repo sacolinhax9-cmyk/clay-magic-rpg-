@@ -47,10 +47,10 @@ test('boulder marker follows, locks before flight, and can be escaped',()=>{
  p.x=2.6;steps(25);
  assert.equal(a.x,2.6);
  assert.equal(a.locked,false);
- steps(35);
+ steps(56);
  assert.equal(a.locked,true);
  const target=[a.x,a.z];p.x=-1.2;
- steps(15);
+ steps(20);
  assert.deepEqual([a.x,a.z],target);
  assert.ok(a.projectile&&a.projectile.y>1.4);
  steps(100);
@@ -62,7 +62,7 @@ test('boulder marker follows, locks before flight, and can be escaped',()=>{
 test('an unavoided boulder hits once, an interrupted or leashed boulder cannot hit',()=>{
  for(const cancel of ['', 'leash','interrupt']){
   const {sys,e,p,steps,hits}=setup(()=>0);
-  e.attackCD=0;steps(75);
+  e.attackCD=0;steps(99);
   assert.ok(e.titanMove.projectile);
   if(cancel==='leash')p.z=arena.z+TITAN_LEASH.player+1;
   if(cancel==='interrupt')sys.interrupt(e,4);
@@ -85,4 +85,23 @@ test('different random draws choose the three new attacks, with matching range a
   e.attackCD=0;steps(1);
   if(e.titanMove)assert.notEqual(e.titanMove.kind,last,'no immediate repeat when there are alternatives');
  }
+});
+
+test('boulder leaves the real grip, not the boss center',()=>{
+ const world=flat;
+ const samples=[];
+ const sys=createEnemySystem(world,{state:{}},{titanRandom:()=>0,titanBoulderGrip(snap){
+  const f=snap.titanMove.t/snap.titanMove.windup;
+  samples.push(f);
+  return {x:snap.x+1.05,y:f===1?4.7:.2,z:snap.z+1.3};
+ }});
+ const e=sys.spawnArenaGolem(), p={x:e.x,z:e.z+3,jump:0};
+ e.attackCD=0;
+ for(let i=0;i<95;i++)sys.update(1/60,p,()=>{});
+ const a=e.titanMove;
+ assert.deepEqual(samples,[.42,1]);
+ assert.equal(a.dig.x,e.x+1.05);
+ assert.deepEqual(a.launch,{x:e.x+1.05,y:4.7,z:e.z+1.3});
+ assert.ok(Math.abs(a.projectile.x-a.launch.x)<.08);
+ assert.ok(Math.abs(a.projectile.y-a.launch.y)<.40);
 });

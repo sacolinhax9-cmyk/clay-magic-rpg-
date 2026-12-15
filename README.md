@@ -1,4 +1,6 @@
-# Clay Magic — Os Moldados (Beta 0.35)
+# Clay Magic — Os Moldados (Beta 0.36)
+
+O arremesso começa com o Titã abrindo os dedos para agarrar o chão. A rocha se solta, sobe presa nas mãos e parte da posição real da pegada. As mãos voltam a fechar após a soltura.
 
 O Titã Primordial da arena ganhou dedos articulados, 12% a mais de altura e quatro ataques novos, sorteados conforme a distância. Ele persegue além do círculo e volta ao domínio se você se afastar demais. A arena mantém 100 XP; o Golem da história não mudou. Testes: `node --test tests/*.test.mjs`.
 

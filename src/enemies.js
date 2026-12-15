@@ -2,7 +2,7 @@ import { TAU, mix } from './math.js';
 import { H, PORTAL_POS, WORLD_LIMIT } from './world.js?v=029';
 import { REGIONS } from './overworld.js?v=029';
 import { sfx } from './audio.js';
-import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=035';
+import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=036';
 
 const PROJ_POOL_SIZE = 32;
 const DROP_POOL_SIZE = 28;

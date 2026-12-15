@@ -3,7 +3,7 @@ import {parseGLB,loadImageTexture} from './glb.js';
 import {clamp,matTRS,mix,mul,smooth} from './math.js';
 import {H} from './world.js?v=029';
 import {splitTitanSurface} from './titan-seams.js?v=032';
-import {TITAN_HEIGHT,titanFingerRig,titanFingerWeights,titanGrip,titanSkillPose} from './titan-fingers.js?v=035';
+import {TITAN_HEIGHT,titanFingerRig,titanFingerWeights,titanGrip,titanSkillPose} from './titan-fingers.js?v=036';
 import {computeEnemyPoses} from './enemy_anim.js?v=029';
 
 // Bind coordinates are measured on the Titã, not on the interchangeable Golem pieces.
@@ -24,10 +24,14 @@ export function titanWeights(x,y,z=0,group=0,withFingers=false){
   const elbow=1-smooth(.515,.620,y);
   return {joints:[group,group+4,0,0],weights:[1-elbow,elbow,0,0]};
  }
- const leg=(1-smooth(.382,.485,y))*smooth(.034,.109,Math.abs(x));
+ // The original loincloth reaches between two distinct boots. Its center
+ // averages the legs instead of following the torso down into the floor on
+ // the crouch; the feet themselves become 100% single-leg skinning.
+ const lateral=smooth(-.052,.052,x);
+ const split=smooth(.036,.13,Math.abs(x));
+ const leg=mix(1-smooth(.235,.45,y),1-smooth(.382,.485,y),split);
  const head=smooth(.786,.861,y)*(1-smooth(.176,.237,Math.abs(x)));
- const lower=x<0?4:5, other=head>=leg?1:lower, w=Math.max(head,leg);
- return {joints:[0,other,0,0],weights:[1-w,w,0,0]};
+ return {joints:[0,4,5,1],weights:[1-leg-head,leg*(1-lateral),leg*lateral,head]};
 }
 
 export async function loadArenaTitan(renderer) {
@@ -76,6 +80,7 @@ export function titanMatrices(titan,poses,e={}){
  const jointMatrices=[];
  const grip=titanGrip(e,impact);
  const articulated=!!e.titanMove;
+ const boulder=e.titanMove?.kind==='titan-boulder';
  poses=titanSkillPose(poses,e);
  for(let i=0;i<Math.min(titanRig.length,titan.matrices.length/16);i++){
   const [name,parent,pivot,flex]=titanRig[i];
@@ -85,19 +90,43 @@ export function titanMatrices(titan,poses,e={}){
     rx:mix(q?.rx??0,.88,impact),ry:mix(q?.ry??0,0,impact),rz:mix(q?.rz??0,0,impact)};
   }else if(i===2||i===3){
    // Inherit the same attack cues; fit the range to this model's shoulders.
-   q={rx:mix(clamp((q?.rx??0)*(articulated?.91:.63),-1.84,1.0),-1.03,impact),
-    ry:mix(q?.ry??0,0,impact),rz:mix(clamp((q?.rz??0)*(articulated?.87:.68),-1.03,1.03),i===2?.10:-.10,impact)};
+   q={rx:mix(clamp((q?.rx??0)*(boulder?1:articulated?.91:.63),boulder?-2.36:-1.84,1.0),-1.03,impact),
+    ry:mix(q?.ry??0,0,impact),rz:mix(clamp((q?.rz??0)*(boulder?1:articulated?.87:.68),-1.03,1.03),i===2?.10:-.10,impact)};
   }else if(i>=8){
    q={rx:flex*grip};
   }else if(i>=6){
    const bend=.08*(e.moving||0)+.16*(e.attackBlend||0)-.09*(e.slamSquash||0);
-   q={rx:mix(q?.rx??-bend,-.09,impact)};
+   q={...q,rx:mix(q?.rx??-bend,-.09,impact)};
   }
   const local=aroundPivot(pivot,q), m=parent<0?local:mul(jointMatrices[parent],local);
   jointMatrices.push(m);
   titan.matrices.set(m,i*16);
  }
  return titan.matrices;
+}
+// Shared by the renderer and the projectile origin. Sockets sit between
+// knuckles and opposed thumbs; the grip midpoint is independent of renderer
+// frame order and of finger flex. Articulated bones stay on the live rig.
+const gripHands=[[-.387,.425,.185],[.387,.425,.185]];
+function gripPoint(matrix,i,[x,y,z]){
+ const k=i*16;
+ return {
+  x:matrix[k]*x+matrix[k+4]*y+matrix[k+8]*z+matrix[k+12],
+  y:matrix[k+1]*x+matrix[k+5]*y+matrix[k+9]*z+matrix[k+13],
+  z:matrix[k+2]*x+matrix[k+6]*y+matrix[k+10]*z+matrix[k+14],
+ };
+}
+export function titanBoulderGrip(e,time=0){
+ const poses=computeEnemyPoses({...e,moving:e.moving??0},time);
+ // Only torso, shoulders and forearms are needed for these attachment points.
+ const joints=titanMatrices({matrices:new Float32Array(8*16)},poses,e);
+ const root=matTRS(e.x,H(e.x,e.z)+(e.hopY||0),e.z,0,e.rot,0,e.scale,e.scale*TITAN_HEIGHT,e.scale);
+ const [left,right]=gripHands.map((p,i)=>{
+  const at=gripPoint(joints,i+6,p);
+  return gripPoint(root,0,[at.x,at.y,at.z]);
+ });
+ const x=(left.x+right.x)*.5,y=(left.y+right.y)*.5,z=(left.z+right.z)*.5;
+ return {x,y,z,left,right};
 }
 export function drawArenaTitan(renderer,titan,e,time){
  const gl=renderer.gl;

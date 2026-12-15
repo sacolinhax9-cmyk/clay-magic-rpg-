@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createTitanArenaFX} from '../src/titan-arena-fx.js';
-function harness(){
+function harness(gripAt){
   const draws=[];
   const renderer={mesh:b=>b,draw:(mesh,m,o)=>draws.push({mesh,m,o})};
-  return {draws,fx:createTitanArenaFX(renderer,{dangerDiscMesh:'disc',groundRingMesh:'ring'},(x,z)=>x*.10+z*.06)};
+  return {draws,fx:createTitanArenaFX(renderer,{dangerDiscMesh:'disc',groundRingMesh:'ring'},(x,z)=>x*.10+z*.06,gripAt)};
 }
 test('Titan target ring renders at the simulation target and uses the exact damaging radius',()=>{
   const {fx,draws}=harness();
@@ -30,4 +30,15 @@ test('Titan attacks use fixed simulation corridor and live projectile position',
   fx.drawSolid([{kind:'titan-boulder',phase:'active',projectile:{x:1,y:5,z:2}}]);
   assert.equal(draws.length,1);
   assert.deepEqual(Array.from(draws[0].m.slice(12,15)),[1,5,2]);
+});
+test('boulder stays buried until grasp, rides both hands and continues into flight',()=>{
+  const {draws,fx}=harness(()=>({x:2,y:5,z:-4}));
+  const a={kind:'titan-boulder',phase:'windup',owner:{x:0,z:0,rot:0},dig:{x:0,y:.04,z:1,rot:0},progress:.32};
+  fx.drawSolid([a]);
+  assert.equal(draws[0].m[12],0); assert.equal(draws[0].m[14],1);
+  assert.ok(Math.abs(draws[0].m[13]-.14)<.0001);
+  draws.length=0; a.progress=.80; fx.drawSolid([a]);
+  assert.deepEqual(Array.from(draws[0].m.slice(12,15)),[2,5,-4]);
+  draws.length=0; a.phase='active';a.projectile={x:2,y:5,z:-4};fx.drawSolid([a]);
+  assert.deepEqual(Array.from(draws[0].m.slice(12,15)),[2,5,-4]);
 });
