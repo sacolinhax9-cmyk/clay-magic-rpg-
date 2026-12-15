@@ -9,7 +9,7 @@ export const ENEMY_TEMPLATES = {
   training: {
     kind: 'training',
     name: 'Mago de Treino',
-    meshKey: 'magoRachado',
+    meshKey: 'magoTreino',
     animStyle: 3,
     maxHp: 110,
     scale: 1.56,
@@ -20,8 +20,8 @@ export const ENEMY_TEMPLATES = {
     preferredRange: 5.5,
     damage: 10,
     clayDrop: 18,
-    tint: [0.82, 0.78, 0.96],
-    tintAmt: 0.24,
+    tint: [1, 1, 1],
+    tintAmt: 0,
     respawnTime: 0,
   },
   errante: {

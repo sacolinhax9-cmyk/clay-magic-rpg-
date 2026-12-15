@@ -4,6 +4,7 @@ import { loadAllAssets } from './glb.js';
 import { ALTAR_POS, ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, createWorld } from './world.js';
 import { createProgression } from './progression.js';
 import { createEnemySystem } from './enemies.js';
+import { drawArticulatedEnemy } from './enemy_anim.js';
 import { createCombatSystem } from './combat.js';
 import { createUI } from './ui.js';
 import { sfx } from './audio.js';
@@ -655,58 +656,12 @@ async function boot() {
         }
       );
 
-      // Enemies (HQ Blender-sculpted + expressive per-enemy animations + clay death squash!)
+      // Enemies (Crisp Articulated Clay Figurines with full limb animations & death collapse!)
       for (const e of enemySys.enemies) {
         if (!e.alive && !e.dying) continue;
-        const meshObj = assets[e.meshKey];
-
-        if (e.dying) {
-          // Clay squash-and-crumble death animation
-          const pDeath = 1 - clamp(e.deathTimer / 0.56, 0, 1);
-          const sxz = e.scale * (1 + pDeath * 0.48);
-          const sy = e.scale * Math.max(0.06, 1 - pDeath * 0.94);
-          gl.uniform1f(U.uAnim, Math.floor(e.phase * 12) / 12);
-          gl.uniform1f(U.uMove, 0);
-          renderer.draw(
-            meshObj,
-            mat(e.x, H(e.x, e.z), e.z, e.rot + pDeath * 1.4, sxz, sy, sxz),
-            {
-              player: 0,
-              tint: [1.0, 0.72, 0.38],
-              tintAmt: pDeath * 0.75,
-              glow: 0.4 + pDeath * 0.8,
-              crack: 1.0,
-            }
-          );
-          continue;
-        }
-
-        const hurtRatio = e.hitFlash > 0 ? e.hitFlash / 0.45 : 0;
-        const squashY = 1 - hurtRatio * 0.12 - e.slamSquash * 0.26 + e.attackBlend * 0.08;
-        const stretchXZ = 1 + hurtRatio * 0.08 + e.slamSquash * 0.22;
-        const windupGlow = e.attackBlend * (0.42 + Math.sin(time * 22) * 0.18);
-        const shellGleam = e.isBoss && e.shellActive ? 0.16 : 0;
-        const crackAmt = e.cracks / 3 + (e.isBoss && !e.shellActive ? 0.78 : 0);
-
-        gl.uniform1f(U.uAnim, Math.floor(e.phase * 12) / 12);
-        gl.uniform1f(U.uMove, e.stun > 0 ? 0 : e.moving);
-
-        renderer.draw(
-          meshObj,
-          mat(e.x, H(e.x, e.z) + e.hopY, e.z, e.rot, e.scale * stretchXZ, e.scale * squashY, e.scale * stretchXZ),
-          {
-            player: e.animStyle,
-            attack: e.attackBlend,
-            strike: e.strikeBlend,
-            hurt: hurtRatio,
-            stun: e.stun > 0 ? 1 : 0,
-            tint: e.hitFlash > 0 ? [1.0, 0.92, 0.8] : e.tint,
-            tintAmt: e.hitFlash > 0 ? 0.55 : e.tintAmt,
-            glow: (e.hitFlash > 0 ? 0.45 : 0.06) + windupGlow + shellGleam,
-            crack: clamp(crackAmt, 0, 1),
-            spec: e.isBoss ? 0.55 : 0.35,
-          }
-        );
+        const rig = assets[e.meshKey];
+        drawArticulatedEnemy(renderer, rig, e, time);
+        if (e.dying) continue;
 
         // Dizzy golden stars orbiting stunned enemy head
         if (e.stun > 0) {

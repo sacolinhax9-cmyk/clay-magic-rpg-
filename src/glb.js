@@ -1,18 +1,17 @@
 /**
  * Lightweight binary glTF 2.0 (.glb) & RGB565 texture loader for WebGL1.
- * Supports POSITION, NORMAL, TEXCOORD_0, COLOR_0 (with linear->sRGB conversion),
- * and Uint16/Uint32 triangle indices.
+ * Supports both single-mesh GLBs (loadGLB) and multi-node articulated rigs
+ * with per-limb pivots (loadArticulatedGLB).
  */
 
-export async function loadGLB(renderer, url) {
+async function parseGLB(url) {
   const res = await fetch(url);
   if (!res.ok) {
     throw new Error(`Falha ao carregar modelo 3D: ${url} (${res.status})`);
   }
   const buf = await res.arrayBuffer();
   const dv = new DataView(buf);
-  const magic = dv.getUint32(0, true);
-  if (magic !== 0x46546c67) {
+  if (dv.getUint32(0, true) !== 0x46546c67) {
     throw new Error(`Arquivo GLB inválido: ${url}`);
   }
   const jsonLen = dv.getUint32(12, true);
@@ -28,61 +27,81 @@ export async function loadGLB(renderer, url) {
     const total = acc.count * num;
 
     if (acc.componentType === 5126) {
-      return { data: new Float32Array(buf, byteOffset, total), num, normalized: false, maxVal: 1 };
+      return { data: new Float32Array(buf, byteOffset, total), num, maxVal: 1 };
     }
     if (acc.componentType === 5125) {
-      return { data: new Uint32Array(buf, byteOffset, total), num, normalized: !!acc.normalized, maxVal: 4294967295 };
+      return { data: new Uint32Array(buf, byteOffset, total), num, maxVal: 4294967295 };
     }
     if (acc.componentType === 5123) {
-      return { data: new Uint16Array(buf, byteOffset, total), num, normalized: !!acc.normalized, maxVal: 65535 };
+      return { data: new Uint16Array(buf, byteOffset, total), num, maxVal: 65535 };
     }
     if (acc.componentType === 5121) {
-      return { data: new Uint8Array(buf, byteOffset, total), num, normalized: !!acc.normalized, maxVal: 255 };
+      return { data: new Uint8Array(buf, byteOffset, total), num, maxVal: 255 };
     }
     throw new Error(`Tipo de accessor não suportado (${acc.componentType}) em ${url}`);
   }
 
-  const prim = gltf.meshes[0].primitives[0];
-  const attrs = prim.attributes;
+  function buildPrimitiveMesh(renderer, prim) {
+    const attrs = prim.attributes;
+    const pos = readAccessor(attrs.POSITION).data;
+    const vertCount = pos.length / 3;
+    const norm = attrs.NORMAL !== undefined ? readAccessor(attrs.NORMAL).data : new Float32Array(vertCount * 3);
+    const uv = attrs.TEXCOORD_0 !== undefined ? readAccessor(attrs.TEXCOORD_0).data : new Float32Array(vertCount * 2);
 
-  const pos = readAccessor(attrs.POSITION).data;
-  const vertCount = pos.length / 3;
-
-  const norm =
-    attrs.NORMAL !== undefined
-      ? readAccessor(attrs.NORMAL).data
-      : new Float32Array(vertCount * 3);
-
-  const uv =
-    attrs.TEXCOORD_0 !== undefined
-      ? readAccessor(attrs.TEXCOORD_0).data
-      : new Float32Array(vertCount * 2);
-
-  let col;
-  if (attrs.COLOR_0 !== undefined) {
-    const raw = readAccessor(attrs.COLOR_0);
-    col = new Float32Array(vertCount * 3);
-    const inv = raw.maxVal > 1 ? 1 / raw.maxVal : 1;
-    // glTF COLOR_0 is linear RGB; convert to sRGB to match our direct WebGL1 clay shader
-    for (let i = 0; i < vertCount; i++) {
-      const r = Math.min(1, Math.max(0, raw.data[i * raw.num] * inv));
-      const g = Math.min(1, Math.max(0, raw.data[i * raw.num + 1] * inv));
-      const b = Math.min(1, Math.max(0, raw.data[i * raw.num + 2] * inv));
-      col[i * 3] = Math.pow(r, 1 / 2.2);
-      col[i * 3 + 1] = Math.pow(g, 1 / 2.2);
-      col[i * 3 + 2] = Math.pow(b, 1 / 2.2);
+    let col;
+    if (attrs.COLOR_0 !== undefined) {
+      const raw = readAccessor(attrs.COLOR_0);
+      col = new Float32Array(vertCount * 3);
+      const inv = raw.maxVal > 1 ? 1 / raw.maxVal : 1;
+      for (let i = 0; i < vertCount; i++) {
+        const r = Math.min(1, Math.max(0, raw.data[i * raw.num] * inv));
+        const g = Math.min(1, Math.max(0, raw.data[i * raw.num + 1] * inv));
+        const b = Math.min(1, Math.max(0, raw.data[i * raw.num + 2] * inv));
+        col[i * 3] = Math.pow(r, 1 / 2.2);
+        col[i * 3 + 1] = Math.pow(g, 1 / 2.2);
+        col[i * 3 + 2] = Math.pow(b, 1 / 2.2);
+      }
+    } else {
+      col = new Float32Array(vertCount * 3).fill(1);
     }
-  } else {
-    col = new Float32Array(vertCount * 3).fill(1);
+
+    let indices = null;
+    if (prim.indices !== undefined) {
+      const idxRaw = readAccessor(prim.indices).data;
+      indices = idxRaw instanceof Uint16Array ? idxRaw : new Uint16Array(idxRaw);
+    }
+    return renderer.mesh({ p: pos, n: norm, c: col, uv }, indices);
   }
 
-  let indices = null;
-  if (prim.indices !== undefined) {
-    const idxRaw = readAccessor(prim.indices).data;
-    indices = idxRaw instanceof Uint16Array ? idxRaw : new Uint16Array(idxRaw);
-  }
+  return { gltf, buildPrimitiveMesh };
+}
 
-  return renderer.mesh({ p: pos, n: norm, c: col, uv }, indices);
+export async function loadGLB(renderer, url) {
+  const { gltf, buildPrimitiveMesh } = await parseGLB(url);
+  return buildPrimitiveMesh(renderer, gltf.meshes[0].primitives[0]);
+}
+
+/**
+ * Load a multi-node articulated clay figurine GLB.
+ * Returns { parts: { torso, head, arm_L, arm_R, leg_L, leg_R, extra } }
+ * where each part has { name, mesh, pivot: [x, y, z] }.
+ */
+export async function loadArticulatedGLB(renderer, url) {
+  const { gltf, buildPrimitiveMesh } = await parseGLB(url);
+  const parts = {};
+  const list = [];
+
+  for (const node of gltf.nodes || []) {
+    if (node.mesh === undefined) continue;
+    const rawName = (node.name || 'part').split('.')[0];
+    const prim = gltf.meshes[node.mesh].primitives[0];
+    const mesh = buildPrimitiveMesh(renderer, prim);
+    const pivot = node.translation ? [...node.translation] : [0, 0, 0];
+    const entry = { name: rawName, mesh, pivot };
+    parts[rawName] = entry;
+    list.push(entry);
+  }
+  return { parts, list };
 }
 
 export async function loadRGB565Texture(gl, url, width = 512, height = 512) {
@@ -113,12 +132,13 @@ export async function loadRGB565Texture(gl, url, width = 512, height = 512) {
 }
 
 export async function loadAllAssets(renderer, onStage) {
-  onStage?.('Carregando modelos de argila esculpidos no Blender…');
+  onStage?.('Carregando modelos articulados de massinha…');
   const [
     mage,
     mageTex,
     errante,
     magoRachado,
+    magoTreino,
     golem,
     anciao,
     mesa,
@@ -126,9 +146,10 @@ export async function loadAllAssets(renderer, onStage) {
   ] = await Promise.all([
     loadGLB(renderer, './assets/mage.glb'),
     loadRGB565Texture(renderer.gl, './assets/mage_rgb565.bin', 512, 512),
-    loadGLB(renderer, './assets/moldado_errante.glb'),
-    loadGLB(renderer, './assets/mago_rachado.glb'),
-    loadGLB(renderer, './assets/golem_terracota.glb'),
+    loadArticulatedGLB(renderer, './assets/moldado_errante.glb'),
+    loadArticulatedGLB(renderer, './assets/mago_rachado.glb'),
+    loadArticulatedGLB(renderer, './assets/mago_treino.glb'),
+    loadArticulatedGLB(renderer, './assets/golem_terracota.glb'),
     loadGLB(renderer, './assets/anciao_moldado.glb'),
     loadGLB(renderer, './assets/mesa_escultura.glb'),
     loadGLB(renderer, './assets/fragmento_arcano.glb'),
@@ -139,6 +160,7 @@ export async function loadAllAssets(renderer, onStage) {
     mageTex,
     errante,
     magoRachado,
+    magoTreino,
     golem,
     anciao,
     mesa,

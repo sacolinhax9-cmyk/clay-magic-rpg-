@@ -47,6 +47,33 @@ export function mat(x = 0, y = 0, z = 0, r = 0, sx = 1, sy = sx, sz = sx) {
   ]);
 }
 
+/** Build full 3D Translation * RotY * RotX * RotZ * Scale matrix for articulated limbs. */
+export function matTRS(tx = 0, ty = 0, tz = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
+  const cx = Math.cos(rx), sxn = Math.sin(rx);
+  const cy = Math.cos(ry), syn = Math.sin(ry);
+  const cz = Math.cos(rz), szn = Math.sin(rz);
+
+  // R = Ry * Rx * Rz (column-major WebGL)
+  const r00 = cy * cz + syn * sxn * szn;
+  const r10 = cx * szn;
+  const r20 = -syn * cz + cy * sxn * szn;
+
+  const r01 = -cy * szn + syn * sxn * cz;
+  const r11 = cx * cz;
+  const r21 = syn * szn + cy * sxn * cz;
+
+  const r02 = syn * cx;
+  const r12 = -sxn;
+  const r22 = cy * cx;
+
+  return new Float32Array([
+    r00 * sx, r10 * sx, r20 * sx, 0,
+    r01 * sy, r11 * sy, r21 * sy, 0,
+    r02 * sz, r12 * sz, r22 * sz, 0,
+    tx, ty, tz, 1,
+  ]);
+}
+
 export const identity = mat();
 
 export function mul(a, b) {
