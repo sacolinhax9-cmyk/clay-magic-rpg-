@@ -1,8 +1,26 @@
-# Clay Magic — Os Moldados (Beta 0.7)
+# Clay Magic — Os Moldados (Beta 0.8)
 
 Action RPG 3D em estética de argila (*stop-motion clay*) para navegador web (PC e Mobile via WebGL1 puro, zero dependências externas), com modelos 3D esculpidos no **Blender 5.2**.
 
 ![Modelos esculpidos no Blender](./blender/preview_models.png)
+
+[Jogar no GitHub Pages](https://sacolinhax9-cmyk.github.io/clay-magic-rpg-/)
+
+## Personagens
+
+Use **P** ou toque em **Personagens** para entrar na clareira. Arraste para girar o modelo, selecione o personagem e confirme. No teclado, use as setas e Enter. A partida pausa enquanto você escolhe. Os personagens compartilham a vida, os atributos, a argila e o progresso da campanha. Cada um mantém suas recargas durante a partida. A escolha fica salva no navegador.
+
+| Tecla | Mago | Cogumela |
+| --- | --- | --- |
+| J ou 5 | **Golpe de cajado** abre uma rachadura no terceiro acerto consecutivo. | **Colheita** recebe um impulso ao acertar de perto. |
+| Q ou 1 | **Rasura** aproxima e marca o alvo. | **Enxerto** paralisa e rouba dois impulsos, ou três se interromper um ataque. |
+| E ou 2 | **Avanço** atravessa inimigos e reduz recargas. | **Rebote** usa um impulso, se disponível, para ir mais longe e causar mais dano. |
+| R ou 3 | **Exílio** arremessa o alvo. | **Repasse** devolve até três impulsos. Uma colisão ou três impulsos quebram a casca do Golem. |
+| F ou 4 | **Colapso** detona as marcas em área. | **Jardim da Inércia** captura movimento e projéteis no círculo por quatro segundos. Use F de novo para liberar a força antes do fim. |
+
+Segure J ou o botão de ataque para repetir os golpes. Cogumela guarda até cinco impulsos. Durante o Jardim ou o Colapso, termine a habilidade antes de trocar de personagem.
+
+O modelo original do Cogumela está em `assets/cogumello.glb`. As poses do esqueleto ficam em `src/cogumela.js`, as habilidades em `src/enxerto.js` e a clareira em `src/stage.js`. Para testar o combate, execute `node tests/combat.test.mjs` com Node.js 22.7 ou superior.
 
 ## Recursos Implementados
 
@@ -44,7 +62,10 @@ Abra `http://localhost:8080` no navegador.
 | :--- | :--- | :--- |
 | Mover | `WASD` / Setas | Joystick virtual |
 | Correr / Pular | `Shift` / `Espaço` | Botões **Correr** / **Pular** |
-| Rasura / Avanço / Exílio / Colapso | `Q` / `E` / `R` / `F` | Pad mágico |
+| Escolher personagem | `P` | **Personagens** |
+| Corpo a corpo | `J` ou `5` | **Golpe** ou **Colheita** |
+| Magias | `Q` / `E` / `R` / `F` ou `1` a `4` | Pad mágico |
+| Mesa / Centralizar câmera / Som | `M` / `C` / `V` | Botões no canto superior direito |
 | Interagir (Ancião / Mesa / Portal) | `T` ou `Enter` | Botão contextual |
 | Câmera / Zoom | Arrastar / Scroll | Arrastar / Pinça |
 

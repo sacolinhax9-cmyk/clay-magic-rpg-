@@ -7,7 +7,7 @@ export const STAT_DEFS = [
     key: 'maleabilidade',
     name: 'Maleabilidade',
     icon: '〰',
-    desc: 'Aumenta velocidade de movimento e acelera recarga do Avanço.',
+    desc: 'Aumenta velocidade de movimento e acelera a recarga de Avanço e Rebote.',
     costs: [15, 25, 40, 60, 85],
   },
   {
@@ -21,7 +21,7 @@ export const STAT_DEFS = [
     key: 'potencia',
     name: 'Potência',
     icon: '✦',
-    desc: 'Aumenta o dano mágico base (+18%) de Rasura, Exílio e Colapso.',
+    desc: 'Aumenta o dano base dos dois personagens em 18% por nível.',
     costs: [15, 25, 40, 60, 85],
   },
 ];
@@ -53,6 +53,7 @@ export const MODIFIER_DEFS = [
 function createDefaultState() {
   return {
     version: 1,
+    character: 'mage',
     rawClay: 0,
     fragments: FRAGMENT_DEFS.map(() => false),
     stats: {
@@ -91,6 +92,7 @@ export function createProgression() {
       const def = createDefaultState();
       return {
         ...def,
+        character: parsed.character === 'cogumela' ? 'cogumela' : 'mage',
         rawClay: Number(parsed.rawClay) || 0,
         fragments: def.fragments.map((_, i) => Boolean(parsed.fragments?.[i])),
         stats: {

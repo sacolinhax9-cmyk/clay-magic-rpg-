@@ -4,7 +4,7 @@
  * with per-limb pivots (loadArticulatedGLB).
  */
 
-async function parseGLB(url) {
+export async function parseGLB(url) {
   const res = await fetch(url);
   if (!res.ok) {
     throw new Error(`Falha ao carregar modelo 3D: ${url} (${res.status})`);
@@ -22,7 +22,7 @@ async function parseGLB(url) {
   function readAccessor(idx) {
     const acc = gltf.accessors[idx];
     const bv = gltf.bufferViews[acc.bufferView];
-    const num = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[acc.type];
+    const num = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[acc.type];
     const byteOffset = binOff + (bv.byteOffset || 0) + (acc.byteOffset || 0);
     const total = acc.count * num;
 
@@ -39,6 +39,11 @@ async function parseGLB(url) {
       return { data: new Uint8Array(buf, byteOffset, total), num, maxVal: 255 };
     }
     throw new Error(`Tipo de accessor não suportado (${acc.componentType}) em ${url}`);
+  }
+
+  function readView(idx) {
+    const view = gltf.bufferViews[idx];
+    return new Uint8Array(buf, binOff + (view.byteOffset || 0), view.byteLength);
   }
 
   function buildPrimitiveMesh(renderer, prim) {
@@ -73,7 +78,7 @@ async function parseGLB(url) {
     return renderer.mesh({ p: pos, n: norm, c: col, uv }, indices);
   }
 
-  return { gltf, buildPrimitiveMesh };
+  return { gltf, buildPrimitiveMesh, readAccessor, readView };
 }
 
 export async function loadGLB(renderer, url) {

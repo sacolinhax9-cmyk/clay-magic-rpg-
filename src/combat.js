@@ -38,6 +38,21 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
   }
   const ringMesh = renderer.mesh(ringData);
 
+  // Traço do cajado, afilado nas pontas e inclinado na direção do giro.
+  const sweep = blank();
+  const edge = (t, side) => {
+    const a = (t - 0.5) * 2.5;
+    const r = 1.53 + side * (0.02 + 0.15 * Math.sin(PI * t));
+    return [r * Math.sin(a), (t - 0.5) * 0.38, r * Math.cos(a)];
+  };
+  for (let i = 0; i < 22; i++) {
+    const a = i / 22, b = (i + 1) / 22;
+    const c = color(i > 15 ? 'ffcd61' : 'fff2bb');
+    tri(sweep, edge(a, -1), edge(a, 1), edge(b, 1), c);
+    tri(sweep, edge(a, -1), edge(b, 1), edge(b, -1), c);
+  }
+  const sweepMesh = renderer.mesh(sweep);
+
   // Object-pooled VFX particles/slashes/rings (avoids mobile GC pauses)
   const fxPool = Array.from({ length: FX_POOL_SIZE }, () => ({
     active: false,
@@ -63,12 +78,15 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
     slot.az = az;
     slot.kind = kind;
     slot.t = 0;
-    slot.life = kind === 'ultimate' ? 1.05 : kind === 'shockwave' ? 0.5 : 0.55;
+    slot.life = kind === 'sweep' ? 0.28 : kind === 'ultimate' ? 1.05 : kind === 'shockwave' ? 0.5 : 0.55;
     slot.scale = scale;
     slot.tint = tint;
   }
 
-  const state = {
+  const defaults = {
+    meleeCD: 0,
+    combo: 0,
+    comboTime: 0,
     rasuraCD: 0,
     exileCD: 0,
     ultimateCD: 0,
@@ -79,6 +97,11 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
     ultimate: null,
     targetId: null,
   };
+  const state = { ...defaults };
+  function reset() {
+    Object.assign(state, defaults);
+    for (const f of fxPool) f.active = false;
+  }
 
   function findBestTarget(player, maxRange = 13.5) {
     let best = null;
@@ -114,6 +137,54 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
       ax: d > 0.001 ? dx / d : Math.sin(player.rot),
       az: d > 0.001 ? dz / d : Math.cos(player.rot),
     };
+  }
+
+  // J — Golpe de cajado. O terceiro acerto seguido interrompe e cria uma Rachadura.
+  function castMelee(player) {
+    if (state.meleeCD > 0 || state.ultimate) return false;
+    const stats = progression.getDerivedStats();
+    const heavy = state.combo === 2;
+    state.meleeCD = (heavy ? 0.59 : 0.44) * stats.cdMult;
+    const reach = heavy ? 1.95 : 1.65;
+    let nearest = Infinity;
+    const nearby = [];
+    for (const e of enemySys.enemies) {
+      if (!e.alive || player.y - H(e.x, e.z) > e.scale + 0.1) continue;
+      const dx = e.x - player.x, dz = e.z - player.z;
+      const d = Math.hypot(dx, dz);
+      if (d > reach + e.radius) continue;
+      const ax = dx / (d || 1), az = dz / (d || 1);
+      const ray = world.tracePath(player.x, player.z, ax, az, d - e.radius, { radius: 0.08, curY: player.y });
+      if (ray.hitObstacle) continue;
+      nearby.push({ e, ax, az, d });
+      if (d < nearest && d > 0.01) {
+        nearest = d;
+        player.rot = Math.atan2(ax, az);
+      }
+    }
+    const x = Math.sin(player.rot), z = Math.cos(player.rot);
+    spawnFX(player.x, player.z, x, z, 'sweep', player.y - H(player.x, player.z) + 0.78, reach / 1.65);
+    sfx.noise(0.13, 0.11, 1350);
+    let hit = false;
+    for (const { e, ax, az, d } of nearby) {
+      if (d > e.radius && ax * x + az * z < 0.3) continue;
+      hit = true;
+      enemySys.applyDamage(e, (heavy ? 24 : 13) * stats.damageMult, {
+        addCrack: heavy ? 1 : 0, color: '#ffdb87', tag: heavy ? 'Impacto!' : '',
+      });
+      if (e.alive && !e.isBoss) {
+        if (heavy) enemySys.interrupt(e, 0.55);
+        else e.stun = Math.max(e.stun, 0.1);
+      }
+    }
+    if (hit) {
+      sfx.tone(heavy ? 170 : 245, 58, 0.14, 'triangle', 0.19);
+      callbacks.onShake?.(heavy ? 0.15 : 0.055);
+    }
+    state.combo = hit && !heavy ? state.combo + 1 : 0;
+    state.comboTime = 1.15;
+    state.castCount++;
+    return true;
   }
 
   // Q — RASURA (Fast primary attack, applies Rachadura stacks up to 3; Modifier: Rasura Perfurante)
@@ -443,7 +514,10 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
     }
   }
 
-  function update(dt, player) {
+  function update(dt, player, active = true) {
+    state.meleeCD = Math.max(0, state.meleeCD - dt);
+    state.comboTime = Math.max(0, state.comboTime - dt);
+    if (!state.comboTime || !active) state.combo = 0;
     state.rasuraCD = Math.max(0, state.rasuraCD - dt);
     state.exileCD = Math.max(0, state.exileCD - dt);
     state.ultimateCD = Math.max(0, state.ultimateCD - dt);
@@ -452,7 +526,7 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
       state.dashRecharge = Math.max(0, state.dashRecharge - dt);
       if (state.dashRecharge <= 0) {
         state.dashCharges = 5;
-        callbacks.onNotice?.('AVANÇO · 5 cargas recuperadas');
+        if (active) callbacks.onNotice?.('AVANÇO · 5 cargas recuperadas');
       }
     }
 
@@ -463,7 +537,7 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
     }
 
     tickUltimate(dt, player);
-    findBestTarget(player, 13.5);
+    if (active) findBestTarget(player, 13.5);
   }
 
   function renderFX(time) {
@@ -475,7 +549,11 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
       const rot = Math.atan2(f.ax, f.az);
       const tintOpts = f.tint ? { tint: f.tint, tintAmt: 0.7 } : {};
 
-      if (f.kind === 'shockwave') {
+      if (f.kind === 'sweep') {
+        renderer.draw(sweepMesh, mat(f.x, f.y, f.z, rot + (t - 0.4) * 1.7, f.scale, fade, f.scale),
+          { glow: fade * 0.36 });
+        continue;
+      } else if (f.kind === 'shockwave') {
         const s = (0.35 + t * 0.9) * f.scale;
         renderer.draw(
           world.groundRingMesh,
@@ -514,8 +592,10 @@ export function createCombatSystem(renderer, world, enemySys, progression, callb
 
   return {
     state,
+    reset,
     fxMesh,
     spawnFX,
+    castMelee,
     castRasura,
     castDash,
     castExile,

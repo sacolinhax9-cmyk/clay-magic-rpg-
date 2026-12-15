@@ -1,0 +1,184 @@
+import { COGUMELA_SKILLS } from './enxerto.js';
+
+export const KEY_MAP = { melee: 'J', spell: 'Q', dash: 'E', exile: 'R', ultimate: 'F' };
+
+export const HEROES = {
+  mage: {
+    name: 'Mago',
+    type: 'Magia espacial',
+    bio: 'Aproxime o alvo com Rasura. Use o cajado para abrir rachaduras e detone as marcas com Colapso.',
+    skills: {
+      melee: { name: 'Golpe', fullName: 'Golpe de cajado', description: 'Segure para atacar de perto. O terceiro acerto seguido abre uma rachadura.' },
+      spell: { name: 'Rasura', description: 'Corta a distância até o alvo e deixa uma marca de Rachadura.' },
+      dash: { name: 'Avanço', description: 'Atravesse inimigos para acelerar a recarga das magias. Tem cinco cargas.' },
+      exile: { name: 'Exílio', description: 'Arremessa o alvo. Impactos contra obstáculos quebram a casca do Golem.' },
+      ultimate: { name: 'Colapso', description: 'Detona marcas em área e rompe a casca do Golem.' },
+    },
+  },
+  cogumela: {
+    name: 'Cogumela',
+    type: 'Enxerto de movimento',
+    bio: 'Roube o impulso dos inimigos e guarde até cinco cargas. Use a força deles para avançar ou devolva o impacto.',
+    skills: COGUMELA_SKILLS,
+  },
+};
+
+// Os mesmos glifos identificam as ações na seleção e durante a partida.
+const glyphs = {
+  mage: {
+    melee: 'M5 26 20 11m-2-3 5-5 6 2-1 6-5 4-5-7ZM4 13Q3 3 14 5M17 28Q27 29 28 17',
+    spell: 'M7 27 21 4l-2 10 7-5-16 20 3-10ZM4 6v6M1 9h6m19 10v8m-4-4h8',
+    dash: 'M10 6l8 10-8 10M19 6l8 10-8 10M2 12h6m-8 5h10M3 22h4',
+    exile: 'M6 26 26 6M14 6h12v12M4 7l6 7m8 8 7 6M2 17l3 3m8 7 3 3',
+    ultimate: 'M16 1l4 11 11 4-11 4-4 11-4-11-11-4 11-4ZM5 5l3 3m16 16 3 3M27 5l-3 3M8 24l-3 3',
+  },
+  cogumela: {
+    melee: 'M3 11q15-14 26 1l-8 3-8 1-10-5Zm10 5L9 25q6 6 14 0l-3-9M3 19l4 3m22-3-4 3M12 10h1m6-2h1',
+    spell: 'M16 28V10m0 12Q4 22 4 11q8 0 12 11Zm0-4Q19 7 29 8q-1 11-13 10ZM14 6a2 2 0 1 1 4 0 2 2 0 0 1-4 0',
+    dash: 'M4 22h21Q16 8 4 22Zm7 1-1 5h9l-1-5M15 12 24 3m-9 0h9v9M4 7l4 5',
+    exile: 'M3 16h25m-9-9 9 9-9 9M4 7l9 9-9 9M1 11h2M1 21h2',
+    ultimate: 'M16 28Q5 28 2 16q9 0 14 12Zm0 0q12 0 14-12-9 0-14 12Zm-6-12q0-6 6-13 6 7 6 13M16 13v15M4 6v5M2 9h4m21-5v5m-2-2h4',
+  },
+};
+
+function glyph(hero, id) {
+  return `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5"
+    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${glyphs[hero][id]}"/></svg>`;
+}
+
+export function createCharacterMenu(onEquip) {
+  const $ = id => document.getElementById(id);
+  const dialog = $('roster');
+  const tabs = [...dialog.querySelectorAll('[data-hero]')];
+  let selected, current;
+  let angle = 0;
+  let drag = null;
+
+  function select(hero) {
+    selected = hero;
+    angle = 0;
+    const info = HEROES[hero];
+    dialog.dataset.preview = hero;
+    for (const tab of tabs) tab.setAttribute('aria-pressed', tab.dataset.hero === hero);
+    $('hero-class').textContent = info.type;
+    $('hero-title').textContent = info.name;
+    $('hero-bio').textContent = info.bio;
+    $('skill-list').innerHTML = Object.entries(KEY_MAP).map(([id, key]) => {
+      const skill = info.skills[id];
+      return `<li class="skill-${id}">
+          ${glyph(hero, id)}
+          <div><strong>${skill.fullName || skill.name}</strong><p>${skill.description}</p></div>
+          <kbd>${key}</kbd>
+        </li>`;
+    }).join('');
+    $('skill-list').scrollTop = 0;
+    $('equip').textContent = (hero === current ? 'Continuar com ' : 'Jogar com ') + info.name;
+  }
+
+  const stage = $('turntable');
+  stage.onpointerdown = e => {
+    if (drag) return;
+    stage.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, x: e.clientX };
+  };
+  stage.onpointermove = e => {
+    if (drag?.id !== e.pointerId) return;
+    angle += (e.clientX - drag.x) * 0.014;
+    drag.x = e.clientX;
+  };
+  stage.onlostpointercapture = () => { drag = null; };
+  for (const tab of tabs) tab.onclick = () => select(tab.dataset.hero);
+  $('equip').onclick = () => onEquip(selected);
+  $('roster-close').onclick = () => onEquip(null);
+  dialog.oncancel = e => {
+    e.preventDefault();
+    onEquip(null);
+  };
+
+  function open(hero) {
+    current = hero;
+    select(hero);
+    document.body.classList.add('choosing');
+    dialog.showModal();
+    tabs.find(tab => tab.dataset.hero === hero).focus({ preventScroll: true });
+  }
+
+  function close() {
+    dialog.close();
+    $('characters').blur();
+    document.body.classList.remove('choosing');
+  }
+
+  return {
+    open, close, select, stage,
+    get isOpen() { return dialog.open; },
+    get preview() { return selected; },
+    get angle() { return angle; },
+  };
+}
+
+export function createActionBar() {
+  const $ = id => document.getElementById(id);
+  const buttons = Object.keys(KEY_MAP).map(id => $(id));
+  const pips = [...$('impulse-pips').children];
+  let previous;
+
+  return function updateActions(hero, mage, graft, stats, mods, paused) {
+    const isCogumela = hero === 'cogumela';
+    const garden = graft.garden;
+    const info = HEROES[hero];
+    if (previous !== hero) {
+      previous = hero;
+      document.body.dataset.hero = hero;
+      $('hero-name').textContent = info.name;
+      $('impulse').classList.toggle('hidden', !isCogumela);
+      for (const button of buttons) {
+        const id = button.id;
+        const skill = info.skills[id];
+        button.innerHTML = `<kbd class="hotkey">${KEY_MAP[id]}</kbd><i class="mod-dot">⚡</i>
+          <div class="cd-fill"></div><div class="skill-body">${glyph(hero, id)}<b></b><small></small></div>`;
+        button.title = (skill.fullName || skill.name) + ' · ' + skill.description;
+        button.setAttribute('aria-label', skill.fullName || skill.name);
+        button.setAttribute('aria-keyshortcuts', KEY_MAP[id]);
+      }
+    }
+    if (isCogumela) {
+      const count = graft.energy;
+      for (const [i, pip] of pips.entries()) pip.classList.toggle('filled', i < count);
+      $('impulse-count').textContent = count + '/5';
+    }
+    const cds = isCogumela ? graft.cd : {
+      melee: mage.meleeCD, spell: mage.rasuraCD, dash: mage.dashRecharge,
+      exile: mage.exileCD, ultimate: mage.ultimateCD,
+    };
+    const lengths = { spell: 1.35 * stats.cdMult, dash: stats.dashRechargeTime,
+      exile: 5.4 * stats.cdMult, ultimate: 15.5 * stats.cdMult };
+    const modified = { spell: mods.rasuraPerfurante, dash: mods.avancoExplosivo, exile: mods.exilioGravitacional };
+    for (const button of buttons) {
+      const id = button.id;
+      const cd = cds[id];
+      const release = isCogumela && garden && id === 'ultimate';
+      const label = release ? 'Liberar' : info.skills[id].name;
+      let extra = '';
+      if (id === 'dash' && !isCogumela && !cd) extra = mage.dashCharges + '/5';
+      if (id === 'melee' && !isCogumela && mage.combo) extra = mage.combo + '/3';
+      if (release) extra = garden.remaining.toFixed(1) + 's';
+      const title = cd > 0 && id !== 'melee' ? cd.toFixed(1) + 's' : label;
+      const name = button.querySelector('b'), detail = button.querySelector('small');
+      if (name.textContent !== title) name.textContent = title;
+      if (detail.textContent !== extra) detail.textContent = extra;
+      // O botão de golpe mantém a captura do ponteiro durante a recarga.
+      button.classList.toggle('has-mod', !isCogumela && !!modified[id]);
+      if (id !== 'melee') {
+        const max = isCogumela
+          ? info.skills[id].cooldown * stats.cdMult / (id === 'dash' ? stats.moveSpeedMult : 1)
+          : lengths[id];
+        button.querySelector('.cd-fill').style.height = Math.min(100, 100 * cd / max).toFixed(1) + '%';
+      }
+      button.disabled = paused || !!mage.ultimate || (id !== 'melee' && (cd > 0 || (!isCogumela && id === 'dash' && mage.dashLock > 0)));
+      button.classList.toggle('recovering', id === 'melee' && cd > 0);
+      button.classList.toggle('release', !!release);
+      if (id === 'ultimate') button.setAttribute('aria-label', release ? 'Liberar Jardim' : info.skills[id].fullName || label);
+    }
+  };
+}

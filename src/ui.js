@@ -2,6 +2,7 @@ import { projectToScreen } from './math.js';
 import { MODIFIER_DEFS, STAT_DEFS } from './progression.js';
 import { FRAGMENT_DEFS, H } from './world.js';
 import { getElderDialogue, getQuestStatus } from './story.js';
+import { createActionBar, HEROES } from './characters.js';
 import { sfx } from './audio.js';
 
 export function createUI(progression, callbacks) {
@@ -10,7 +11,7 @@ export function createUI(progression, callbacks) {
   const floatingTexts = [];
   const floatingLayer = $('floating-layer');
   const enemyBarsLayer = $('enemy-bars');
-  const spellLabels = {};
+  const updateActions = createActionBar();
   let noticeTimer = null;
   let activeModal = null; // 'altar' | 'elder' | null
   let currentDialogue = null;
@@ -33,25 +34,6 @@ export function createUI(progression, callbacks) {
     floatingTexts.push({ wx, wy, wz, t: 0, life: 1.05, el });
   }
 
-  function setSkillButton(id, icon, name, cd, maxCd = 1, extra = '', disabled = false, hasMod = false) {
-    const btn = $(id);
-    const body = btn.querySelector('.skill-body');
-    const html = `<span>${icon}</span><b>${cd > 0 ? cd.toFixed(1) + 's' : name}</b>${extra}`;
-    if (spellLabels[id] !== html) {
-      body.innerHTML = html;
-      spellLabels[id] = html;
-    }
-    btn.disabled = disabled || cd > 0;
-    const fill = btn.querySelector('.cd-fill');
-    if (fill) {
-      const pct = cd > 0 && maxCd > 0 ? Math.min(100, (cd / maxCd) * 100) : 0;
-      fill.style.height = `${pct.toFixed(1)}%`;
-    }
-    btn.classList.toggle('has-mod', hasMod);
-    const dot = btn.querySelector('.mod-dot');
-    if (dot) dot.textContent = hasMod ? '⚡' : '';
-  }
-
   function flashSkill(id) {
     const btn = $(id);
     if (!btn) return;
@@ -60,7 +42,7 @@ export function createUI(progression, callbacks) {
     btn._flashTimer = setTimeout(() => btn.classList.remove('flash'), 170);
   }
 
-  function updateHUD(player, combat, enemySys) {
+  function updateHUD(player, combat, enemySys, graft) {
     const derived = progression.getDerivedStats();
     const hpPct = Math.max(0, Math.min(100, (player.hp / derived.maxHp) * 100));
     $('player-hp-text').textContent = `${Math.ceil(player.hp)} / ${derived.maxHp} PV`;
@@ -72,22 +54,7 @@ export function createUI(progression, callbacks) {
     $('quest-act').textContent = q.actLabel;
     $('quest-obj').textContent = q.objective;
 
-    // Skills with hotkey badges, cooldown fill & equipped modifier indicators
-    const mods = progression.state.modifiersEquipped;
-    const locked = !!combat.state.ultimate || activeModal !== null;
-    setSkillButton('spell', '◈', 'RASURA', combat.state.rasuraCD, 1.35 * derived.cdMult, '', locked, mods.rasuraPerfurante);
-    setSkillButton(
-      'dash',
-      '»',
-      'AVANÇO',
-      combat.state.dashRecharge,
-      derived.dashRechargeTime,
-      combat.state.dashRecharge ? '' : `<small>${combat.state.dashCharges}/5</small>`,
-      locked || combat.state.dashLock > 0,
-      mods.avancoExplosivo
-    );
-    setSkillButton('exile', '↗', 'EXÍLIO', combat.state.exileCD, 5.4 * derived.cdMult, '', locked, mods.exilioGravitacional);
-    setSkillButton('ultimate', '✦', 'COLAPSO', combat.state.ultimateCD, 15.5 * derived.cdMult, '', locked, false);
+    updateActions(progression.state.character, combat.state, graft.state, derived, progression.state.modifiersEquipped, activeModal !== null);
 
     // Boss bar
     const boss = enemySys.enemies.find((e) => e.isBoss && e.alive);
@@ -99,7 +66,9 @@ export function createUI(progression, callbacks) {
       $('boss-hp-text').textContent = `${Math.ceil(boss.hp)} / ${boss.maxHp} PV`;
       const badge = $('boss-shell-badge');
       if (boss.shellActive) {
-        badge.textContent = 'CASCA DURA (-65% dano · Use Exílio nos pilares ou Colapso)';
+        badge.textContent = progression.state.character === 'cogumela'
+          ? 'CASCA DURA · Use Repasse com 3 impulsos ou contra um pilar'
+          : 'CASCA DURA · Use Exílio nos pilares ou Colapso';
         badge.className = 'shell-badge hardened';
       } else {
         badge.textContent = `CASCA QUEBRADA! (+40% dano · ${boss.shellBrokenTimer.toFixed(1)}s)`;
@@ -152,7 +121,7 @@ export function createUI(progression, callbacks) {
     for (const e of enemySys.enemies) {
       if (!e.alive || e.isBoss) continue;
       const p = projectToScreen(e.x, H(e.x, e.z) + e.scale * 1.18, e.z, vp, w, h);
-      if (!p || p.depth > 22) continue;
+      if (!p || p.depth > 22 || p.x < 56 || p.x > w - 56 || p.y < 42) continue;
       activeIds.add(e.id);
       let el = enemyBarEls.get(e.id);
       if (!el) {
@@ -180,10 +149,13 @@ export function createUI(progression, callbacks) {
   // ---- SCULPTING TABLE MODAL ("Mesa de Escultura") ----
   function renderAltarModal() {
     const derived = progression.getDerivedStats();
+    const hero = progression.state.character;
+    const dash = HEROES[hero].skills.dash;
+    const seconds = hero === 'cogumela' ? dash.cooldown * derived.cdMult / derived.moveSpeedMult : derived.dashRechargeTime;
     $('altar-clay').textContent = String(progression.state.rawClay);
     $('altar-summary').textContent =
       `PV Máx: ${derived.maxHp} · Potência: ${Math.round(derived.damageMult * 100)}% · ` +
-      `Velocidade: ${Math.round(derived.moveSpeedMult * 100)}% · Recarga Avanço: ${derived.dashRechargeTime.toFixed(1)}s`;
+      `Velocidade: ${Math.round(derived.moveSpeedMult * 100)}% · Recarga ${dash.name}: ${seconds.toFixed(1)}s`;
 
     const statsGrid = $('altar-stats');
     statsGrid.innerHTML = '';

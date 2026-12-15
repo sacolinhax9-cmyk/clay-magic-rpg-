@@ -80,6 +80,23 @@ class SoundEngine {
     }
   }
 
+  spore(charge) {
+    // A plucked note climbs with each stored impulse.
+    const note = [330, 392, 440, 523, 587, 660][charge];
+    this.tone(note * 0.6, note, 0.15, 'sine', 0.12);
+    this.tone(note * 2, note * 1.5, 0.18, 'sine', 0.05, 0.04);
+  }
+
+  garden(release) {
+    if (release) {
+      this.noise(0.44, 0.16, 850);
+      this.tone(250, 46, 0.48, 'triangle', 0.24);
+    }
+    for (const [i, pitch] of [330, 440, 523, 660].entries()) {
+      this.tone(pitch, pitch * (release ? 0.5 : 1.5), 0.27, 'sine', 0.085, i * 0.08);
+    }
+  }
+
   exile(impact = false) {
     this.tone(310, 95, 0.22, 'triangle', 0.14);
     this.noise(0.16, 0.1, 1100);

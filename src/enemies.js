@@ -1,4 +1,4 @@
-import { TAU, clamp, mix } from './math.js';
+import { TAU, mix } from './math.js';
 import { H, PORTAL_POS, WORLD_LIMIT } from './world.js';
 import { sfx } from './audio.js';
 
@@ -152,6 +152,9 @@ export function createEnemySystem(world, progression, callbacks) {
       patrolRadius,
       patrolAngle: Math.random() * TAU,
       attackCD: 1.2 + Math.random() * 0.8,
+      sightTimer: 0,
+      blocked: false,
+      detour: 0,
       lungeDirX: 0,
       lungeDirZ: 0,
       shellActive: !!tpl.isBoss,
@@ -164,6 +167,9 @@ export function createEnemySystem(world, progression, callbacks) {
 
   function populateForest() {
     enemies.length = 0;
+    telegraphs.length = 0;
+    for (const pr of projectiles) pr.active = false;
+    for (const d of clayDrops) d.active = false;
     if (!progression.state.quest.trainingDefeated) {
       spawnEnemy('training', 0, -4.6, 1.4);
     }
@@ -266,6 +272,21 @@ export function createEnemySystem(world, progression, callbacks) {
     return true;
   }
 
+  // Taking the impulse cancels the prepared attack, including a delayed ground slam.
+  function interrupt(enemy, seconds) {
+    const attacking = enemy.aiState === 'windup' || enemy.aiState === 'lunge';
+    if (attacking) {
+      enemy.aiState = 'chase';
+      enemy.attackCD = Math.max(enemy.attackCD, seconds + 0.45);
+      enemy.aiTimer = 0;
+    }
+    for (let i = telegraphs.length - 1; i >= 0; i--) {
+      if (telegraphs[i].owner === enemy) telegraphs.splice(i, 1);
+    }
+    enemy.stun = Math.max(enemy.stun, seconds);
+    return attacking;
+  }
+
   function applyDamage(enemy, rawAmount, opts = {}) {
     if (!enemy || !enemy.alive) return 0;
     let dmg = rawAmount;
@@ -312,6 +333,61 @@ export function createEnemySystem(world, progression, callbacks) {
     }
 
     return finalDmg;
+  }
+
+  function tryStep(e, dx, dz) {
+    const x = e.x + dx;
+    const z = e.z + dz;
+    if (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) return false;
+    const obstacle = world.collide(x, z, e.radius * (e.isBoss ? 0.6 : 0.75));
+    if (obstacle) {
+      // A pull can leave the enemy partly inside a trunk. Allow only outward steps.
+      if (!Array.isArray(obstacle)) return false;
+      const [ox, oz] = obstacle;
+      if (Math.hypot(x - ox, z - oz) <= Math.hypot(e.x - ox, e.z - oz)) return false;
+    }
+    e.x = x;
+    e.z = z;
+    return true;
+  }
+
+  // Try progressively wider angles without increasing the length of the stride.
+  // Favor the previous turn on ties to avoid pacing between adjacent obstacles.
+  function walk(e, dx, dz, step) {
+    const angle = Math.atan2(dx, dz);
+    if (tryStep(e, Math.sin(angle) * step, Math.cos(angle) * step)) return true;
+    const turn = e.detour || (e.id % 2 ? 1 : -1);
+    for (let i = 1; i <= 4; i++) {
+      for (const sign of [turn, -turn]) {
+        const a = angle + sign * i * Math.PI / 6;
+        if (tryStep(e, Math.sin(a) * step, Math.cos(a) * step)) {
+          e.detour = sign;
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // Push apart overlapping bodies gradually. Never displace a telegraphed or rooted enemy.
+  function separate(e, player, dt) {
+    let sx = 0, sz = 0;
+    function repel(other, radius) {
+      const dx = e.x - other.x, dz = e.z - other.z;
+      const d = Math.hypot(dx, dz);
+      const overlap = e.radius + radius - d;
+      if (overlap <= 0) return;
+      sx += (d ? dx / d : Math.sign(e.id - (other.id ?? 0))) * overlap;
+      sz += (d ? dz / d : 0) * overlap;
+    }
+    if (player.jump < 0.75) repel(player, 0.29);
+    for (const other of enemies) {
+      if (other !== e && other.alive) repel(other, other.radius);
+    }
+    const len = Math.hypot(sx, sz);
+    if (len < 0.001) return;
+    const factor = Math.min(0.5, dt * 2.8 / len);
+    tryStep(e, sx * factor, sz * factor);
   }
 
   function update(dt, player, damagePlayer) {
@@ -367,7 +443,7 @@ export function createEnemySystem(world, progression, callbacks) {
         e.shellBrokenTimer -= dt;
         if (e.shellBrokenTimer <= 0) {
           e.shellActive = true;
-          callbacks.onNotice?.('Golem de Terracota endureceu a casca! Use Exílio contra pilares ou Colapso.');
+          callbacks.onNotice?.('A casca endureceu! Arremesse o Golem contra um pilar ou use sua magia suprema.');
         }
       }
 
@@ -377,16 +453,17 @@ export function createEnemySystem(world, progression, callbacks) {
       e.attackBlend = mix(e.attackBlend, targetAttack, Math.min(1, dt * 8));
       e.strikeBlend = mix(e.strikeBlend, targetStrike, Math.min(1, dt * 14));
 
-      const dx = player.x - e.x;
-      const dz = player.z - e.z;
-      const dist = Math.hypot(dx, dz);
-
       if (e.stun > 0) {
         e.moving = mix(e.moving, 0, Math.min(1, dt * 8));
         e.hopY = mix(e.hopY, 0, Math.min(1, dt * 10));
         e.phase += dt * 4.5;
         continue;
       }
+
+      if (e.aiState !== 'windup' && e.aiState !== 'lunge') separate(e, player, dt);
+      const dx = player.x - e.x;
+      const dz = player.z - e.z;
+      const dist = Math.hypot(dx, dz);
 
       if (e.aiState === 'windup') {
         e.rot = Math.atan2(dx, dz);
@@ -435,11 +512,9 @@ export function createEnemySystem(world, progression, callbacks) {
         e.aiTimer -= dt;
         e.hopY = Math.sin((e.aiTimer / 0.34) * Math.PI) * 0.36;
         const step = dt * 8.0;
-        const nx = clamp(e.x + e.lungeDirX * step, -WORLD_LIMIT, WORLD_LIMIT);
-        const nz = clamp(e.z + e.lungeDirZ * step, -WORLD_LIMIT, WORLD_LIMIT);
-        if (!world.collide(nx, e.z, e.radius * 0.7)) e.x = nx;
-        if (!world.collide(e.x, nz, e.radius * 0.7)) e.z = nz;
-        if (Math.hypot(player.x - e.x, player.z - e.z) < e.radius + 0.65 && player.jump < 0.75) {
+        if (!tryStep(e, e.lungeDirX * step, e.lungeDirZ * step)) {
+          e.aiTimer = 0;
+        } else if (Math.hypot(player.x - e.x, player.z - e.z) < e.radius + 0.65 && player.jump < 0.75) {
           damagePlayer(e.damage, e.x, e.z);
           e.slamSquash = 0.28;
           e.aiState = 'chase';
@@ -470,6 +545,7 @@ export function createEnemySystem(world, progression, callbacks) {
 
       if (!engaged) {
         e.aiState = 'patrol';
+        e.sightTimer = 0;
         e.aiTimer -= dt;
         if (e.aiTimer <= 0) {
           e.patrolAngle += 1.4 + Math.random() * 2.1;
@@ -482,13 +558,10 @@ export function createEnemySystem(world, progression, callbacks) {
         const pd = Math.hypot(pdx, pdz);
         if (pd > 0.35) {
           const step = dt * e.speed * 0.55;
-          const nx = clamp(e.x + (pdx / pd) * step, -WORLD_LIMIT, WORLD_LIMIT);
-          const nz = clamp(e.z + (pdz / pd) * step, -WORLD_LIMIT, WORLD_LIMIT);
-          if (!world.collide(nx, e.z, e.radius * 0.75)) e.x = nx;
-          if (!world.collide(e.x, nz, e.radius * 0.75)) e.z = nz;
+          const moved = walk(e, pdx, pdz, step);
           const targetRot = Math.atan2(pdx, pdz);
           e.rot += Math.atan2(Math.sin(targetRot - e.rot), Math.cos(targetRot - e.rot)) * Math.min(1, dt * 8);
-          e.moving = mix(e.moving, 0.55, Math.min(1, dt * 8));
+          e.moving = mix(e.moving, moved ? 0.55 : 0, Math.min(1, dt * 8));
           e.phase += dt * 7;
         } else {
           e.moving = mix(e.moving, 0, Math.min(1, dt * 6));
@@ -499,9 +572,19 @@ export function createEnemySystem(world, progression, callbacks) {
 
       const targetRot = Math.atan2(dx, dz);
       e.rot += Math.atan2(Math.sin(targetRot - e.rot), Math.cos(targetRot - e.rot)) * Math.min(1, dt * 10);
+      e.aiState = 'chase';
+
+      // Reposition instead of repeatedly attacking into a tree or pillar.
+      e.sightTimer -= dt;
+      if (!e.isBoss && dist <= e.attackRange && e.sightTimer <= 0) {
+        e.sightTimer = 0.16;
+        e.blocked = dist > 0.2 && !!world.tracePath(
+          e.x, e.z, dx / dist, dz / dist, dist - 0.2, { radius: e.kind === 'errante' ? 0.26 : 0.15 }
+        ).hitObstacle;
+      }
 
       if (e.kind === 'errante') {
-        if (dist <= e.attackRange && e.attackCD <= 0) {
+        if (!e.blocked && dist <= e.attackRange && e.attackCD <= 0) {
           e.aiState = 'windup';
           e.aiTimer = 0.58;
           telegraphs.push({
@@ -512,36 +595,27 @@ export function createEnemySystem(world, progression, callbacks) {
             t: 0,
             duration: 0.58,
           });
-        } else if (dist > 1.4) {
-          const step = dt * e.speed;
-          const nx = clamp(e.x + (dx / dist) * step, -WORLD_LIMIT, WORLD_LIMIT);
-          const nz = clamp(e.z + (dz / dist) * step, -WORLD_LIMIT, WORLD_LIMIT);
-          if (!world.collide(nx, e.z, e.radius * 0.75)) e.x = nx;
-          if (!world.collide(e.x, nz, e.radius * 0.75)) e.z = nz;
-          e.moving = mix(e.moving, 0.95, Math.min(1, dt * 8));
+        } else if (e.blocked || dist > 1.4) {
+          const moved = walk(e, dx, dz, dt * e.speed);
+          e.moving = mix(e.moving, moved ? 0.95 : 0, Math.min(1, dt * 8));
           e.phase += dt * 11;
+        } else {
+          e.moving = mix(e.moving, 0, Math.min(1, dt * 8));
+          e.phase += dt * 2.4;
         }
       } else if (e.kind === 'rachado' || e.kind === 'training') {
-        if (dist < e.preferredRange - 1.4) {
-          const step = dt * e.speed * 0.8;
-          const nx = clamp(e.x - (dx / dist) * step, -WORLD_LIMIT, WORLD_LIMIT);
-          const nz = clamp(e.z - (dz / dist) * step, -WORLD_LIMIT, WORLD_LIMIT);
-          if (!world.collide(nx, e.z, e.radius * 0.75)) e.x = nx;
-          if (!world.collide(e.x, nz, e.radius * 0.75)) e.z = nz;
-          e.moving = mix(e.moving, 0.7, Math.min(1, dt * 8));
-        } else if (dist > e.preferredRange + 1.5) {
-          const step = dt * e.speed;
-          const nx = clamp(e.x + (dx / dist) * step, -WORLD_LIMIT, WORLD_LIMIT);
-          const nz = clamp(e.z + (dz / dist) * step, -WORLD_LIMIT, WORLD_LIMIT);
-          if (!world.collide(nx, e.z, e.radius * 0.75)) e.x = nx;
-          if (!world.collide(e.x, nz, e.radius * 0.75)) e.z = nz;
-          e.moving = mix(e.moving, 0.8, Math.min(1, dt * 8));
+        if (e.blocked || dist > e.preferredRange + 1.5) {
+          const moved = walk(e, dx, dz, dt * e.speed);
+          e.moving = mix(e.moving, moved ? 0.8 : 0, Math.min(1, dt * 8));
+        } else if (dist < e.preferredRange - 1.4) {
+          const moved = walk(e, -dx, -dz, dt * e.speed * 0.8);
+          e.moving = mix(e.moving, moved ? 0.7 : 0, Math.min(1, dt * 8));
         } else {
           e.moving = mix(e.moving, 0.2, Math.min(1, dt * 6));
         }
         e.phase += dt * (e.moving > 0.3 ? 8.5 : 3.2);
 
-        if (dist <= e.attackRange && e.attackCD <= 0) {
+        if (!e.blocked && dist <= e.attackRange && e.attackCD <= 0) {
           e.aiState = 'windup';
           e.aiTimer = e.kind === 'training' ? 0.68 : 0.55;
         }
@@ -598,12 +672,12 @@ export function createEnemySystem(world, progression, callbacks) {
           }
         } else if (dist > 2.6) {
           const step = dt * (phase2 ? e.speed * 1.25 : e.speed);
-          const nx = clamp(e.x + (dx / dist) * step, -WORLD_LIMIT + 0.6, WORLD_LIMIT - 0.6);
-          const nz = clamp(e.z + (dz / dist) * step, -WORLD_LIMIT + 0.6, WORLD_LIMIT - 0.6);
-          if (!world.collide(nx, e.z, e.radius * 0.6)) e.x = nx;
-          if (!world.collide(e.x, nz, e.radius * 0.6)) e.z = nz;
-          e.moving = mix(e.moving, 0.9, Math.min(1, dt * 8));
+          const moved = walk(e, dx, dz, step);
+          e.moving = mix(e.moving, moved ? 0.9 : 0, Math.min(1, dt * 8));
           e.phase += dt * 7.5;
+        } else {
+          e.moving = mix(e.moving, 0, Math.min(1, dt * 8));
+          e.phase += dt * 2.4;
         }
       }
     }
@@ -670,6 +744,7 @@ export function createEnemySystem(world, progression, callbacks) {
     spawnBoss,
     spawnTrainingDummy,
     applyDamage,
+    interrupt,
     breakBossShell,
     update,
   };

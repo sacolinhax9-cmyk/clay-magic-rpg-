@@ -7,6 +7,10 @@ import { createEnemySystem } from './enemies.js';
 import { drawArticulatedEnemy } from './enemy_anim.js';
 import { createCombatSystem } from './combat.js';
 import { createUI } from './ui.js';
+import { createEnxerto } from './enxerto.js';
+import { loadCogumela } from './cogumela.js';
+import { createStage } from './stage.js';
+import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js';
 import { sfx } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,7 +30,13 @@ async function boot() {
     setStage('Construindo a Floresta dos Moldados…');
     const world = createWorld(renderer);
     const progression = createProgression();
-    const assets = await loadAllAssets(renderer, setStage);
+    const [assets, cogumela] = await Promise.all([
+      loadAllAssets(renderer, setStage), loadCogumela(renderer),
+    ]);
+    const usingCogumela = () => progression.state.character === 'cogumela';
+    let drawStage = null;
+    let action = null;
+    let meleePointer = null;
 
     const player = {
       x: 0,
@@ -134,6 +144,12 @@ async function boot() {
       onShake: triggerShake,
     });
 
+    const graft = createEnxerto(renderer, world, enemySys, progression, {
+      onNotice: txt => ui?.notice(txt),
+      onShake: triggerShake,
+      onFloatingText: (...args) => ui?.spawnFloatingText(...args),
+    });
+
     ui = createUI(progression, {
       onStatsChanged: () => {
         const maxHp = progression.getDerivedStats().maxHp;
@@ -159,6 +175,9 @@ async function boot() {
       },
       onResetSave: () => {
         progression.reset();
+        graft.reset();
+        combat.reset();
+        action = null;
         enemySys.populateForest();
         player.x = 0;
         player.z = 1.5;
@@ -224,33 +243,74 @@ async function boot() {
 
     function jump() {
       sfx.unlock();
-      if (combat.state.ultimate || ui.isModalOpen) return;
+      if (combat.state.ultimate || ui.isModalOpen || menu.isOpen) return;
       if (player.jump <= 0.02 && player.vy <= 0.05) {
         player.vy = 6.35;
         player.jump = 0.01;
         sfx.jump();
+        ui.flashSkill('jump');
       }
     }
 
-    // ---- BIND CONTROLS (PC + MOBILE + FULL SHORTCUTS) ----
-    function triggerSkill(id, fn) {
-      sfx.unlock();
-      if (ui.isModalOpen) return;
-      if (fn()) ui.flashSkill(id);
-    }
+    // ---- BIND CONTROLS (PC + MOBILE) ----
+    const menu = createCharacterMenu(hero => {
+      menu.close();
+      if (!hero || hero === progression.state.character) return;
+      progression.state.character = hero;
+      progression.save();
+      action = null;
+      sfx.upgrade();
+      ui.notice(HEROES[hero].name + ' · ' + HEROES[hero].type, 1500);
+    });
 
-    const skillBindings = [
-      ['spell', () => triggerSkill('spell', () => combat.castRasura(player))],
-      ['dash', () => triggerSkill('dash', () => combat.castDash(player, getMoveInputDir()))],
-      ['exile', () => triggerSkill('exile', () => combat.castExile(player))],
-      ['ultimate', () => triggerSkill('ultimate', () => combat.castColapso(player))],
-    ];
-    for (const [id, fn] of skillBindings) {
-      $(id).onpointerdown = (e) => {
-        e.preventDefault();
-        fn();
-      };
+    function openCharacters() {
+      if (ui.isModalOpen || menu.isOpen) return;
+      if (combat.state.ultimate || graft.state.garden) {
+        ui.notice(graft.state.garden ? 'Libere o Jardim com F antes de trocar.' : 'Aguarde o fim do Colapso.');
+        return;
+      }
+      sfx.unlock();
+      clearInput();
+      if (!drawStage) drawStage = createStage(renderer, assets, cogumela, world);
+      menu.open(progression.state.character);
     }
+    $('characters').onclick = openCharacters;
+
+    const mageSkills = {
+      melee: combat.castMelee, spell: combat.castRasura, dash: combat.castDash,
+      exile: combat.castExile, ultimate: combat.castColapso,
+    };
+    const durations = { melee: 0.35, spell: 0.55, dash: 0.32, exile: 0.5, ultimate: 0.82 };
+    const shortcuts = new Map(['spell', 'dash', 'exile', 'ultimate', 'melee'].map((id, i) => ['Digit' + (i + 1), id]));
+    function useSkill(id) {
+      if (ui.isModalOpen || menu.isOpen) return;
+      const dir = getMoveInputDir();
+      const ok = usingCogumela() ? graft.cast(id, player, dir) : mageSkills[id](player, dir);
+      if (ok) {
+        action = { id, progress: 0 };
+        ui.flashSkill(id);
+      }
+    }
+    for (const [id, key] of Object.entries(KEY_MAP)) {
+      shortcuts.set('Key' + key, id);
+      const button = $(id);
+      button.onpointerdown = e => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        sfx.unlock();
+        if (id === 'melee') {
+          meleePointer = e.pointerId;
+          button.setPointerCapture(e.pointerId);
+        }
+        useSkill(id);
+      };
+      // Keyboard and assistive activation of a focused button.
+      button.onclick = e => { if (e.detail === 0) useSkill(id); };
+    }
+    const melee = $('melee');
+    melee.onpointerup = melee.onpointercancel = melee.onlostpointercapture = e => {
+      if (meleePointer === e.pointerId) meleePointer = null;
+    };
     $('interact-btn').onpointerdown = (e) => {
       e.preventDefault();
       triggerInteract();
@@ -263,54 +323,58 @@ async function boot() {
 
     window.addEventListener('keydown', (e) => {
       sfx.unlock();
-      if (e.code === 'Escape' && ui.isModalOpen) {
-        ui.closeModals();
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (menu.isOpen) {
+        if (e.code === 'KeyP' && !e.repeat) menu.close();
+        if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+          e.preventDefault();
+          menu.select(e.code === 'ArrowLeft' ? 'mage' : 'cogumela');
+          $('equip').focus({ preventScroll: true });
+        }
         return;
       }
-      if (e.code === 'KeyM' && !e.repeat) {
-        if (ui.isModalOpen) ui.closeModals();
-        else ui.openAltar();
+      if (ui.isModalOpen) {
+        if (e.code === 'Escape' || (e.code === 'KeyM' && !e.repeat)) ui.closeModals();
         return;
       }
-      if (e.code === 'KeyV' && !e.repeat) {
-        $('btn-audio').click();
+      if (e.code === 'KeyP') {
+        if (!e.repeat) openCharacters();
         return;
       }
-      keys.add(e.code);
-      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') $('run').classList.add('active');
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
         e.preventDefault();
       }
-      if (e.repeat || ui.isModalOpen) return;
-      if (e.code === 'Space') {
-        jump();
-        ui.flashSkill('jump');
-      } else if (e.code === 'KeyQ' || e.code === 'Digit1') {
-        triggerSkill('spell', () => combat.castRasura(player));
-      } else if (e.code === 'KeyE' || e.code === 'Digit2') {
-        triggerSkill('dash', () => combat.castDash(player, getMoveInputDir()));
-      } else if (e.code === 'KeyR' || e.code === 'Digit3') {
-        triggerSkill('exile', () => combat.castExile(player));
-      } else if (e.code === 'KeyF' || e.code === 'Digit4') {
-        triggerSkill('ultimate', () => combat.castColapso(player));
-      } else if (e.code === 'KeyT' || e.code === 'Enter') {
+      if (e.repeat) return;
+      keys.add(e.code);
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') $('run').classList.add('active');
+      if (e.code === 'KeyM') {
+        clearInput();
+        ui.openAltar();
+      } else if (e.code === 'KeyV') $('btn-audio').click();
+      else if (e.code === 'KeyC') $('settings').click();
+      else if (e.code === 'Space') jump();
+      else if (shortcuts.has(e.code)) useSkill(shortcuts.get(e.code));
+      else if (e.code === 'KeyT' || e.code === 'Enter') {
+        if (e.code === 'Enter' && e.target.tagName === 'BUTTON') return;
         triggerInteract();
-      } else if (e.code === 'KeyC') {
-        $('settings').click();
       }
     });
-    window.addEventListener('keyup', (e) => {
+    window.addEventListener('keyup', e => {
       keys.delete(e.code);
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') $('run').classList.remove('active');
     });
-    window.addEventListener('blur', () => {
+    function clearInput() {
       keys.clear();
       run = false;
+      meleePointer = null;
       joyId = null;
-      joyX = 0;
-      joyY = 0;
+      joyX = joyY = 0;
+      drag = pinch = null;
+      zoomPointers.clear();
+      $('run').classList.remove('active');
       $('knob').style.transform = '';
-    });
+    }
+    window.addEventListener('blur', clearInput);
 
     const joy = $('joy');
     function setJoy(e) {
@@ -414,6 +478,13 @@ async function boot() {
       last = ms;
       const time = ms / 1000;
       renderer.resize();
+      if (menu.isOpen) {
+        drawStage(menu, time);
+        if (window.__game) window.__game.modalOpen = true;
+        requestAnimationFrame(frame);
+        return;
+      }
+      const mushroom = usingCogumela();
 
       const derived = progression.getDerivedStats();
 
@@ -496,9 +567,17 @@ async function boot() {
         }
 
         // Update combat & enemies
-        combat.update(dt, player);
+        if (action) {
+          action.progress += dt / durations[action.id];
+          if (action.progress >= 1) action = null;
+        }
+        combat.update(dt, player, !mushroom);
+        graft.update(dt, player, mushroom);
+        if (meleePointer !== null || keys.has('KeyJ') || keys.has('Digit5')) useSkill('melee');
         enemySys.update(dt, player, damagePlayer);
       }
+
+      const active = mushroom ? graft.state : combat.state;
 
       // Camera & screen shake
       shake = Math.max(0, shake - dt * 1.4);
@@ -587,7 +666,8 @@ async function boot() {
         if (!e.alive && !e.dying) continue;
         const sr = (e.isBoss ? 1.58 : 0.65) * (e.dying ? 1 + (1 - e.deathTimer / 0.56) * 0.4 : 1);
         renderer.draw(world.shadowMesh, mat(e.x, H(e.x, e.z) + 0.045, e.z, 0, sr, 1, sr), { shadow: 1 });
-        if (e.alive && e.id === combat.state.targetId) {
+        // Lock-on ring around current auto-selected target
+        if (e.alive && e.id === active.targetId) {
           const lr = e.radius * 1.45 + Math.sin(time * 6) * 0.06;
           renderer.draw(world.groundRingMesh, mat(e.x, H(e.x, e.z) + 0.08, e.z, time, lr, 1, lr), {
             glow: 0.95,
@@ -637,24 +717,26 @@ async function boot() {
         );
       }
 
-      // Player Character (Mage)
-      const bob = Math.abs(Math.sin(player.phase)) * 0.055 * player.moving;
-      const syPlayer = 1.62 * (1 - 0.02 * Math.cos(player.phase * 2) * player.moving);
-      gl.uniform1f(U.uAnim, Math.floor(player.phase * 12) / 12);
-      gl.uniform1f(U.uMove, player.moving);
-      renderer.draw(
-        assets.mage,
-        mat(player.x, player.y + bob, player.z, player.rot, 1.62, syPlayer, 1.62),
-        {
-          player: 1,
-          textured: 1,
-          hurt: player.hitFlash > 0 ? player.hitFlash / 0.4 : 0,
-          tint: [1.0, 0.35, 0.28],
-          tintAmt: player.hitFlash > 0 ? 0.65 : 0,
-          glow: player.invuln > 0.15 ? 0.25 : 0,
-          spec: 0.32,
-        }
-      );
+      if (mushroom) {
+        cogumela.draw(player, time, action?.id, action?.progress);
+      } else {
+        const swing = action?.id === 'melee' ? Math.sin(action.progress * PI) : 0;
+        const bob = Math.abs(Math.sin(player.phase)) * 0.055 * player.moving;
+        const height = 1.62 * (1 - 0.018 * Math.cos(player.phase * 2) * player.moving - swing * 0.06);
+        gl.uniform1f(U.uAnim, Math.floor(player.phase * 12) / 12);
+        gl.uniform1f(U.uMove, player.moving);
+        renderer.draw(assets.mage,
+          mat(player.x + Math.sin(player.rot) * swing * 0.18, player.y + bob,
+            player.z + Math.cos(player.rot) * swing * 0.18, player.rot + 0.92 * swing, 1.62, height, 1.62),
+          {
+            player: 1, textured: 1, spec: 0.32,
+            hurt: player.hitFlash > 0 ? player.hitFlash / 0.4 : 0,
+            tint: [1.0, 0.35, 0.28],
+            tintAmt: player.hitFlash > 0 ? 0.65 : 0,
+            glow: player.invuln > 0.15 ? 0.25 : 0,
+          }
+        );
+      }
 
       // Enemies (Crisp Articulated Clay Figurines with full limb animations & death collapse!)
       for (const e of enemySys.enemies) {
@@ -706,11 +788,12 @@ async function boot() {
 
       // Combat VFX
       combat.renderFX(time);
+      graft.renderFX(time);
 
       // Update HUD & floating 3D projections
       ui.setInteractPrompt(getInteractionContext());
-      ui.updateHUD(player, combat, enemySys);
-      ui.updateProjections(dt, vp, enemySys, combat.state.targetId);
+      ui.updateHUD(player, combat, enemySys, graft);
+      ui.updateProjections(dt, vp, enemySys, active.targetId);
 
       // FPS counter
       frames++;
@@ -723,7 +806,12 @@ async function boot() {
 
       // Telemetry hook for automated QA
       window.__game = {
-        version: 'Beta 0.7',
+        version: 'Beta 0.8',
+        character: progression.state.character,
+        impulse: graft.state.energy,
+        garden: graft.state.garden?.remaining || 0,
+        meleeCD: mushroom ? graft.state.cd.melee : combat.state.meleeCD,
+        targetHP: enemySys.enemies.find(e => e.id === active.targetId)?.hp ?? null,
         x: Number(player.x.toFixed(2)),
         y: Number(player.y.toFixed(2)),
         z: Number(player.z.toFixed(2)),
@@ -734,7 +822,7 @@ async function boot() {
         act: progression.state.quest.act,
         enemiesAlive: enemySys.enemies.filter((e) => e.alive).length,
         bossAlive: enemySys.enemies.some((e) => e.isBoss && e.alive),
-        castCount: combat.state.castCount,
+        castCount: active.castCount,
         dashCharges: combat.state.dashCharges,
         worldVertices: world.vertexCount,
         modalOpen: ui.isModalOpen,
@@ -743,7 +831,7 @@ async function boot() {
       const loading = $('loading');
       if (loading) {
         loading.remove();
-        ui.notice('Bem-vindo à Floresta dos Moldados! Converse com o Ancião (T) ou enfrente o Mago de Treino.', 4200);
+        ui.notice('Troque entre Mago e Cogumela em Personagens (P).', 3600);
       }
 
       requestAnimationFrame(frame);
