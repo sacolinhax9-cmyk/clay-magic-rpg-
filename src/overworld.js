@@ -1,6 +1,6 @@
 import { trailMargins } from './trail-art.js';
 import { decoratePost } from './inner-monuments.js';
-import { createNorth } from './north.js';
+import { createNorth } from './north.js?v=terra12';
 import { branch, ellipsoid } from './scenery.js';
 import { blank, crystal, tri, triCols } from './gl.js';
 import { color, createRng, identity, mix, smooth, TAU } from './math.js';
@@ -16,7 +16,7 @@ import {
   getOuterBiomes,
   outerBiomeInfluence,
   registerBiome,
-} from './biomes.js';
+} from './biomes.js?v=terra12';
 
 export {
   BIOME_DEFS,
@@ -134,8 +134,8 @@ export function outerHeight(x, z) {
 
 const grass = color('62a653');
 
-export function createOverworld(renderer, H, obstacles) {
-  const north = createNorth(renderer,H);
+export function createOverworld(renderer, H, obstacles, addBush, cuttablePillars) {
+  const north = createNorth(renderer,H,cuttablePillars);
   const chunks = new Map();
   const horizons = [];
   const rng = createRng(29913);
@@ -293,25 +293,39 @@ export function createOverworld(renderer, H, obstacles) {
   colors.clear();
 
   function rock(x, z, k = 0.8, hex = '9c927b', block = false) {
-    const b = chunk(x, z);
     const y = H(x, z);
     const yaw = rng.rnd(0, TAU);
-    if (x !== -8 || z !== -31) ellipsoid(b, x, y + 0.32 * k, z, k, 0.55 * k, 0.66 * k, hex, yaw, 8, 5);
-    if (block) obstacles.push([x, z, k * 0.74, 'outer-rock']);
+    const hidden=x===-8&&z===-31;
+    const build=b=>ellipsoid(b,x,y+.32*k,z,k,.55*k,.66*k,hex,yaw,8,5);
+    if(cuttablePillars&&!hidden){
+      const id=cuttablePillars.add(x,y,z,k*.74,k*.9,()=>{
+        const data=blank();data.scenery=true;build(data);return {data};
+      });
+      if(block)obstacles.push(Object.defineProperty([x,z,k*.74,'outer-rock'],'cutId',{value:id}));
+    }else{
+      if(!hidden)build(chunk(x,z));
+      if(block)obstacles.push([x,z,k*.74,'outer-rock']);
+    }
   }
 
   function post(x, z, size, hex) {
-    obstacles.push([x, z, 0.33, 'outer-post']);
+    const collider=[x,z,.33,'outer-post'];
+    obstacles.push(collider);
     if (Math.abs(x) === 4.4 && z === -27.2) return;
-    const y = H(x, z);
-    const b = chunk(x, z);
-    if (decoratePost(b,x,y,z,size,hex)) return;
-    for (const t of [.12,.82]) {
-      ellipsoid(b,x,y+t*size,z,.39,.1,.39,t<.5?'746173':hex,0,8,4);
-    }
-    branch(b, [x, y, z], [x, y + size, z], 0.35, 0.26, 'a49986', 8);
-    ellipsoid(b, x, y + size, z, 0.45, 0.16, 0.45, 'c4b29b', 0, 8, 5);
-    crystal(b, x, y + size + 0.09, z, 0.33, hex);
+    const y=H(x,z);
+    const build=b=>{
+      if(decoratePost(b,x,y,z,size,hex)) return;
+      for(const t of [.12,.82])ellipsoid(b,x,y+t*size,z,.39,.1,.39,t<.5?'746173':hex,0,8,4);
+      branch(b,[x,y,z],[x,y+size,z],.35,.26,'a49986',8);
+      ellipsoid(b,x,y+size,z,.45,.16,.45,'c4b29b',0,8,5);
+      crystal(b,x,y+size+.09,z,.33,hex);
+    };
+    if(cuttablePillars){
+      const id=cuttablePillars.add(x,y,z,.45,size+1.02,()=>{
+        const data=blank();data.scenery=true;build(data);return {data};
+      });
+      Object.defineProperty(collider,'cutId',{value:id});
+    }else build(chunk(x,z));
   }
 
   // 3. Inner-ring props (preserved from Beta 0.36)
@@ -325,6 +339,7 @@ export function createOverworld(renderer, H, obstacles) {
     const k = rng.rnd(0.65, 1.32);
     const region = regionAt(x, z);
     if (region === REGIONS.woods && i % 3 !== 0) {
+      const build=b=>{
       branch(b, [x, y, z], [x + 0.1, y + 2.15 * k, z], 0.26 * k, 0.12 * k, '896449', 7);
       for (let l = 0; l < 3; l++) {
         const a = (l * TAU) / 3;
@@ -342,14 +357,29 @@ export function createOverworld(renderer, H, obstacles) {
           6
         );
       }
-      obstacles.push([x, z, 0.28 * k, 'outer-tree']);
-    } else if (region === REGIONS.ridge && i % 3 !== 0) {
-      ellipsoid(b, x, y + 0.43 * k, z, 0.18 * k, 0.49 * k, 0.19 * k, 'f1d7ae', 0, 8, 5);
-      ellipsoid(b, x, y + 0.94 * k, z, 0.66 * k, 0.26 * k, 0.64 * k, i % 2 ? 'c57854' : 'b585be', 0, 12, 6);
-      for (let n = 0; n < 4; n++) {
-        const a = (n * TAU) / 4;
-        ellipsoid(b, x + Math.cos(a) * 0.33 * k, y + 1.15 * k, z + Math.sin(a) * 0.33 * k, 0.09 * k, 0.045 * k, 0.09 * k, 'ffdf9c', a, 6, 4);
+      };
+      if(cuttablePillars){
+        const id=cuttablePillars.add(x,y,z,k*.28,k*3.58,()=>{
+          const data=blank();data.scenery=true;build(data);return {data};
+        });
+        obstacles.push(Object.defineProperty([x,z,k*.28,'outer-tree'],'cutId',{value:id}));
+      }else{
+        build(b);
+        obstacles.push([x,z,k*.28,'outer-tree']);
       }
+    } else if (region === REGIONS.ridge && i % 3 !== 0) {
+      const build=b=>{
+        ellipsoid(b, x, y + 0.43 * k, z, 0.18 * k, 0.49 * k, 0.19 * k, 'f1d7ae', 0, 8, 5);
+        ellipsoid(b, x, y + 0.94 * k, z, 0.66 * k, 0.26 * k, 0.64 * k, i % 2 ? 'c57854' : 'b585be', 0, 12, 6);
+        for (let n = 0; n < 4; n++) {
+          const a = (n * TAU) / 4;
+          ellipsoid(b, x + Math.cos(a) * 0.33 * k, y + 1.15 * k, z + Math.sin(a) * 0.33 * k, 0.09 * k, 0.045 * k, 0.09 * k, 'ffdf9c', a, 6, 4);
+        }
+      };
+      if(cuttablePillars)cuttablePillars.add(x,y,z,.68*k,1.23*k,()=>{
+        const data=blank();data.scenery=true;build(data);return {data};
+      });
+      else build(b);
     } else {
       rock(x, z, k * 0.76, region === REGIONS.ruins ? 'a89ab2' : 'a59c84', i % 4 === 0);
     }
@@ -369,7 +399,7 @@ export function createOverworld(renderer, H, obstacles) {
   }
 
   // 4. Outer Biome Landmarks, Fast-Travel Kilns & Boss Arena Rings (declarative per biome!)
-  const landmarkCtx = { chunk, H, obstacles, rng };
+  const landmarkCtx = { chunk, H, obstacles, rng, addBush, cuttablePillars };
   for (const biome of BIOME_DEFS) {
     if (typeof biome.buildLandmarks === 'function') {
       const horizon = {...blank(), scenery:true};
@@ -420,6 +450,8 @@ export function createOverworld(renderer, H, obstacles) {
       i,
       obstacles,
       rng,
+      addBush,
+      cuttablePillars,
     });
   }
 

@@ -6,10 +6,11 @@ import { blank, vertex } from './gl.js';
 const { sin, cos, PI } = Math;
 const round = (x,p) => Math.sign(x)*Math.abs(x)**p;
 
-function sculpt(renderer,H,x,z,level) {
+function sculpt(H,x,z,level) {
   const b = blank(), indices = [];
   const base = H(x,z);
   b.scenery = true;
+  b.openCutMesh = true; // Segmented rock, ornaments and foliage are disconnected.
   const density = [1,.55,.29][level];
 
   // Open in v, periodic in u. The final ring can close onto the first
@@ -111,19 +112,28 @@ function sculpt(renderer,H,x,z,level) {
     fan(0,3.64+shift,.22,.81,8);
     fan(side*.3,.05,.19,.64,7);
   }
-  return renderer.mesh(b,indices);
+  return {data:b,indices};
 }
 
-export function createNorth(renderer,H) {
+export function createNorth(renderer,H,cuttablePillars) {
   const sites = [[-8,-31],[-4.4,-27.2],[4.4,-27.2]].map(([x,z])=>({x,z,level:2,meshes:[]}));
+  for(const site of sites)if(cuttablePillars){
+    const shelf=site.x===-8;
+    site.id=cuttablePillars.add(site.x,H(site.x,site.z),site.z,shelf?2.75:1.52,
+      shelf?3.35:site.x<0?5.44:4.31,()=>sculpt(H,site.x,site.z,site.level),true);
+  }
   return {
     draw(x,z) {
       for(const site of sites) {
         const d=Math.hypot(x-site.x,z-site.z);
-        if(d>76) continue;
+        if(d>76 || cuttablePillars?.active(site.id)) continue;
         // Hysteresis keeps identical silhouettes stable on the LOD boundaries.
         site.level=d<(site.level===0?15:12)?0:d<(site.level===2?28:32)?1:2;
-        const mesh = site.meshes[site.level] ??= sculpt(renderer,H,site.x,site.z,site.level);
+        let mesh=site.meshes[site.level];
+        if(!mesh){
+          const {data,indices}=sculpt(H,site.x,site.z,site.level);
+          mesh=site.meshes[site.level]=renderer.mesh(data,indices);
+        }
         renderer.draw(mesh,identity,{});
       }
     },

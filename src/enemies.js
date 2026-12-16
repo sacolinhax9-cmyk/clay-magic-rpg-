@@ -3,7 +3,7 @@ import { TAU, mix } from './math.js';
 import { H, PORTAL_POS, WORLD_LIMIT } from './world.js?v=029';
 import { REGIONS, getOuterBiomes } from './overworld.js?v=029';
 import { sfx } from './audio.js';
-import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=036';
+import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=terra08';
 
 const PROJ_POOL_SIZE = 64;
 const DROP_POOL_SIZE = 42;
@@ -530,6 +530,18 @@ export function createEnemySystem(world, progression, callbacks) {
     e.phase+=dt*(moved?10:3);
   }
 
+  function projectileWall(pr,x0,z0) {
+    // Check the occupied flight segment before the shared capture callback:
+    // a long frame cannot move a family shot through a wall into Dobra.
+    const dx=pr.x-x0,dz=pr.z-z0;
+    const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.12));
+    for(let i=1;i<=n;i++){
+      const t=i/n;
+      if(world.collide(x0+dx*t,z0+dz*t,pr.r*.6))return true;
+    }
+    return false;
+  }
+
   function update(dt, player, damagePlayer) {
     for (let i = telegraphs.length - 1; i >= 0; i--) {
       const tg = telegraphs[i];
@@ -575,6 +587,7 @@ export function createEnemySystem(world, progression, callbacks) {
             e.hp = e.maxHp;
             e.x = e.homeX;
             e.z = e.homeZ;
+            e.gravityHeld=false;e.gravityLift=0;
             e.stun = 0;
             e.cracks = 0;
             e.aiState = 'patrol';
@@ -609,6 +622,10 @@ export function createEnemySystem(world, progression, callbacks) {
       e.attackBlend = mix(e.attackBlend, targetAttack, Math.min(1, dt * 8));
       e.strikeBlend = mix(e.strikeBlend, targetStrike, Math.min(1, dt * 14));
 
+      if(e.gravityHeld){
+        e.moving=0;e.attackBlend*=Math.exp(-dt*11);e.strikeBlend=0;e.phase+=dt*5.8;
+        continue;
+      }
       if (e.farmGolem && (e.stun<=0 || e.titanReturning || !titan.valid(e,player))) {
         titan.update(e,player,dt,damagePlayer);
         continue;
@@ -996,6 +1013,7 @@ export function createEnemySystem(world, progression, callbacks) {
 
     for (const pr of projectiles) {
       if (!pr.active) continue;
+      const previousX=pr.x, previousZ=pr.z;
       pr.life += dt;
       pr.x += pr.vx * dt;
       pr.z += pr.vz * dt;
@@ -1004,11 +1022,12 @@ export function createEnemySystem(world, progression, callbacks) {
         (pr.owner?.zone && Math.hypot(pr.x-pr.owner.zone.x,pr.z-pr.owner.zone.z)>pr.owner.zone.r+.8) ||
         Math.abs(pr.x) > WORLD_LIMIT ||
         Math.abs(pr.z) > WORLD_LIMIT ||
-        world.collide(pr.x, pr.z, pr.r * 0.6)
+        projectileWall(pr,previousX,previousZ)
       ) {
         pr.active = false;
         continue;
       }
+      if(callbacks.onProjectileFlight?.(pr,player,previousX,previousZ))continue;
       if (Math.hypot(player.x - pr.x, player.z - pr.z) < pr.r + 0.45 && player.jump < 1.15) {
         damagePlayer(pr.damage, pr.x, pr.z);
         pr.active = false;

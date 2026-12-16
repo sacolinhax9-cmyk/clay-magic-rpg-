@@ -8,12 +8,14 @@ attribute vec3 aPos, aNorm, aColor;
 attribute vec2 aUV;
 uniform mat4 uVP, uModel;
 uniform vec4 uHeroBody, uMageHem;
+uniform vec3 uNinjaArmL,uNinjaArmR;
 uniform vec4 uHeroWalkBody;
-uniform float uHeroShoulder;
+uniform float uHeroShoulder,uStaffPose;
 uniform float uTitanSkin;
 uniform mat4 uTitanBones[24];
 uniform float uAnim, uMove, uPlayer, uAttack, uStrike, uHurt, uStun;
-varying mediump vec3 vN, vW, vColor, vLocal;
+varying mediump vec3 vN, vColor, vLocal;
+varying highp vec3 vW;
 varying mediump vec2 vUV;
 
 ${waistShader}
@@ -154,7 +156,9 @@ void main() {
       p.z += smoothstep(0.35, 0.55, abs(p.x)) * sin(uAnim + sign(p.x) * 1.57) * 0.06 * uMove;
     } else {
       // The cloth trails independently of the boots; the front clears the toe.
-      float hem=1.-smoothstep(.016,.34,aPos.y);
+      // Bind-space grip, shaft and star share a single pivot.
+      float grip=uStaffPose*smoothstep(.144,.195,-aPos.x)*smoothstep(.073,.125,aPos.z);
+      float hem=(1.-grip)*(1.-smoothstep(.016,.34,aPos.y));
       float front=smoothstep(-.015,.164,aPos.z);
       float behind=1.-smoothstep(-.125,.105,aPos.z);
       p.z-=hem*uMageHem.x*(.32+.68*behind);
@@ -162,14 +166,19 @@ void main() {
       p.y+=hem*(front*uMageHem.y+behind*uMageHem.w);
       float armW=smoothstep(.18,.43,abs(p.x))*smoothstep(.21,.34,p.y)*(1.-smoothstep(.63,.80,p.y));
       p.z-= armW * sin(uAnim+.17) * sign(p.x) * .096 * uMove;
-      float upper = smoothstep(.14,.51,p.y);
+      armW=max(grip,armW);
+      vec3 arm=mix(uNinjaArmL,uNinjaArmR,step(0.,aPos.x))*armW;
+      vec3 armHinge=mix(vec3(sign(aPos.x)*.19,.52,0.),vec3(-.23,.34,.155),grip);
+      p=waistRotate(p-armHinge,arm)+armHinge;
+      n=normalize(waistRotate(n,arm));
+      float upper = mix(smoothstep(.14,.51,p.y),.80,grip);
       n=normalize(waistRotate(n,uHeroBody.xyz*upper));
       p=waistPose(p,uHeroBody,upper);
-      if(aPos.y>.30){
+      if(aPos.y>.30||grip>0.){
         float ribs=smoothstep(.30,.56,aPos.y)*(1.-.26*smoothstep(.72,.96,aPos.y));
         float shoulders=smoothstep(.39,.57,aPos.y)*(1.-smoothstep(.67,.84,aPos.y));
         vec3 hinge=vec3(0.,.42,0.);
-        vec3 twist=uHeroWalkBody.xyz*ribs+vec3(0.,uHeroShoulder*shoulders,0.);
+        vec3 twist=uHeroWalkBody.xyz*mix(ribs,.52,grip)+vec3(0.,uHeroShoulder*shoulders,0.);
         p=waistRotate(p-hinge,twist)+hinge+vec3(uHeroWalkBody.w*ribs,0.,0.);
         n=normalize(waistRotate(n,twist));
       }
@@ -230,12 +239,17 @@ void main() {
 
 const FRAG_SRC = `
 precision mediump float;
-varying mediump vec3 vN, vW, vColor, vLocal;
+varying mediump vec3 vN, vColor, vLocal;
+varying highp vec3 vW;
 varying mediump vec2 vUV;
 uniform sampler2D uTex;
 uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha, uJelly, uFinish;
 uniform vec3 uEye, uTint, uFogColor;
 uniform vec2 uMageLegClip;
+uniform highp vec4 uClayCut;
+uniform highp vec3 uClayCutOffset;
+uniform highp vec4 uScenerySlice, uSceneryDepth, uScenerySideA, uScenerySideB;
+uniform highp vec4 uSceneryCut; // depth start, depth front, strength, half-width
 
 float hash(vec3 p) {
   vec3 q = mod(p, 64.0);
@@ -244,10 +258,29 @@ float hash(vec3 p) {
 
 void main() {
   if (uMageLegClip.y > .5 && vW.y > uMageLegClip.x) discard;
+  highp float cutDistance = dot(uClayCut.xyz, vW - uClayCutOffset) + uClayCut.w;
+  if(cutDistance < 0.) discard;
   if (uShadow > 0.5) {
     float a = 1.0 - smoothstep(0.12, 1.0, length(vUV * 2.0 - 1.0));
     gl_FragColor = vec4(0.13, 0.20, 0.13, a * 0.36);
     return;
+  }
+  float sceneryRim = 0.;
+  if (uSceneryCut.z > .002) {
+    highp vec4 world = vec4(vW, 1.);
+    highp float dep = dot(uSceneryDepth, world);
+    if (dep > uSceneryCut.x && dep < uSceneryCut.y) {
+      highp float side = min(dot(uScenerySideA, world), dot(uScenerySideB, world));
+      if (side > 0.) {
+        float tips = smoothstep(0., .22, float(side)) *
+          smoothstep(0., .35, float(min(dep-uSceneryCut.x,uSceneryCut.y-dep)));
+        float d = abs(float(dot(uScenerySlice,world)));
+        float chipped = .88 + .12*sin(vW.x*18.1+vW.y*31.3+vW.z*22.7);
+        float gap = tips*uSceneryCut.w*uSceneryCut.z*chipped;
+        if(d < gap) discard;
+        sceneryRim = (1.-smoothstep(0., .11+.045*uSceneryCut.z, d-gap))*tips*uSceneryCut.z;
+      }
+    }
   }
 
   vec3 n = normalize(vN);
@@ -323,7 +356,9 @@ void main() {
 
   float fog = smoothstep(42.0, 140.0, distance(uEye, vW));
   col = mix(col, uFogColor, fog * 0.85);
-  gl_FragColor = vec4(col, uAlpha);
+  float cutEdge = step(.5, dot(uClayCut.xyz,uClayCut.xyz)) * (1. - smoothstep(0.,.065,float(cutDistance)));
+  col = mix(col, mix(vec3(.65,.30,.16),vec3(1.,.88,.56),smoothstep(.12,.9,uSceneryCut.z)), sceneryRim*.92);
+  gl_FragColor = vec4(mix(col,vec3(.75,.91,1.),cutEdge*.88), uAlpha);
 }
 `;
 
@@ -369,9 +404,10 @@ export function createRenderer(canvas) {
   }
   const U = {};
   for (const k of [
-    'uVP', 'uModel', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
+    'uVP', 'uModel', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder','uStaffPose','uNinjaArmL','uNinjaArmR', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
     'uTex', 'uTextured', 'uShadow', 'uGlow',
-    'uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uFinish', 'uMageLegClip', 'uTitanSkin', 'uTitanBones[0]',
+    'uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uFinish', 'uMageLegClip', 'uClayCut', 'uClayCutOffset', 'uTitanSkin', 'uTitanBones[0]',
+    'uScenerySlice', 'uSceneryDepth', 'uScenerySideA', 'uScenerySideB', 'uSceneryCut',
   ]) {
     U[k] = gl.getUniformLocation(prog, k);
   }
@@ -463,10 +499,25 @@ export function createRenderer(canvas) {
 
   let lastFinish = 0;
   let lastMageLegClip = null, lastTitanSkin=false;
+  let cutShift=null;
+  function clayHalf(plane,sign,shift,drawHalf){
+    gl.uniform4f(U.uClayCut,...plane.map(x=>sign*x));
+    gl.uniform3fv(U.uClayCutOffset,shift);
+    cutShift=shift;
+    try { drawHalf(); } finally {
+      cutShift=null;
+      gl.uniform4f(U.uClayCut,0,0,0,0);
+      gl.uniform3f(U.uClayCutOffset,0,0,0);
+    }
+  }
   function draw(m, matrix, opts = {}) {
     if (drawingScenery) {
       gl.uniformMatrix4fv(landscape.model, false, matrix);
       return submit(m);
+    }
+    if (cutShift) {
+      matrix=Float32Array.from(matrix);
+      for(let i=0;i<3;i++)matrix[12+i]+=cutShift[i];
     }
     const finish = m.scenery ? 1 : opts.clayBoss ? 2 : 0;
     if (lastFinish !== finish) {
@@ -489,6 +540,9 @@ export function createRenderer(canvas) {
       gl.uniform4f(U.uMageHem,hem?.[0]||0,hem?.[1]||0,hem?.[2]||0,hem?.[3]||0);
       gl.uniform4f(U.uHeroWalkBody,walk?.[0]||0,walk?.[1]||0,walk?.[2]||0,walk?.[3]||0);
       gl.uniform1f(U.uHeroShoulder,opts.walkShoulder||0);
+      gl.uniform1f(U.uStaffPose,opts.staffPose?1:0);
+      for(const [u,a] of [[U.uNinjaArmL,opts.ninjaArms?.[0]],[U.uNinjaArmR,opts.ninjaArms?.[1]]])
+        gl.uniform3f(u,a?.pitch??0,a?.yaw??0,a?.roll??0);
     }
 
     gl.uniform1f(U.uAttack, opts.attack || 0);
@@ -553,7 +607,26 @@ export function createRenderer(canvas) {
     }
   }
 
-  return { gl, U, mesh, draw, instances, resize, beginScenery, endScenery, program: prog };
+  function endSceneryCut() {
+    gl.uniform4f(U.uSceneryCut,0,0,0,0);
+  }
+  function beginSceneryCut(data) {
+    if (!data) return endSceneryCut();
+    const {plane,depthPlane,sideA,sideB,range,strength=1,width=.085}=data;
+    if(![plane,depthPlane,sideA,sideB].every(p=>p?.length===4 && [...p].every(Number.isFinite)) ||
+       !range || !(range[1]>range[0]) || ![...range,strength,width].every(Number.isFinite))
+      return endSceneryCut();
+    function setPlane(location,p,normalise){
+      const len=normalise?(Math.hypot(p[0],p[1],p[2])||1):1;
+      gl.uniform4f(location,p[0]/len,p[1]/len,p[2]/len,p[3]/len);
+    }
+    setPlane(U.uScenerySlice,plane,true);
+    setPlane(U.uSceneryDepth,depthPlane,false);
+    setPlane(U.uScenerySideA,sideA,true);
+    setPlane(U.uScenerySideB,sideB,true);
+    gl.uniform4f(U.uSceneryCut,range[0],range[1],Math.min(1,Math.max(0,strength)),Math.min(.65,Math.max(.012,width)));
+  }
+  return { gl, U, mesh, draw, instances, beginScenery, endScenery, clayHalf, beginSceneryCut, endSceneryCut, resize, program: prog };
 }
 
 export const blank = () => ({ p: [], n: [], c: [], uv: [] });

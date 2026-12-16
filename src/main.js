@@ -1,31 +1,36 @@
+import {screenCut,launchCut,advanceCut,cutSection,propCutWindow,planeNear,CUT_SECONDS,LINE_CUT_COOLDOWN,LINE_CUT_BOSS_DAMAGE} from './ninja-line-cut.js?v=terra12';
+import {applyHeroStaffClip} from './hero-staff-transfer.js';
+import {loadNinjaHero} from './ninja-hero.js?v=terra12';
+import {NINJA_ATTACKS,NINJA_BUTTONS,ninjaTarget,takeNinjaContacts,ninjaDashOffset,NINJA_DASH_SECONDS,NINJA_DASH_COOLDOWN} from './ninja-combat.js?v=terra11';
 import { createFamilyFX } from './family-attacks.js';
-import { createTitanArenaFX } from './titan-arena-fx.js?v=036';
-import { createGravityOptics } from './gravity-optics.js?v=029';
+import { createTitanArenaFX } from './titan-arena-fx.js?v=terra08';
+import { createGravityOptics } from './gravity-optics.js?v=terra05';
 import { createGardenBloom } from './garden-bloom.js?v=029';
 import { createMageMotion } from './mage-motion.js';
 import { createSpellVFX } from './spell-vfx.js?v=029';
 import { takeoffSource, updateGait, updatePivot } from './locomotion.js';
-import { createNexusEffectModel, createNexus } from './nexus.js?v=034';
+import { createNexusEffectModel, createNexus } from './nexus.js?v=terra08';
+import { createNexusKitFX } from './nexus-kit-vfx.js?v=terra08';
 import { createOriginalNexus } from './nexus-original.js';
 import { createNexusCombo } from './nexus-combo.js';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective, smooth } from './math.js';
-import { createRenderer } from './gl.js?v=035';
-import { loadAllAssets } from './glb.js';
-import { ALTAR_POS, ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, createWorld } from './world.js?v=029';
-import { createProgression } from './progression.js?v=034';
-import { createTraining } from './training.js';
+import { createRenderer } from './gl.js?v=terra10';
+import {loadAllAssets,registerCutGLB} from './glb.js?v=terra12';
+import { ALTAR_POS, ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, createWorld } from './world.js?v=terra12';
+import { createProgression } from './progression.js?v=terra08';
+import { createTraining } from './training.js?v=terra08';
 import { MELEE_CONTACT } from './melee-pose.js';
 import { ACTION_DURATION, recoilAt } from './animation-preview.js';
-import { createEnemySystem } from './enemies.js?v=036';
+import { createEnemySystem } from './enemies.js?v=terra08';
 import { drawArticulatedEnemy } from './enemy_anim.js?v=029';
 import { createCombatSystem } from './combat.js?v=034';
 import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } from './dark-blades.js';
-import { createUI } from './ui.js?v=035';
+import { createUI } from './ui.js?v=terra08';
 import { createEnxerto } from './enxerto.js?v=034';
-import { loadCogumela } from './cogumela.js?v=033';
-import { createStage, makeShrine, SHRINE } from './stage.js?v=029';
-import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=034';
-import { ARENA_XP, REGIONS, atmosphereAt, getAllKilns, regionAt } from './overworld.js?v=029';
+import { loadCogumela } from './cogumela.js?v=terra08';
+import { createStage, makeShrine, SHRINE } from './stage.js?v=terra12';
+import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=terra12';
+import { ARENA_XP, REGIONS, atmosphereAt, getAllKilns, regionAt } from './overworld.js?v=terra08';
 import { createClimateSystem, createWeatherVFX } from './climate.js';
 import { createEnemyAuraVFX } from './enemy-vfx.js';
 import { createBiomeEnemyModels } from './biome-models.js';
@@ -34,6 +39,11 @@ import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.
 import { sfx } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
+// Start the published beta in the original clearing. Deep links are optional.
+const previewParams=new URLSearchParams(location.search);
+const ruinsPreview=previewParams.get('campo')==='ruinas';
+const arenaPreview = !ruinsPreview&&previewParams.get('arena')==='1'&&!previewParams.has('explorar');
+
 
 async function boot() {
   const canvas = $('game');
@@ -50,9 +60,13 @@ async function boot() {
     setStage('Construindo a Floresta dos Moldados…');
     const world = createWorld(renderer);
     const progression = createProgression();
+    if(previewParams.get('ninja')==='1')progression.state.character='ninja';
+    else if(previewParams.get('nexus')==='1')progression.state.character='nexus';
     const [assets, cogumela] = await Promise.all([
       loadAllAssets(renderer, setStage), loadCogumela(renderer),
     ]);
+    const mesaMatrix=mat(ALTAR_POS.x,H(ALTAR_POS.x,ALTAR_POS.z),ALTAR_POS.z,-.45,1.15,1.15,1.15);
+    const mesaCutId=registerCutGLB(world.cuttablePillars,assets.mesa,mesaMatrix);
     // Keep procedural biome models only as fallback if any sculpted Blender GLB fails to load
     const fallbackModels = createBiomeEnemyModels(renderer);
     for (const [k, rig] of Object.entries(fallbackModels)) {
@@ -60,7 +74,154 @@ async function boot() {
     }
     const usingCogumela = () => progression.state.character === 'cogumela';
     const usingNexus = () => progression.state.character === 'nexus';
+    const usingNinja = () => progression.state.character === 'ninja';
+    let ninjaHero=null,ninjaLoading=null,ninjaStatus='idle';
+    let ninjaCasts=0,ninjaContacts=0,dashCd=0,ninjaDashCount=0;
+    let cutAim=false,cutDrag=null,cutWave=null,cutCd=0,cutCamera=null,cutReports=null,cutHalves=new WeakMap();
+    const groundCuts=[];
+    world.bushes.attachCutRegistry?.(world.cuttablePillars);
+    const cutOverlay=$('ninja-cut-overlay');
+    const cutMarks=[...cutOverlay.querySelectorAll('line')],cutDots=[...cutOverlay.querySelectorAll('circle')];
+    function cutTrace(a,b){
+      cutOverlay.classList.toggle('hidden',!a);
+      if(!a)return;
+      for(const line of cutMarks)for(const [k,v] of Object.entries({x1:a[0],y1:a[1],x2:b[0],y2:b[1]}))line.setAttribute(k,v);
+      for(const [i,c] of cutDots.entries()){
+        c.setAttribute('cx',(i?b:a)[0]); c.setAttribute('cy',(i?b:a)[1]);
+      }
+    }
+    function setCutAim(active){
+      cutAim=active;
+      document.body.classList.toggle('ninja-cut-aim',active);
+      if(!active){
+        const id=cutDrag?.id;cutDrag=null;
+        if(id!=null&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+        cutTrace(null);
+      }
+    }
+    function castLineCut(a,b){
+      const cut=cutCamera&&screenCut(cutCamera.vp,canvas.getBoundingClientRect(),a,b);
+      if(!cut){cutTrace(null);ui.notice('Trace uma linha mais longa.',1800);return;}
+      setCutAim(false);
+      if($('center').textContent.startsWith('Corte Traçado ·'))$('center').classList.remove('show');
+      cutCd=LINE_CUT_COOLDOWN;
+      cutWave=launchCut(cut,cutCamera.eye,player);
+      cutReports={minor:0,boss:0,pillars:0,impacts:0,line:[...a,...b],order:[]};
+      ui.flashSkill('spell');sfx.tone(280,130,.23,'triangle',.11);
+    }
+    function cutJolt(c,force=.21){
+      if(c.lastJolt!=null&&c.age-c.lastJolt<.14)return;
+      c.lastJolt=c.age;cutReports.impacts++;
+      if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)triggerShake(force);
+    }
+    function updateLineCut(dt,time) {
+      if(!cutWave)return;
+      const c=cutWave, hit=cutReports, candidates=[];
+      for(const e of enemySys.enemies){
+        if(e.alive&&!(e.allyTime>0)&&!c.hit.has(e)){
+          const y=H(e.x,e.z)+(e.hopY||0)+(e.gravityLift||0);
+          candidates.push({enemy:e,x:e.x,y,z:e.z,height:e.scale*1.05,r:e.radius});
+        }
+      }
+      const prevDepth=c.depth;
+      const struck=advanceCut(c,dt,candidates);
+      const props=world.cuttablePillars.targets.filter(prop=>!world.cuttablePillars.active(prop.id));
+      const destructible=propCutWindow(c,prevDepth,props);
+      for(const t of [...struck,...destructible].sort((a,b)=>a.depth-b.depth)){
+        if(t.plane){
+          if(world.cuttablePillars.cut(t.id,t.plane,time)){
+            hit.pillars++;hit.order.push(['prop',t.depth,c.age]);cutJolt(c,.24);sfx.tone(112,52,.13,'triangle',.11);
+          }
+          continue;
+        }
+        const where=planeNear(c.plane,[t.x,t.y+t.height*.52,t.z]);
+        const e=t.enemy;
+        c.hit.add(e);
+        if(e.isBoss){
+          if(enemySys.applyDamage(e,LINE_CUT_BOSS_DAMAGE,{color:'#e0caff'})){
+            hit.boss++;hit.order.push(['boss',t.depth,c.age]);cutJolt(c,.28);sfx.playerHit();
+          }
+          continue;
+        }
+        const damage=e.kind==='training'&&training.stage()==='dodge'?Math.min(28,Math.max(0,e.hp-1)):e.hp;
+        if(!damage)continue;
+        enemySys.applyDamage(e,damage,{color:'#e0caff',tag:'Corte'});
+        if(!e.alive){
+          cutHalves.set(e,{plane:c.plane,born:time});
+          hit.minor++;hit.order.push(['minor',t.depth,c.age]);cutJolt(c,.18);sfx.playerHit();
+        }
+        trails.admit('nexus','impact',where.point,where.point,player.rot,1);
+      }
+      // The floor is continuous. Leave cut scars and small detached clay
+      // chips without making parts of the walkable world disappear/reform.
+      if(c.lastScarDepth==null||c.depth-c.lastScarDepth>.72){
+        const [a,b]=cutSection(c,c.depth);
+        const point=t=>a.map((v,i)=>mix(v,b[i],t));
+        let p=a,dp=p[1]-H(p[0],p[2]);
+        for(let i=1;i<=16;i++){
+          const q=point(i/16), dq=q[1]-H(q[0],q[2]);
+          if(dp*dq<=0){
+            const u=Math.abs(dp)/(Math.abs(dp)+Math.abs(dq)||1), x=mix(p[0],q[0],u), z=mix(p[2],q[2],u),y=H(x,z);
+            const last=c.lastScar,cx=last?.x??x,cz=last?.z??z, reach=Math.hypot(x-cx,z-cz);
+            const nx=c.plane[0],nz=c.plane[2];
+            groundCuts.push({x,z,y,dx:nx,dz:nz,len:reach<2.25?reach:.27,fromX:cx,fromZ:cz,born:time});
+            if(groundCuts.length>144)groundCuts.shift();
+            c.lastScar={x,z};c.lastScarDepth=c.depth;
+            if(!c.groundContact){c.groundContact=true;cutJolt(c,.15);}
+            break;
+          }
+          p=q;dp=dq;
+        }
+      }
+      if(c.age>=CUT_SECONDS)cutWave=null;
+    }
+    function drawLineCut() {
+      if(!cutWave)return;
+      const c=cutWave, step=c.depth-c.start, alpha=1-smooth(.925,1,c.age/CUT_SECONDS);
+      const mesh=combat.fxMesh;
+      gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+      const n=c.plane.slice(0,3);
+      const drawBlade=(d,thickness,color,brightness,width=1,shift=0)=>{
+        const [a,b]=cutSection(c,d),span=b.map((v,i)=>(v-a[i])*width*.5), mid=b.map((v,i)=>(v+a[i])*.5+n[i]*shift);
+        const t=c.vp;
+        renderer.draw(mesh,new Float32Array([...span,0,...n.map(v=>v*thickness),0,t[3]*thickness,t[7]*thickness,t[11]*thickness,0,...mid,1]),
+          {tint:color,tintAmt:1,glow:1.55,alpha:Math.max(0,alpha*brightness)});
+      };
+      // Bright thin head, layered wake and fragments left at past 3D depths.
+      for(let i=4;i>=1;i--){
+        const d=c.depth-i*1.08;
+        if(d>c.start)drawBlade(d,.13+i*.10,[.46,.22,1],.38/(i*.72+.3),1-i*.08,Math.sin(i*5+c.age*16)*i*.13);
+      }
+      drawBlade(c.depth,.29,[.68,.36,1],.55);
+      drawBlade(c.depth,.072,[.95,.95,1],.95);
+      for(let i=0;i<20;i++){
+        const d=c.depth-(i%6)*1.1-.2;
+        if(d<c.start)continue;
+        const [a,b]=cutSection(c,d),u=.08+.84*((i*.618)%1),scatter=(step%2+.4)*.38*Math.sin(i*7+c.age*14);
+        const zAxis=[c.vp[3],c.vp[7],c.vp[11]],spin=c.age*15+i;
+        const v=b.map((x,j)=>mix(a[j],x,u)+scatter*n[j]*Math.cos(spin)+zAxis[j]*scatter*Math.sin(spin));
+        renderer.draw(mesh,mat(...v,c.age*7+i,.085+(i%3)*.021,.075,.16),{tint:[.7,.48,1],tintAmt:1,glow:1.4,alpha:alpha*.66});
+      }
+      gl.depthMask(true);gl.disable(gl.BLEND);
+    }
+
+    function prepareNinja(){
+      if(ninjaLoading)return ninjaLoading;
+      ninjaStatus='loading';
+      ninjaLoading=loadNinjaHero(renderer).then(hero=>{
+        ninjaHero=hero;ninjaStatus='ready';
+        if(menu?.isOpen)menu.syncAvailability();
+      }).catch(e=>{
+        ninjaStatus='error';
+        console.warn('Ninja da Lua:',e);
+        if(usingNinja())progression.state.character='mage';
+        ui?.notice('Não consegui carregar o Ninja. Recarregue para tentar de novo.');
+      });
+      return ninjaLoading;
+    }
+    const drawNinja=(...args)=>ninjaHero?.draw(...args);
     const nexusEffects = createNexusEffectModel(renderer);
+    const nexusKitFX = createNexusKitFX(renderer,H,world);
     const mageMotion = createMageMotion(renderer,assets);
     const mobileFx=matchMedia('(pointer: coarse)').matches;
     const trails = createSpellVFX(renderer,mobileFx);
@@ -73,7 +234,7 @@ async function boot() {
       $('nexus-world-status').textContent=message;
     }
     const original = createOriginalNexus(renderer, assets, nexusMessage);
-    const shrine = makeShrine(renderer);
+    const shrine = makeShrine(renderer,world.cuttablePillars);
     let drawStage = null;
     let action = null;
     let meleeImpacts = 0;
@@ -84,10 +245,12 @@ async function boot() {
     });
     let meleePointer = null;
 
+    const startX = ruinsPreview ? REGIONS.ruins.x - 1.35 : arenaPreview ? REGIONS.arena.x : 0;
+    const startZ = ruinsPreview ? REGIONS.ruins.z + 4 : arenaPreview ? REGIONS.arena.z + 4.12 : 1.5;
     const player = {
-      x: 0,
-      z: 1.5,
-      y: H(0, 1.5),
+      x: startX,
+      z: startZ,
+      y: H(startX, startZ),
       vy: 0,
       jump: 0,
       rot: PI,
@@ -103,7 +266,7 @@ async function boot() {
     let shake = 0;
     let yaw = 0.25;
     let pitch = 0.40;
-    let dist = 8.6, titanFraming=0;
+    let dist = 8.6, titanFraming=0, meteorFraming=0;
     let targetYaw = yaw;
     let targetPitch = pitch;
     let targetDist = dist;
@@ -141,6 +304,7 @@ async function boot() {
         return;
       }
       arenaInside = false;
+      nexus.clearTransient();
       player.x = kiln.spawnX;
       player.z = kiln.spawnZ;
       player.y = world.groundHeight(player.x, player.z, H(player.x, player.z) + 1);
@@ -190,7 +354,9 @@ async function boot() {
       player.z = res.z;
 
       if (player.hp <= 0) {
+        action=null;
         nexusCombo.reset();
+        nexus.clearTransient();
         // Respawn safely at the Sculpting Altar with full HP (keeps RPG progress!)
         player.x = 0.5;
         player.z = 2.2;
@@ -204,8 +370,16 @@ async function boot() {
     }
 
     const levelNotice = ({levels,level,points}) => levels ? ` · Nível ${level}! +${points} pontos de atributo.` : '';
+    document.body.classList.toggle('arena-quick-preview', arenaPreview);
+    let previewOpening = arenaPreview;
     enemySys = createEnemySystem(world, progression, {
+      titanOpening: choices => {
+        if (!previewOpening || !choices.includes('titan-fissure')) return null;
+        previewOpening = false;
+        return 'titan-fissure';
+      },
       onNotice: (txt) => ui?.notice(txt),
+      onProjectileFlight: (pr,p,x,z) => usingNexus() && nexus.capture(pr,p,x,z),
       trainingActive:training.active,
       titanBoulderGrip,
       onTrainingDodge:()=>{if(training.dodge())ui?.notice('Boa esquiva! Agora use a habilidade indicada no objetivo.',2600);},
@@ -262,7 +436,11 @@ async function boot() {
       onFloatingText: (...args) => ui?.spawnFloatingText(...args),
     });
 
-    const nexus = createNexus(world, enemySys, progression, nexusEffects, text => ui?.notice(text),onImpact('nexus'));
+    const nexus = createNexus(world, enemySys, progression, nexusEffects, text => ui?.notice(text),
+      (x,z,radius,hitTarget,kind) => {if(radius>0&&kind!=='meteor')onImpact('nexus')(x,z,radius);
+        if(kind==='meteor')triggerShake(.36);
+        if(hitTarget?.kind==='training')training.skill('nexus','spell',true);
+      });
     const darkBlades = createDarkBladesSystem(enemySys, progression, {
       onNotice: (txt) => ui?.notice(txt),
       onShake: triggerShake,
@@ -328,6 +506,7 @@ async function boot() {
         combat.reset();
         darkBlades.state.cd = 0;
         darkBlades.state.active = null;
+        cutCd=0;dashCd=0;cutWave=null;groundCuts.length=0;cutReports=null;world.cuttablePillars.clear?.();cutHalves=new WeakMap();setCutAim(false);
         action = null;
         enemySys.populateForest();
         player.x = 0;
@@ -405,7 +584,7 @@ async function boot() {
 
     function jump() {
       sfx.unlock();
-      if (combat.state.ultimate || ui.isModalOpen || menu.isOpen || (usingNexus()&&!original.ready)) return;
+      if (combat.state.ultimate || ui.isModalOpen || menu.isOpen || (usingNexus()&&(!original.ready)) || (usingNinja()&&(cutAim||action?.hero==='ninja'))) return;
       if (!player.gaitAir && player.vy <= 0.05) {
         // Capture the grounded pose before marking the jump as active.
         player.takeoffFrom=takeoffSource(player);
@@ -427,7 +606,8 @@ async function boot() {
       nexusCombo.reset();
       sfx.upgrade();
       ui.notice(HEROES[hero].name + ' · ' + HEROES[hero].type, 1500);
-    }, hero => hero !== 'nexus' || original.ready);
+    }, hero => hero==='ninja'?!!ninjaHero:hero !== 'nexus' || original.ready);
+    if(usingNinja())prepareNinja();
 
     function openCharacters() {
       if (ui.isModalOpen || menu.isOpen) return;
@@ -437,7 +617,7 @@ async function boot() {
       }
       sfx.unlock();
       clearInput();
-      if (!drawStage) drawStage = createStage(renderer, assets, cogumela, world, drawNexus, mageMotion);
+      if (!drawStage) drawStage = createStage(renderer, assets, cogumela, world, drawNexus, mageMotion, drawNinja);
       menu.open(progression.state.character);
       if(usingNexus())tryEmbeddedNexus();
     }
@@ -513,6 +693,35 @@ async function boot() {
     function useSkill(id,contact=false,fromBuffer=false) {
       if(usingNexus()&&!original.ready)return;
       if (ui.isModalOpen || menu.isOpen) return;
+      if(usingNinja()){
+        const move=NINJA_BUTTONS[id];
+        if(!ninjaHero||!move||contact||explorer.open||action?.hero==='ninja')return;
+        if(id==='spell'){
+          if(cutAim){setCutAim(false);return;}
+          if(cutCd>0){ui.notice('Corte Traçado recarregando.',1200);return;}
+          if(freeLook)setFreeLook(false);
+          zoomPointers.clear();drag=null;pinch=null;yawVel=0;
+          setCutAim(true);ui.notice('Corte Traçado · arraste no cenário e solte.',2800);
+          return;
+        }
+        if(cutAim)return;
+        if(id==='dash'){
+          if(dashCd>0||player.gaitAir||player.jump>.04)return;
+          const dir=getMoveInputDir(), ax=dir?.ax??Math.sin(player.rot),az=dir?.az??Math.cos(player.rot);
+          player.rot=Math.atan2(ax,az);
+          player.vx=player.vz=0;
+          player.invuln=Math.max(player.invuln,.21);
+          dashCd=NINJA_DASH_COOLDOWN;ninjaDashCount++;
+          action={id:'ninjaDash',hero:'ninja',progress:0,elapsed:0,ax,az};
+          ui.flashSkill(id);sfx.noise(.135,.09,1400);return;
+        }
+        const enemy=ninjaTarget(world,player,enemySys.enemies);
+        if(enemy)player.rot=Math.atan2(enemy.x-player.x,enemy.z-player.z);
+        action={id:move,hero:'ninja',progress:0,elapsed:0,contactIndex:0};
+        ninjaCasts++;
+        ui.flashSkill(id);
+        return;
+      }
       if(id==='melee'&&!contact){
         const hero=progression.state.character;
         if(hero==='nexus'&&!fromBuffer)nexusCombo.press();
@@ -560,11 +769,8 @@ async function boot() {
         else if(f){tx=f.x;tz=f.z;}
         else if(hero==='cogumela'&&id==='ultimate'){const g=graft.state.garden||oldGarden;tx=g?.x??player.x;tz=g?.z??player.z;}
         else if(id==='melee'){tx=player.x+Math.sin(player.rot)*1.2;tz=player.z+Math.cos(player.rot)*1.2;}
-        if (!(hero==='cogumela'&&id==='exile') && customSkill?.id !== 'mil_laminas') trails.admit(hero,id,origin,[tx,H(tx,tz),tz],player.rot);
-        if(exercise&&id==='spell'){
-          const pulled=f&&Math.hypot(exercise.x-f.x,exercise.z-f.z)<=f.radius;
-          training.skill(hero,id,hero==='nexus'?pulled:exercise.hp<exerciseHP);
-        }
+        if (!(hero==='cogumela'&&id==='exile') && !(hero==='nexus'&&id!=='ultimate'&&id!=='melee') && customSkill?.id !== 'mil_laminas') trails.admit(hero,id,origin,[tx,H(tx,tz),tz],player.rot);
+        if(exercise&&id==='spell'&&hero!=='nexus')training.skill(hero,id,exercise.hp<exerciseHP);
         if(!contact)ui.flashSkill(id);
       }
     }
@@ -612,7 +818,7 @@ async function boot() {
     });
     if (freeLookBtn) freeLookBtn.onclick = () => { sfx.unlock(); setFreeLook(!freeLook); };
     window.addEventListener('mousemove', (e) => {
-      if (!freeLook || ui.isModalOpen || explorer.open || menu.isOpen) return;
+      if (!freeLook || cutAim || ui.isModalOpen || explorer.open || menu.isOpen) return;
       targetYaw -= e.movementX * 0.0042;
       targetPitch = clamp(targetPitch + e.movementY * 0.0032, 0.12, 1.15);
       manualCamCooldown = 1.6;
@@ -628,6 +834,7 @@ async function boot() {
     window.addEventListener('keydown', (e) => {
       sfx.unlock();
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if(e.code==='Escape'&&cutAim){setCutAim(false);return;}
       if (explorer.open) { if(e.code==='KeyB'&&!e.repeat)explorer.close();return; }
       if(e.code==='KeyB'&&!e.repeat&&!ui.isModalOpen&&!menu.isOpen){explorer.show();return;}
       if (menu.isOpen) {
@@ -746,6 +953,14 @@ async function boot() {
     canvas.oncontextmenu = (e) => e.preventDefault();
     canvas.onpointerdown = (e) => {
       sfx.unlock();
+      if(cutAim){
+        if(e.button!==0||cutDrag)return;
+        e.preventDefault();
+        canvas.setPointerCapture(e.pointerId);
+        cutDrag={id:e.pointerId,start:[e.clientX,e.clientY]};
+        cutTrace(cutDrag.start,cutDrag.start);
+        return;
+      }
       canvas.setPointerCapture(e.pointerId);
       zoomPointers.set(e.pointerId, [e.clientX, e.clientY]);
       if (zoomPointers.size === 1) {
@@ -760,6 +975,10 @@ async function boot() {
       }
     };
     canvas.onpointermove = (e) => {
+      if(cutAim){
+        if(cutDrag?.id===e.pointerId)cutTrace(cutDrag.start,[e.clientX,e.clientY]);
+        return;
+      }
       if (!zoomPointers.has(e.pointerId)) return;
       zoomPointers.set(e.pointerId, [e.clientX, e.clientY]);
       if (zoomPointers.size === 2) {
@@ -779,12 +998,18 @@ async function boot() {
       }
     };
     canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+      if(cutDrag?.id===e.pointerId){
+        const {start}=cutDrag;cutDrag=null;
+        if(e.type==='pointerup')castLineCut(start,[e.clientX,e.clientY]);else cutTrace(null);
+        return;
+      }
       zoomPointers.delete(e.pointerId);
       pinch = null;
       drag = zoomPointers.size === 1 ? [...zoomPointers.values()][0] : null;
     };
     canvas.onwheel = (e) => {
       e.preventDefault();
+      if(cutAim)return;
       targetDist = clamp(targetDist + e.deltaY * 0.0075, 4.0, 16.5);
     };
 
@@ -801,8 +1026,12 @@ async function boot() {
       last = ms;
       const time = ms / 1000;
       renderer.resize();
+      if(cutAim&&(!usingNinja()||ui.isModalOpen||explorer.open||menu.isOpen))setCutAim(false);
+      cutCd=Math.max(0,cutCd-dt);
+      dashCd=Math.max(0,dashCd-dt);
       if (menu.isOpen) {
         if(menu.preview==='nexus')tryEmbeddedNexus();
+        if(menu.preview==='ninja')prepareNinja();
         const previewFrame=drawStage(menu, time);
         if (window.__game) { window.__game.modalOpen = true; window.__game.preview=menu.preview; window.__game.previewMotion=menu.motion; window.__game.previewFrame=previewFrame; window.__game.originalNexus=original.ready&&!mobileNexus; window.__game.optimizedNexus=original.ready&&mobileNexus; window.__game.nexusStatus=nativeState; }
         requestAnimationFrame(frame);
@@ -810,10 +1039,11 @@ async function boot() {
       }
       const mushroom = usingCogumela();
       const isNexus = usingNexus();
+      const isNinja = usingNinja();
 
       const derived = progression.getDerivedStats();
 
-      if (!ui.isModalOpen && !explorer.open && (!isNexus || original.ready)) {
+      if (!ui.isModalOpen && !explorer.open && (!isNexus || original.ready) && (!isNinja || ninjaHero)) {
         if(isNexus)nexusCombo.update(dt);
         // Player movement
         let ix = joyX + (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
@@ -836,19 +1066,35 @@ async function boot() {
         const drive = pivot?.acceleration ?? 1, response = pivot?.speedResponse ?? sm;
         player.vx = mix(player.vx, wx * speed * drive, response);
         player.vz = mix(player.vz, wz * speed * drive, response);
-        if (combat.state.ultimate) {
+        if (combat.state.ultimate || (isNinja&&(action?.hero==='ninja'||cutAim))) {
           player.vx = 0;
           player.vz = 0;
           len = 0;
         }
 
         const oldX = player.x, oldZ = player.z;
+        if (action?.id==='ninjaDash') {
+          const previous=action.progress;
+          action.elapsed=Math.min(NINJA_DASH_SECONDS,action.elapsed+dt);
+          action.progress=action.elapsed/NINJA_DASH_SECONDS;
+          const d=ninjaDashOffset(action.progress)-ninjaDashOffset(previous);
+          if(action.blocked!==true&&d>0){
+            const steps=Math.max(1,Math.ceil(d/.065));
+            for(let k=0;k<steps;k++){
+              const x=clamp(player.x+action.ax*d/steps,-WORLD_LIMIT,WORLD_LIMIT);
+              const z=clamp(player.z+action.az*d/steps,-WORLD_LIMIT,WORLD_LIMIT);
+              const nextY=world.groundHeight(x,z,player.y);
+              if(world.collide(x,z,.29,player.y)||Math.abs(nextY-player.y)>.245){action.blocked=true;break;}
+              player.x=x;player.z=z;player.y=nextY;
+            }
+          }
+        }
         const nx = clamp(player.x + player.vx * dt, -WORLD_LIMIT, WORLD_LIMIT);
         const nz = clamp(player.z + player.vz * dt, -WORLD_LIMIT, WORLD_LIMIT);
         if (!world.collide(nx, player.z, 0.29, player.y)) player.x = nx;
         if (!world.collide(player.x, nz, 0.29, player.y)) player.z = nz;
 
-        if (len > 0.08 && action?.id!=='melee') {
+        if (len > 0.08 && action?.id!=='melee' && action?.hero!=='ninja') {
           const target = Math.atan2(wx, wz);
           const diff = Math.atan2(Math.sin(target - player.rot), Math.cos(target - player.rot));
           player.rot += pivot?.rotation ?? diff * sm;
@@ -906,10 +1152,26 @@ async function boot() {
         } else if (arenaInside && arenaDistance>REGIONS.arena.r+.55) {
           arenaInside=false;
         }
+        world.bushes.update(player,dt);
         explorer.updateRegion();
         climate.update(dt, player);
         // Update combat & enemies
-        if (action) {
+        if(action?.id==='ninjaDash'){
+          if(action.progress>=1)action=null;
+        }else if(action?.hero==='ninja'){
+          const attack=NINJA_ATTACKS[action.id];
+          for(const i of takeNinjaContacts(action,dt)){
+            meleeImpacts++;ninjaContacts++;
+            const enemy=ninjaTarget(world,player,enemySys.enemies,attack.reach[i],true);
+            if(enemy){
+              enemySys.applyDamage(enemy,attack.damage[i]*(derived.meleeDamageMult??derived.damageMult),{color:'#dcf5ff'});
+              if(enemy.kind==='training')training.skill('ninja','melee',true);
+              sfx.playerHit();triggerShake(.075);
+              const point=[enemy.x,H(enemy.x,enemy.z)+1,enemy.z];trails.admit('nexus','impact',point,point,0,1);
+            }
+          }
+          if(action.progress>=1)action=null;
+        }else if (action) {
           action.progress += dt / durations[action.id];
           if(action.id==='melee'&&!action.hit&&action.progress>=MELEE_CONTACT){
             action.hit=true;
@@ -917,7 +1179,7 @@ async function boot() {
           }
           if (action.progress >= 1) action = null;
         }
-        combat.update(dt, player, !mushroom && !isNexus);
+        combat.update(dt, player, !mushroom && !isNexus && !isNinja);
         darkBlades.update(dt, player);
         nexus.update(dt, player, isNexus);
         trails.update(dt);
@@ -929,8 +1191,9 @@ async function boot() {
         }
         if(isNexus){
           if(nexusCombo.pending)useSkill('melee',false,true);
-        }else if (meleePointer !== null || keys.has('KeyJ') || keys.has('Digit5')) useSkill('melee');
+        }else if (!isNinja && (meleePointer !== null || keys.has('KeyJ') || keys.has('Digit5'))) useSkill('melee');
         enemySys.update(dt, player, damagePlayer);
+        if(isNinja)updateLineCut(dt,time);else cutWave=null;
       }
 
       const active = mushroom ? graft.state : isNexus ? nexus.state : combat.state;
@@ -991,8 +1254,12 @@ async function boot() {
       // The portrait boss bar overlaps raised hands at some zoom levels.
       // Fade it briefly during the lift; the ground warning remains visible.
       $('boss-panel').style.opacity=titanFraming>.015?String(1-.97*smooth(.18,.84,titanFraming)):'';
-      const shotDist=dist+2.3*titanFraming;
-      camY = mix(camY, player.y + 1.18 + 1.25 * titanFraming + (nearBigBoss ? 0.45 : 0), 1 - Math.exp(-dt * 11));
+      const meteorCue=nexus.state.fields.find(f=>f.id==='spell');
+      const facingMeteor=meteorCue?((-Math.sin(yaw)*(meteorCue.x-camX)-Math.cos(yaw)*(meteorCue.z-camZ))/Math.max(1,Math.hypot(meteorCue.x-camX,meteorCue.z-camZ))):0;
+      const wantMeteor=meteorCue?smooth(0,.23,meteorCue.t)*(1-smooth(1.4,2.03,meteorCue.t))*smooth(.18,.70,facingMeteor):0;
+      meteorFraming=mix(meteorFraming,wantMeteor,1-Math.exp(-dt*9));
+      const shotDist=dist+2.3*titanFraming+(canvas.width<canvas.height?3.05:2.2)*meteorFraming;
+      camY = mix(camY, player.y + 1.18 + 1.25 * titanFraming + 1.32*meteorFraming + (nearBigBoss ? 0.45 : 0), 1 - Math.exp(-dt * 11));
       const lookY = camY;
       const rawEyeX = camX + Math.sin(yaw) * Math.cos(pitch) * shotDist + sx;
       const rawEyeZ = camZ + Math.cos(yaw) * Math.cos(pitch) * shotDist;
@@ -1003,6 +1270,7 @@ async function boot() {
         rawEyeZ,
       ];
       const vp = mul(perspective(PI / 3, canvas.width / canvas.height, 0.1, 315), look(eye, [camX, lookY, camZ]));
+      cutCamera={vp,time,eye};
 
       // Smooth per-biome sky & fog atmosphere blending
       const targetAtmo = atmosphereAt(camX, camZ);
@@ -1038,26 +1306,35 @@ async function boot() {
         return true;
       };
 
-      // Static forest terrain & props (classic massinha look, frustum-culled!)
+      // Only a confirmed physical split removes scenery. An uncut mesh
+      // never displays a fake slit while the spell passes through its bounds.
       renderer.beginScenery(vp,eye,curFog,curSky);
       world.overworld.setViewDir?.(camFwdX, camFwdZ);
       world.overworld.draw(camX, camZ);
+      world.cuttablePillars?.draw(time,isVisibleXZ,'originals');
+
       const nearCore = Math.max(Math.abs(camX), Math.abs(camZ)) < 52;
       if (nearCore) {
         renderer.draw(world.sceneMesh, identity, {});
         world.grove.draw(camX,camZ);
       }
       renderer.endScenery();
+      const activeHole=nexus.state.fields.find(f=>f.id==='ultimate');
+      document.body.classList.toggle('horizon-active',!!activeHole);
+      world.bushes.draw(time,isVisibleXZ,camX,camZ,activeHole);
+
       if (nearCore) {
 
         // Blender-sculpted Central Sculpting Table / Kiln Altar
-        const altarY = H(ALTAR_POS.x, ALTAR_POS.z);
-        renderer.draw(
+        if(!world.cuttablePillars.active(mesaCutId))renderer.draw(
           assets.mesa,
-          mat(ALTAR_POS.x, altarY, ALTAR_POS.z, -0.45, 1.15, 1.15, 1.15),
+          mesaMatrix,
           { glow: 0.12 + Math.sin(time * 4.5) * 0.05, spec: 0.35 }
         );
 
+      }
+      world.cuttablePillars?.draw(time,isVisibleXZ,'debris');
+      if (nearCore) {
         // Blender-sculpted Elder NPC (Ancião Moldado)
         const elderY = H(ELDER_POS.x, ELDER_POS.z);
         const elderRot = Math.atan2(player.x - ELDER_POS.x, player.z - ELDER_POS.z);
@@ -1182,23 +1459,38 @@ async function boot() {
       player.motionRecoil=player.hitFlash>0?recoilAt(.4-player.hitFlash):0;
       player.poseGround=world.groundHeight;
       if (nearCore) shrine(time);
-      if (isNexus) {
-        drawNexus(player,time,action?.id,action?.progress,vp,eye);
+      const staffAction=action?.id;
+      const renderedPlayer=isNinja?player:applyHeroStaffClip(player,time,staffAction,action?.progress,progression.state.character);
+      if (isNinja) {
+        drawNinja(player,time,action?.id,action?.progress);
+      } else if (isNexus) {
+        drawNexus(renderedPlayer,time,action?.id,action?.progress,vp,eye);
       } else if (mushroom) {
-        cogumela.draw(player, time, action?.id, action?.progress);
+        cogumela.draw(renderedPlayer, time, action?.id, action?.progress);
       } else {
-        mageMotion(player,time,action?.id,action?.progress);
+        mageMotion(renderedPlayer,time,action?.id,action?.progress);
       }
 
       // Visible Enemies Only (Frustum & Distance Culled — huge FPS win!)
       for (const e of visibleEnemies) {
         const rig = assets[e.meshKey] || assets.errante;
-        if (e.farmGolem && arenaTitan) drawArenaTitan(renderer,arenaTitan,e,time);
-        else drawArticulatedEnemy(renderer, rig, e, time);
+        const pose=e.gravityLift>0?{...e,hopY:(e.hopY||0)+e.gravityLift}:e;
+        if (e.farmGolem && arenaTitan) drawArenaTitan(renderer,arenaTitan,pose,time);
+        else {
+          const split=e.dying&&cutHalves.get(e);
+          if(split){
+            const age=clamp(time-split.born,0,.56),gap=.53*smooth(0,.42,age);
+            for(const sign of [-1,1]){
+              const shift=split.plane.slice(0,3).map(n=>n*sign*gap);
+              shift[1]+=.09*Math.sin(age*8)-.75*age*age;
+              renderer.clayHalf(split.plane,sign,shift,()=>drawArticulatedEnemy(renderer,rig,{...pose,dying:false,moving:0,attackBlend:0,strikeBlend:0},split.born));
+            }
+          }else drawArticulatedEnemy(renderer,rig,pose,time);
+        }
         if (e.dying) continue;
 
         // Dizzy golden stars orbiting stunned enemy head
-        if (e.stun > 0) {
+        if (e.stun > 0 && !e.gravityHeld) {
           for (let s = 0; s < 3; s++) {
             const sa = time * 5.2 + (s * TAU) / 3;
             const sr = e.radius * 0.85;
@@ -1240,14 +1532,37 @@ async function boot() {
         );
       }
 
+      // Clay chips lift out of the etched ground and settle alongside it.
+      for(const [i,mark] of groundCuts.entries()){
+        if(!isVisibleXZ(mark.x,mark.z,43,5))continue;
+        const {x,z,y,dx,dz,len,fromX,fromZ,born}=mark,age=Math.min(.7,Math.max(0,time-born));
+        const useLink=Math.hypot(x-fromX,z-fromZ)<2.25&&len>.075;
+        const sx=useLink?(x+fromX)/2:x,sz=useLink?(z+fromZ)/2:z;
+        const angle=useLink?Math.atan2(z-fromZ,-(x-fromX)):Math.atan2(dz,dx)+Math.PI/2;
+        renderer.draw(combat.fxMesh,mat(sx,H(sx,sz)+.012,sz,angle,len*.61+.16,.018,.083),
+          {tint:[.30,.15,.11],tintAmt:1});
+        if(i<groundCuts.length-28)continue;
+        for(const side of [-1,1]){
+          const px=x+dx*side*(.13+age*.19),pz=z+dz*side*(.13+age*.19);
+          const py=H(px,pz)+.055+Math.max(0,1.7*age-2.8*age*age);
+          renderer.draw(combat.fxMesh,mat(px,py,pz,angle+side*.72*age,.12,.062,.085),
+            {tint:[.64,.37,.23],tintAmt:.85});
+        }
+      }
       // Combat VFX
+      drawLineCut();
       combat.renderFX(time);
       graft.renderFX(time);
       blooms.render();
       const focus=[camX,lookY,camZ];
-      const lensCount=optics.render(vp,eye,focus,nexus.state.fields,time);
+      const singularities=nexus.state.fields.filter(f=>f.id==='ultimate');
+      const lensCount=optics.render(vp,eye,focus,singularities,time);
       if(!lensCount)nexus.renderFX(time);
-      trails.render(vp,eye,focus,nexus.state.fields,graft.state.garden);
+      if(nexus.state.portal||nexus.state.fold||nexus.state.fields.length||nexus.state.reflected.length||nexus.state.bursts?.length){
+        gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+        nexusKitFX(nexus.state,player,time);gl.disable(gl.BLEND);
+      }
+      trails.render(vp,eye,focus,singularities,graft.state.garden);
       darkBladesVFX.render(vp, darkBlades, time);
       enemyVFX.render(vp, visibleEnemies, camX, camZ, eye, time, H);
       weatherVFX.render(vp, camX, lookY, camZ, eye, time, H);
@@ -1255,6 +1570,14 @@ async function boot() {
       // Update HUD & floating 3D projections
       ui.setInteractPrompt(getInteractionContext());
       ui.updateHUD(player, combat, enemySys, graft, nexus, darkBlades, climate);
+      if(isNinja){
+        const btn=$('spell'), label=btn.querySelector('small');
+        btn.classList.toggle('cut-armed',cutAim);
+        if(label)label.textContent=cutAim?'Solte para cortar':cutCd>0?Math.ceil(cutCd)+' s':'';
+        btn.setAttribute('aria-pressed',String(cutAim));
+        const dashLabel=$('dash').querySelector('small');
+        if(dashLabel)dashLabel.textContent=dashCd>0?Math.ceil(dashCd)+' s':'';
+      }
       if(training.active()){
         $('quest-act').textContent=training.stage()==='dodge'?'TREINO 1/2 · ESQUIVA':'TREINO 2/2 · HABILIDADE';
         $('quest-obj').textContent=training.hint(progression.state.character);
@@ -1274,12 +1597,12 @@ async function boot() {
       // Telemetry hook for automated QA
       const fightTitan=enemySys.enemies.find(e=>e.alive&&e.farmGolem);
       window.__game = {
-        version: 'Beta 0.36', titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
+        version: 'Beta 0.37 · Terra Viva', cutAim,cutCd,cutReports,ninjaDashCount,dashCd,shake,brokenProps:world.cuttablePillars.brokenCount,fallenProps:world.cuttablePillars.fallenCount,groundScars:groundCuts.length,cutTravel:cutWave?{age:cutWave.age,depth:cutWave.depth}:null,horizonBursts:nexus.state.bursts?.length??0,ninjaStatus,ninjaReady:!!ninjaHero,ninjaCasts,ninjaContacts,ninjaAction:action?.hero==='ninja'?action.id:null,renderedStaffClip:renderedPlayer.ninja?.clip??null, orbitingCount:[...nexus.state.orbiting].filter(e=>e.gravityHeld&&e.alive).length, portalRemaining:nexus.state.portal?.remaining??0, foldCaptured:nexus.state.fold?.captured.length??0,foldCd:nexus.state.cd.exile,foldPayload:nexus.state.fold?.captured.map(b=>b.kind??'bolt')??[], reflectedBolts:nexus.state.reflected.length, bushContacts:world.bushes.events,bushesMoving:world.bushes.active, titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
         region: regionAt(player.x,player.z).name, arenaXP: progression.state.arenaXp, playerLevel: progression.playerXP.level, totalXP: progression.playerXP.totalXp, playerPoints: progression.playerXP.pointsAvailable,
         farmGolemAlive: enemySys.enemies.some(e=>e.farmGolem&&e.alive), mapOpen:explorer.open,
         meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,
         titanArena:fightTitan?{x:fightTitan.x,z:fightTitan.z,hp:fightTitan.hp,engaged:!!fightTitan.titanEngaged,returning:!!fightTitan.titanReturning}:null,
-        titanAttacks:(enemySys.titanAttacks??[]).map(a=>({kind:a.kind,phase:a.phase,x:a.x,z:a.z,locked:!!a.locked,projectile:!!a.projectile,cue:a.kind==='titan-boulder'?(a.phase!=='windup'?a.phase:a.progress<.36?'reach':a.progress<.46?'grip':a.progress<.80?'lift':'throw'):a.phase,origin:a.launch??null})),
+        titanAttacks:(enemySys.titanAttacks??[]).map(a=>({kind:a.kind,phase:a.phase,x:a.x,z:a.z,locked:!!a.locked,projectile:!!a.projectile,rockState:a.boulderStopped??null,cue:a.kind==='titan-boulder'?(a.phase!=='windup'?a.phase:a.progress<.36?'reach':a.progress<.46?'grip':a.progress<.80?'lift':'throw'):a.phase,origin:a.launch??null})),
         danger:enemySys.telegraphs.map(t=>[t.x,t.z,t.r,t.t,t.duration,!!t.training]),
         pivotAge:player.pivot?.age??null, pivotSupport:player.pivot?.side??null, facing:player.rot,
         gravityLenses:lensCount, gravityPixels:optics.copiedPixels,
@@ -1315,7 +1638,7 @@ async function boot() {
       const loading = $('loading');
       if (loading) {
         loading.remove();
-        ui.notice('Abra o Santuário pelo botão Personagens ou pela entrada na floresta.', 3600);
+        if(!arenaPreview)ui.notice('Abra o Santuário pelo botão Personagens ou pela entrada na floresta.', 3600);
       }
 
       requestAnimationFrame(frame);

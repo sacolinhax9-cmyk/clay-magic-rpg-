@@ -49,7 +49,8 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
   let choices=Object.keys(defs).filter(k=>d>=defs[k].range[0]&&d<=defs[k].range[1]);
   if(choices.length>1)choices=choices.filter(k=>k!==e.titanLastMove);
   if(!choices.length)return;
-  const kind=choices[Math.min(choices.length-1,Math.floor(cap(rng())*choices.length))];
+  const opening=callbacks.titanOpening?.(choices);
+  const kind=choices.includes(opening)?opening:choices[Math.min(choices.length-1,Math.floor(cap(rng())*choices.length))];
   e.titanLastMove=kind;
   const enraged=e.hp<=e.maxHp*.5;
   e.aiState='windup';
@@ -139,11 +140,29 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
     const g=positionAtGrip(e,a,1);
     a.launch={x:g.x,y:g.y,z:g.z};
    }
-   if(a.t>=a.windup&&a.t<a.release){
-    const src=a.launch, x=mix(src.x,a.toX,p),z=mix(src.z,a.toZ,p);
-    a.projectile={x,y:mix(src.y,H(a.toX,a.toZ)+.46,p)+Math.sin(Math.PI*p)*2.55,z,rotation:p*5.6};
-   } else a.projectile=null;
-   if(crossedImpact){
+   // Windup/dig and ground shockwaves are not free projectiles. Only the
+   // detached rock can be swept by Dobra, even on the final landing frame.
+   if(active&&!a.boulderStopped){
+    const src=a.launch, u=cap((a.t-a.windup)/(a.release-a.windup));
+    const old=a.projectile??src;
+    const x=mix(src.x,a.toX,u), z=mix(src.z,a.toZ,u);
+    const y=mix(src.y,H(a.toX,a.toZ)+.46,u)+Math.sin(Math.PI*u)*2.55;
+    const lr=Math.max(1,Math.ceil(Math.hypot(x-old.x,z-old.z)/.12));
+    for(let i=1;i<=lr;i++){
+      const q=i/lr;
+      if(world.collide(mix(old.x,x,q),mix(old.z,z,q),.44,mix(old.y,y,q))){
+        a.boulderStopped='wall';a.projectile=null;break;
+      }
+    }
+    if(!a.boulderStopped){
+      const rock={active:true,kind:'titan-boulder',owner:e,x,y,z,previousY:old.y,
+        r:.78,damage:a.damage,color:[.74,.42,.24],vx:(a.toX-src.x),vz:(a.toZ-src.z),rotation:u*5.6};
+      if(callbacks.onProjectileFlight?.(rock,player,old.x,old.z)){
+        a.boulderStopped='captured';a.projectile=null;
+      } else a.projectile=crossedImpact?null:rock;
+    }
+   }
+   if(crossedImpact&&!a.boulderStopped){
     effect(a.toX,a.toZ,a.r,.36);
     if(Math.hypot(player.x-a.toX,player.z-a.toZ)<=a.r)hit(a,player,damagePlayer);
    }

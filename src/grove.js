@@ -82,12 +82,27 @@ function model(type,variant,lod) {
 export function createGrove(renderer) {
   const sites=[], groups=new Map();
   return {
-    add(type,x,y,z,k,variant) {
-      sites.push({type,x,z,variant,level:2,matrix:mat(x,y,z,0,k)});
+    add(type,x,y,z,k,variant,registry,radius,height) {
+      const site={type,x,z,variant,level:2,matrix:mat(x,y,z,0,k),registry};
+      sites.push(site);
+      if(!registry) return;
+      // Register the exact displayed LOD in world space. A broken instance
+      // vanishes from its batch and the normal debris pass takes over.
+      site.id=registry.add(x,y,z,radius,height,()=>{
+        const data=model(type,variant,site.level);
+        for(let j=0;j<data.p.length;j+=3) {
+          data.p[j]=x+k*data.p[j];
+          data.p[j+1]=y+k*data.p[j+1];
+          data.p[j+2]=z+k*data.p[j+2];
+        }
+        return {data};
+      },true);
+      return site.id;
     },
     draw(x,z) {
       for(const group of groups.values()) group.instances.length=0;
       for(const site of sites) {
+        if(site.registry?.active(site.id)) continue;
         const d=Math.hypot(site.x-x,site.z-z);
         if(d>54 || (site.type==='fern' && d>24)) continue;
         site.level=d<(site.level===0?10:8)?0:d<(site.level===2?18:21)?1:2;

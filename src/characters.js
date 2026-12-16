@@ -1,10 +1,21 @@
-import { NEXUS_SKILLS } from './nexus.js?v=034';
+import { NEXUS_SKILLS } from './nexus.js?v=terra08';
 import { COGUMELA_SKILLS } from './enxerto.js?v=034';
 import { getCustomSkillForSlot, getHeroEquippedSkills } from './dark-blades.js';
 
 export const KEY_MAP = { melee: 'J', spell: 'Q', dash: 'E', exile: 'R', ultimate: 'F' };
 
+import { NINJA_BUTTONS, NINJA_PREVIEW_MODES } from './ninja-combat.js?v=terra11';
+
 export const HEROES = {
+  ninja: {
+    name:'Ninja da Lua', type:'Katana',
+    bio:'Junte os dois golpes aprovados em uma sequência contínua de quatro cortes.',
+    skills:{
+      melee:{name:'Corpo a corpo',description:'Golpe do Pacote e Combo do Pacote 2, unidos em uma sequência de quatro cortes.'},
+      dash:{name:'Cambalhota',description:'Dê uma cambalhota pra frente, com um salto baixo.'},
+      spell:{name:'Corte Traçado',description:'Ative, arraste no cenário e solte para cortar na linha desenhada.'},
+    },
+  },
   nexus: {
     name: 'Nexus', type: 'Mago da singularidade',
     bio: 'Controle a distância com gravidade. A densidade cheia fortalece a próxima magia.',
@@ -61,7 +72,7 @@ export function createCharacterMenu(onEquip, isAvailable = () => true) {
   function syncAvailability(){
     const enabled=isAvailable(selected);
     equip.disabled=!enabled;
-    equip.textContent=enabled ? (selected===current?'Continuar com ':'Jogar com ')+HEROES[selected].name : 'Nexus ainda indisponível';
+    equip.textContent=enabled ? (selected===current?'Continuar com ':'Jogar com ')+HEROES[selected].name : (selected==='ninja'?'Carregando Ninja da Lua…':'Nexus ainda indisponível');
   }
   let selected, current;
   let angle = 0;
@@ -77,11 +88,15 @@ export function createCharacterMenu(onEquip, isAvailable = () => true) {
     setMotion('idle');
     const info = HEROES[hero];
     dialog.dataset.preview = hero;
+    for(const b of dialog.querySelectorAll('[data-motion]')){
+      const allowed=hero==='ninja'?NINJA_PREVIEW_MODES.has(b.dataset.motion):!b.dataset.motion.startsWith('ninja');
+      b.hidden=!allowed;
+    }
     for (const tab of tabs) tab.setAttribute('aria-pressed', tab.dataset.hero === hero);
     $('hero-class').textContent = info.type;
     $('hero-title').textContent = info.name;
     $('hero-bio').textContent = info.bio;
-    $('skill-list').innerHTML = Object.entries(KEY_MAP).map(([id, key]) => {
+    $('skill-list').innerHTML = Object.entries(KEY_MAP).filter(([id])=>!!info.skills[id]).map(([id, key]) => {
       const skill = info.skills[id];
       return `<li class="skill-${id}">
           ${glyph(hero, id)}
@@ -145,6 +160,25 @@ export function createActionBar() {
   let previous;
 
   return function updateActions(hero, mage, graft, nexus, stats, mods, paused, equippedSkills = null, darkBlades = null) {
+    if(hero==='ninja'){
+      if(previous!=='ninja'){
+        previous='ninja';document.body.dataset.hero=hero;
+        $('hero-name').textContent=HEROES.ninja.name;
+        $('impulse').classList.add('hidden');
+        for(const button of buttons){
+          const allowed=!!NINJA_BUTTONS[button.id];
+          button.hidden=!allowed;
+          button.disabled=!allowed;
+          if(!allowed)continue;
+          const skill=HEROES.ninja.skills[button.id];
+          button.innerHTML=`<kbd class="hotkey">${KEY_MAP[button.id]}</kbd><div class="cd-fill"></div><div class="skill-body">${glyph('mage',button.id==='dash'?'dash':'melee')}<b>${skill.name}</b><small></small></div>`;
+          button.classList.remove('release','custom-dark-blades','recovering','has-mod');
+          button.setAttribute('aria-label',skill.name);button.setAttribute('aria-keyshortcuts',KEY_MAP[button.id]);button.title=skill.description;
+        }
+      }
+      for(const button of buttons)if(NINJA_BUTTONS[button.id])button.disabled=paused;
+      return;
+    }
     const isCogumela = hero === 'cogumela';
     const singular = hero==='nexus';
     const garden = graft.garden;
@@ -158,6 +192,9 @@ export function createActionBar() {
       $('hero-name').textContent = info.name;
       $('impulse').classList.toggle('hidden', !isCogumela);
       for (const button of buttons) {
+        button.hidden=false;
+        button.removeAttribute('aria-pressed');
+        button.classList.remove('cut-armed');
         const id = button.id;
         const custom = getCustomSkillForSlot(heroEquipped, id, hero);
         const skill = custom || info.skills[id];
@@ -193,7 +230,10 @@ export function createActionBar() {
       const custom = getCustomSkillForSlot(heroEquipped, id, hero);
       const cd = cds[id];
       const release = !custom && isCogumela && garden && id === 'ultimate';
-      const label = release ? 'Liberar' : (custom ? custom.name : info.skills[id].name);
+      const portal=!custom&&singular&&id==='dash'?nexus.portal:null;
+      const fold=!custom&&singular&&id==='exile'?nexus.fold:null;
+      const repeat=!!portal||!!fold?.captured.length;
+      const label = release ? 'Liberar' : portal?'Voltar':fold?.captured.length?'Devolver':(custom ? custom.name : info.skills[id].name);
       let extra = '';
       if (id === 'dash' && !isCogumela && !singular && !cd) extra = mage.dashCharges + '/5';
       if (id === 'melee' && !isCogumela && !singular && mage.combo) extra = mage.combo + '/3';
@@ -201,7 +241,9 @@ export function createActionBar() {
       button.classList.toggle('needs-enxerto',isCogumela && id==='dash' && !graft.reboteCharges);
       if (release) extra = garden.remaining.toFixed(1) + 's';
       if (custom?.id === 'mil_laminas' && darkBlades?.active) extra = 'ATIVO';
-      const title = cd > 0 && id !== 'melee' ? cd.toFixed(1) + 's' : label;
+      if(portal)extra=portal.remaining.toFixed(1)+'s';
+      if(fold)extra=fold.captured.length+' em órbita';
+      const title = cd > 0 && id !== 'melee' && !repeat && !fold ? cd.toFixed(1) + 's' : label;
       const name = button.querySelector('b'), detail = button.querySelector('small');
       if (name.textContent !== title) name.textContent = title;
       if (detail.textContent !== extra) detail.textContent = extra;
@@ -213,11 +255,12 @@ export function createActionBar() {
           : singular ? info.skills[id].cooldown*stats.cdMult*(id==='dash'?(stats.dodgeCooldownMult??1):1) : isCogumela
           ? info.skills[id].cooldown * stats.cdMult / (id === 'dash' ? stats.moveSpeedMult/(stats.dodgeCooldownMult??1) : 1)
           : lengths[id];
-        button.querySelector('.cd-fill').style.height = Math.min(100, 100 * cd / max).toFixed(1) + '%';
+        button.querySelector('.cd-fill').style.height = Math.min(100, 100 * (repeat ? 0 : cd) / max).toFixed(1) + '%';
       }
-      button.disabled = paused || !!mage.ultimate || (id !== 'melee' && (cd > 0 || (custom?.id === 'mil_laminas' && !!darkBlades?.active) || (!isCogumela && !singular && id === 'dash' && mage.dashLock > 0)));
+      button.disabled = paused || !!mage.ultimate || (id !== 'melee' && ((cd > 0 && !repeat) || (custom?.id === 'mil_laminas' && !!darkBlades?.active) || (!isCogumela && !singular && id === 'dash' && mage.dashLock > 0)));
       button.classList.toggle('recovering', id === 'melee' && cd > 0);
-      button.classList.toggle('release', !!release);
+      button.classList.toggle('release', !!release||repeat);
+      if(id==='dash'||id==='exile')button.setAttribute('aria-label',repeat?label:(custom?.fullName||info.skills[id].fullName||label));
       if (id === 'ultimate') button.setAttribute('aria-label', release ? 'Liberar Jardim' : (custom ? custom.fullName : info.skills[id].fullName || label));
     }
   };

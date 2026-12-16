@@ -2,15 +2,19 @@ import { createEarthWave } from './earth-wave.js';
 import {blank, crystal, ellipsoid, tri} from './gl.js?v=035';
 import {clamp, color, mat, mix} from './math.js';
 
-// Arena VFX are built once; the simulation owns target positions and time.
-export function createTitanArenaFX(renderer, world, floor, gripAt) {
-  const wave = createEarthWave(renderer,world,floor);
+export function createTitanBoulderMesh(renderer) {
   const boulder = blank();
   ellipsoid(boulder,0,0,0,.89,.42,.67,'95664d',.3,10,4,.23);
   ellipsoid(boulder,.17,.13,-.13,.67,.36,.54,'ad7858',1.4,9,4,.18);
   crystal(boulder,-.32,.3,.16,.29,'e5a06a');
   crystal(boulder,.24,.26,-.19,.23,'c18961');
-  const rock = renderer.mesh(boulder);
+  return renderer.mesh(boulder);
+}
+
+// Arena VFX are built once; the simulation owns target positions and time.
+export function createTitanArenaFX(renderer, world, floor, gripAt) {
+  const wave = createEarthWave(renderer,world,floor);
+  const rock = createTitanBoulderMesh(renderer);
   const outline = blank();
   // y=0, x/z [-1,1]: use real half width and length from the attack.
   const slab = (x0,x1,z0,z1) => {
@@ -43,7 +47,7 @@ export function createTitanArenaFX(renderer, world, floor, gripAt) {
       const p=clamp(a.progress??0,0,1);
       if(a.kind==='titan-boulder'||a.kind==='titan-sweep'){
         const tint=a.kind==='titan-sweep'?[1,.55,.2]:a.locked?[1,.21,.13]:[1,.69,.22];
-        circle(a.x,a.z,a.r,tint,recovering?.72*(1-p):.85,recovering?1:p);
+        if(!a.boulderStopped)circle(a.x,a.z,a.r,tint,recovering?.72*(1-p):.85,recovering?1:p);
         if(a.kind==='titan-boulder'&&a.dig){
           const {x,y,z,rot}=a.dig;
           const lifted=a.phase!=='windup'||p>.42;
@@ -106,7 +110,7 @@ export function createTitanArenaFX(renderer, world, floor, gripAt) {
           const dy=floor(dx,dz)+.14+Math.sin(tear*Math.PI)*(.18+(i%4)*.105);
           renderer.draw(rock,mat(dx,dy,dz,t+tear*3,.17*(1-.64*tear)),{tint:[.84,.64,.47],tintAmt:.18,spec:.15});
         }
-      }else if(a.phase==='recover'||a.phase==='recovery'){
+      }else if(!a.boulderStopped&&(a.phase==='recover'||a.phase==='recovery')){
         const f=clamp(a.progress??0,0,1);
         for(let i=0;i<6;i++){
           const t=i*2.399, d=(.22+f*1.65)*(i%3*.16+.69);

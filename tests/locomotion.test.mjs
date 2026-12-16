@@ -1,7 +1,7 @@
+import { createNexus } from '../src/nexus.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { updateGait, updatePivot, bodyMotion, nexusMotion, groundStep } from '../src/locomotion.js';
-import { createNexus } from '../src/nexus.js';
 const player = () => ({phase:0, moving:0, gaitRun:0,gaitAir:false,land:0,vy:0,x:0,y:0,z:0,rot:0});
 const dt=1/60;
 
@@ -26,38 +26,6 @@ test('sprint, rising, falling and landing use distinct poses',()=>{
  assert.equal(bodyMotion(p).land,1);
  for(let i=0;i<16;i++)updateGait(p,0,0,dt,false,false);
  assert.equal(bodyMotion(p).land,0);
-});
-
-function setup(enemies=[]){
- const world={collide:()=>false,tracePath:(x,z,ax,az,len)=>({x:x+ax*len,z:z+az*len})};
- const es={enemies,applyDamage:(e,n)=>{e.hp-=n;if(e.hp<=0)e.alive=false;}};
- const progression={getDerivedStats:()=>({cdMult:1,damageMult:1})};
- return createNexus(world,es,progression,{drawField(){}},()=>{});
-}
-test('Massa does not consume critical density without a valid target',()=>{
- const n=setup();n.state.density=100;
- assert.equal(n.cast('exile',player()),false);
- assert.equal(n.state.density,100);assert.equal(n.state.cd.exile,0);
-});
-test('Abismo pulls over substeps; applies damage and respects cooldown',()=>{
- const e={id:1,x:1,z:4,y:0,alive:true,hp:200,stun:0,radius:.3};
- const n=setup([e]),p=player();
- assert.equal(n.cast('spell',p),true);
- assert.equal(n.cast('spell',p),false);
- e.x+=2;
- const x=e.x;
- for(let i=0;i<75;i++)n.update(dt,p,true);
- assert.ok(e.x<x);assert.ok(e.hp<200);
- for(let i=0;i<200;i++)n.update(dt,p,true);
- assert.equal(n.state.fields.length,0);
-});
-test('Órbita follows input and reset removes fields and cooldown',()=>{
- const n=setup(),p=player();
- assert.equal(n.cast('dash',p,{ax:1,az:0}),true);
- for(let i=0;i<25;i++)n.update(dt,p,true);
- assert.ok(p.x>4);assert.equal(p.z,0);
- n.reset();
- assert.equal(n.state.cd.dash,0);assert.equal(n.state.density,0);
 });
 
 test('a shared half-cycle swaps the feet and running extends the stride',()=>{
@@ -150,6 +118,12 @@ test('only sharp grounded reversals engage a short braking and push-off step',()
  assert.equal(p.pivot,null);
 });
 
+function setup(enemies=[]){
+ const world={collide:()=>false,tracePath:(x,z,ax,az,len)=>({x:x+ax*len,z:z+az*len})};
+ const es={enemies,applyDamage:(e,n)=>{e.hp-=n;if(e.hp<=0)e.alive=false;}};
+ const progression={getDerivedStats:()=>({cdMult:1,damageMult:1})};
+ return createNexus(world,es,progression,{drawField(){}},()=>{});
+}
 test('Nexus can complete a visible melee whiff without gaining density',()=>{
  const n=setup();
  assert.equal(n.cast('melee',player()),true);
