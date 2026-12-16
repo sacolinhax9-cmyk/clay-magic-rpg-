@@ -81,9 +81,39 @@ export async function parseGLB(url) {
   return { gltf, buildPrimitiveMesh, readAccessor, readView };
 }
 
-export async function loadGLB(renderer, url) {
+export async function loadGLB(renderer, url, keepCutSource = false) {
   const { gltf, buildPrimitiveMesh } = await parseGLB(url);
-  return buildPrimitiveMesh(renderer, gltf.meshes[0].primitives[0]);
+  const primitive=gltf.meshes[0].primitives[0];
+  if(!keepCutSource)return buildPrimitiveMesh(renderer,primitive);
+  return buildPrimitiveMesh({mesh(data,indices){
+    const mesh=renderer.mesh(data,indices);
+    mesh.cutSource={data,indices};
+    return mesh;
+  }},primitive);
+}
+
+/** Register a mesh kept in CPU memory with its exact original render matrix.
+ * Caller keeps drawing the original until registry.active(id) becomes true. */
+export function registerCutGLB(registry,mesh,m){
+  if(!registry||!mesh?.cutSource)return undefined;
+  const {data,indices}=mesh.cutSource;
+  const {p,n}=data,pos=new Float32Array(p.length),normal=new Float32Array(n.length);
+  const axes=[0,4,8].map(j=>{
+    const s=m[j]*m[j]+m[j+1]*m[j+1]+m[j+2]*m[j+2]||1;
+    return [m[j]/s,m[j+1]/s,m[j+2]/s];
+  });
+  let ymin=Infinity,ymax=-Infinity,r=0;
+  for(let i=0;i<p.length;i+=3){
+    for(let j=0;j<3;j++){
+      pos[i+j]=m[12+j]+m[j]*p[i]+m[4+j]*p[i+1]+m[8+j]*p[i+2];
+      normal[i+j]=axes[0][j]*n[i]+axes[1][j]*n[i+1]+axes[2][j]*n[i+2];
+    }
+    const len=Math.hypot(normal[i],normal[i+1],normal[i+2])||1;
+    for(let j=0;j<3;j++)normal[i+j]/=len;
+    ymin=Math.min(ymin,pos[i+1]);ymax=Math.max(ymax,pos[i+1]);
+    r=Math.max(r,Math.hypot(pos[i]-m[12],pos[i+2]-m[14]));
+  }
+  return registry.add(m[12],ymin,m[14],r,ymax-ymin,()=>({data:{...data,p:pos,n:normal},indices}),true);
 }
 
 /**
@@ -183,7 +213,7 @@ export async function loadAllAssets(renderer, onStage) {
     loadArticulatedGLB(renderer, './assets/mago_treino.glb', './assets/mago_treino.png'),
     loadArticulatedGLB(renderer, './assets/golem_terracota.glb', './assets/golem_terracota.png'),
     loadGLB(renderer, './assets/anciao_moldado.glb'),
-    loadGLB(renderer, './assets/mesa_escultura.glb'),
+    loadGLB(renderer, './assets/mesa_escultura.glb', true),
     loadGLB(renderer, './assets/fragmento_arcano.glb'),
   ]);
 

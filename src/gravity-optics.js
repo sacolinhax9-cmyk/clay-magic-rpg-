@@ -23,9 +23,73 @@ vec3 thermal(float heat){
 vec3 sampleScene(vec2 pixel){
   return texture2D(scene,clamp((pixel-crop.xy)/crop.zw,vec2(.002),vec2(.998))).rgb;
 }
+// Approximate the front of the disk, its lensed far side, and the photon
+// ring independently. The foreground disk alone can cross the black core.
+// Procedural, qualitative model inspired by NASA SVS's disk visualizations.
+// Back/underside optical images are separate from the thin direct image.
+float diskFlow(float rr,float aa,float reach){
+  float x=(rr-.28)/.56;
+  float drift=aa-t*(1.38+2.8*pow(max(rr,.24),-1.35)*.18);
+  float curls=.51*sin(drift*3.+x*9.)+.30*cos(drift*7.-x*19.)+.15*sin(drift*11.+x*32.);
+  float streak=sin(x*91.+curls*2.2+sin(drift*5.-x*28.));
+  float grain=sin(x*176.+drift*16.+curls*3.);
+  float filament=pow(.5+.5*streak,3.)*.38+pow(.5+.5*grain,2.)*.11;
+  float gas=.49+.24*curls+filament;
+  float fillet=smoothstep(.255,.345,rr)*(1.-smoothstep(reach-.16,reach,rr));
+  return max(0.,gas)*fillet;
+}
+vec3 plasma(float heat){
+  vec3 low=vec3(.71,.125,.020), mid=vec3(1.,.52,.135), hot=vec3(1.,.96,.82);
+  return mix(mix(low,mid,smoothstep(.07,.57,heat)),hot,smoothstep(.50,1.,heat));
+}
+vec4 horizonPixel(vec2 q,float r){
+  float edge=1.-smoothstep(.87,1.,r);
+  float h=mix(.275,.174,collapse);
+  vec2 radial=q/max(r,.016);
+  vec2 tangent=vec2(-radial.y,radial.x);
+  float lens=power*edge*.18*exp(-max(r-h,0.)*2.4)/(r+.17);
+  vec2 warp=radial*lens+tangent*(lens*.062*sin(r*9.-t*1.5));
+  vec3 back=sampleScene(gl_FragCoord.xy+warp*extentPx);
+  float shadow=1.-smoothstep(h-.006,h+.006,r);
+  back=mix(back,vec3(.0015,.0014,.0020),shadow);
+  float angle=tilt;
+  vec2 d=vec2(q.x*cos(angle)-q.y*sin(angle),q.x*sin(angle)+q.y*cos(angle));
+  // Thin direct image, foreshortened like a flat spinning disk.
+  float flatness=.215+.035*sin(tilt*2.);
+  vec2 direct=vec2(d.x,(d.y+.026)/flatness);
+  float dr=length(direct), da=atan(direct.y,direct.x);
+  float nearSide=smoothstep(-.015,.024,-d.y-.026);
+  float approach=clamp(.50+.50*d.x/.76,0.,1.);
+  float boost=.36+1.46*pow(approach,1.7);
+  float outer=mix(.87,.70,collapse);
+  float directGas=diskFlow(dr,da,outer)*mix(1.-shadow,1.,nearSide);
+  // More compressed, curved images of the same disk on the far side.
+  float az=atan(d.y,d.x);
+  float around=abs(sin(az)), frontX=.5+.5*cos(az);
+  float arcBright=.32+1.00*pow(frontX,1.42);
+  float upper=smoothstep(.03,.26,d.y), lower=smoothstep(.015,.28,-d.y);
+  float bendR=h+.044+.095*pow(around,1.45);
+  float bent=(r-bendR)/( .082+.024*around );
+  float mirroredR=.35+bent*.29;
+  float gasBent = diskFlow(mirroredR,az+1.55,outer)*upper*.97*arcBright*soft(bent-.22,.78);
+  float lowerR=h+.036+.043*pow(around,1.6);
+  float under=(r-lowerR)/.047;
+  float gasUnder=diskFlow(.36+under*.15,-az+.30,outer)*lower*.49*arcBright*soft(under-.28,.72);
+  float heat=clamp(1.06-(dr-.29)*1.53+.12*approach,0.,1.);
+  vec3 directLight=plasma(heat)*directGas*boost*1.73;
+  vec3 folded=(plasma(.80)*gasBent+plasma(.71)*gasUnder)*1.58;
+  // Keep the photon ring thin and asymmetric, rather than a neon outline.
+  float photon=soft(r-h-.010,.0065)*(.19+.68*approach)*(.61+.39*around);
+  vec3 haze=vec3(.59,.22,.045)*soft(r-h-.22,.22)*(.05+.034*approach)*(1.-shadow);
+  vec3 emission=directLight+folded+plasma(.97)*photon*.73+haze;
+  vec3 dst=back+(1.-exp(-emission*(.99+.50*collapse)));
+  float opacity=edge*clamp(power*1.64,0.,1.)*mix(.90,1.,shadow);
+  return vec4(dst,opacity);
+}
 void main(){
   float rad=length(p);
   if(rad>1.)discard;
+  if(kind>.5&&kind<1.5){gl_FragColor=horizonPixel(p,rad);return;}
   float edge=1.-smoothstep(.73,1.,rad);
   vec2 dir=p/max(rad,.012);
   float mainHole=step(kind,1.5);
@@ -74,8 +138,9 @@ function point(m,x,y,z){
   return [(m[0]*x+m[4]*y+m[8]*z+m[12])/w,(m[1]*x+m[5]*y+m[9]*z+m[13])/w,
     (m[2]*x+m[6]*y+m[10]*z+m[14])/w];
 }
+export const HORIZON_CENTER_HEIGHT=3.55;
 const configs={
-  ultimate:[2.65,2.75,1],
+  ultimate:[HORIZON_CENTER_HEIGHT,3.22,1],
   spell:[.80,1.46,0],
   dash:[.95,.79,2],
   exile:[1.35,1.29,3]
@@ -122,7 +187,7 @@ export function createGravityOptics(renderer,mobile){
       const s=stage(f), y=H(f.x,f.z)+s.height;
       const center=point(vp,f.x,y,f.z), side=point(vp,f.x+right[0]*s.span,y,f.z+right[1]*s.span);
       if(!center||!side||Math.abs(center[2])>1.03||s.build<.04)continue;
-      const maxExtent=(mobile?.36:.45)+(mobile?.095:.035)*s.collapse;
+      const maxExtent=(mobile?.39:.46)+(mobile?.064:.026)*s.collapse;
       const pixels=clamp(Math.abs(side[0]-center[0])*w*.5,12,Math.min(w,h)*maxExtent);
       const px=(center[0]*.5+.5)*w,py=(center[1]*.5+.5)*h;
       const ey=pixels*(f.id==='exile'?1.36:1);
@@ -168,7 +233,7 @@ export function createGravityOptics(renderer,mobile){
       gl.uniform1f(U.kind,l.s.kind);
       gl.uniform1f(U.power,l.s.build*(l.f.boost>1?1.05:.88));
       gl.uniform1f(U.collapse,l.s.collapse);
-      gl.uniform1f(U.tilt,.32+.16*Math.sin(time*.7+l.f.z));
+      gl.uniform1f(U.tilt,l.f.id==='ultimate'?(.106+ .14*Math.sin(Math.atan2(dx,dz)+l.f.z*.05)):.32+.16*Math.sin(time*.7+l.f.z));
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
     gl.depthMask(true);gl.disable(gl.BLEND);

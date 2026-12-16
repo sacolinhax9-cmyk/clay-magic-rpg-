@@ -1,8 +1,11 @@
-# Clay Magic — Os Moldados (Beta 0.36)
+# Clay Magic — Os Moldados (Beta 0.37 · Terra Viva)
 
-O arremesso começa com o Titã abrindo os dedos para agarrar o chão. A rocha se solta, sobe presa nas mãos e parte da posição real da pegada. As mãos voltam a fechar após a soltura.
+- **Ninja da Lua**: katana, combo com os dois clipes aprovados, Corte Traçado de cinco segundos e dash com cambalhota para frente.
+- **Cortes no cenário**: corte apenas na geometria atingida; os fragmentos dos objetos ficam no chão durante a sessão. O terreno ganha cicatrizes e lascas; interações de missão preservadas. Chefes sofrem dano sem se dividir.
+- **Nexus**: Abismo acompanha o inimigo hostil mais próximo; Dobra captura e devolve projéteis, inclusive o pedregulho do Titã; Órbita permite retorno; Horizonte termina em explosão de partículas.
+- **Mapa e combate**: dez regiões com visual em massinha, arbustos atravessáveis que balançam e Rachadura Viva do Titã. Mago, Nexus e Cogumela recebem as novas animações de cajado integradas na prévia Terra Viva.
 
-O Titã Primordial da arena ganhou dedos articulados, 12% a mais de altura e quatro ataques novos, sorteados conforme a distância. Ele persegue além do círculo e volta ao domínio se você se afastar demais. A arena mantém 100 XP; o Golem da história não mudou. Testes: `node --test tests/*.test.mjs`.
+A partida normal abre na Clareira. Use `?arena=1` para ir direto ao Titã, `?campo=ruinas` para ir às Ruínas, e combine com `&ninja=1` ou `&nexus=1` para escolher o personagem. O save usa a mesma chave das betas anteriores.
 
 Action RPG 3D em estética de argila (*stop-motion clay*) para navegador web (PC e Mobile via WebGL1 puro, zero dependências externas), com modelos 3D esculpidos no **Blender 5.2**.
 
@@ -26,11 +29,15 @@ Segure J ou o botão de ataque para repetir os golpes. Cogumela guarda até cinc
 
 O modelo original do Cogumela está em `assets/cogumello.glb`. As poses do esqueleto ficam em `src/cogumela.js`, as habilidades em `src/enxerto.js` e a clareira em `src/stage.js`. Para testar o combate, execute `node tests/combat.test.mjs` com Node.js 22.7 ou superior.
 
+### Ninja da Lua
+
+**J** corpo a corpo, **Q** armamento do corte (arraste e solte no cenário), **E** cambalhota. No celular, use os botões correspondentes.
+
 ### Nexus
 
 O único visual jogável do Nexus é o arquivo original em 4K, incluído no HTML completo. O jogo carrega o modelo automaticamente no Santuário. Não há substituto nem seletor de modelo. O original não tem esqueleto: usa deformação localizada e exige WebGL com índices de 32 bits e suporte a texturas 4K.
 
-- **Q:** Semente do Abismo; **E:** Órbita Gravitacional; **R:** Massa Infinita; **F:** Horizonte de Eventos.
+- **Q:** Abismo; **E:** Órbita; **R:** Dobra Gravitacional; **F:** Horizonte.
 - O Nexus compartilha a progressão e os PV dos demais, mas mantém suas próprias recargas e densidade.
 - O Santuário fica ao sul do Portal Norte, com um arco lilás, e é independente da campanha.
 

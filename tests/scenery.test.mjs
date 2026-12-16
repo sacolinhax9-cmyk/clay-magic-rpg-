@@ -33,4 +33,22 @@ test('scenery preserves placement and uploads visible chunks only once', () => {
     for (let z = -216; z <= 216; z += 72) overworld.draw(x, z);
   }
   assert.equal(uploads - start, overworld.chunkCount);
+
+  const linked=obstacles.filter(o=>Number.isInteger(o.cutId));
+  const kinds=new Set(linked.map(o=>o[3]));
+  assert.ok(linked.length>=400 && kinds.size>=15);
+  for(const kind of kinds){
+    const prop=linked.find(o=>o[3]===kind&&world.collide(o[0],o[1],.01)?.cutId===o.cutId);
+    assert.ok(prop,kind+' still blocks before cutting');
+    const t=world.cuttablePillars.targets[prop.cutId];
+    const slash={point:[t.x,t.y+t.height*.48,t.z],normal:[1,.18,0]};
+    assert.equal(world.cuttablePillars.cut(t.id,slash,0),true,kind+' accepts an actual mesh cut');
+    assert.notEqual(world.collide(t.x,t.z,.01)?.cutId,t.id,kind+' no longer blocks');
+  }
+  world.cuttablePillars.draw(60,()=>false); // Leave the region well past settle.
+  assert.equal(world.cuttablePillars.brokenCount,kinds.size);
+  assert.equal(world.cuttablePillars.fallenCount,kinds.size);
+  for(const prop of linked.filter(o=>world.cuttablePillars.active(o.cutId))){
+    assert.notEqual(world.collide(prop[0],prop[1],.01)?.cutId,prop.cutId);
+  }
 });

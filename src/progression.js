@@ -51,7 +51,7 @@ export const MODIFIER_DEFS = [
   },
 ];
 
-const HERO_IDS = ['mage', 'cogumela', 'nexus'];
+const HERO_IDS = ['mage', 'cogumela', 'nexus', 'ninja'];
 const SWAPPABLE_SLOTS = ['spell', 'dash', 'exile', 'ultimate'];
 
 function createDefaultHeroSkills() {
@@ -68,6 +68,7 @@ function createDefaultEquippedSkills() {
     mage: createDefaultHeroSkills(),
     cogumela: createDefaultHeroSkills(),
     nexus: createDefaultHeroSkills(),
+    ninja: createDefaultHeroSkills(),
   };
 }
 

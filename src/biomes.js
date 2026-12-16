@@ -1,6 +1,6 @@
 import { bell, peak, tuft, summitArch, kilnCrown, moldCuff } from './biome-decoration.js';
 import { branch, ellipsoid } from './scenery.js';
-import { crystal, tri } from './gl.js';
+import { blank, crystal, tri } from './gl.js';
 import { TAU, clamp, color, mix, smooth } from './math.js';
 
 /**
@@ -15,6 +15,22 @@ import { TAU, clamp, color, mix, smooth } from './math.js';
 export const CORE_EDGE = 20.25;
 export const INNER_RING_EDGE = 34.0;
 export let EXPLORE_LIMIT = 216.0;
+
+// Preserve each scatter object's original placement and blocker. Mesh data is
+// generated only when a prop is visible or actually struck, not for the whole map.
+function scatterBreakable(registry,obstacles,staticMesh,x,y,z,r,height,kind,build,hitRadius=r,viewDistance){
+  if(!registry){
+    build(staticMesh);
+    if(r>0)obstacles.push([x,z,r,kind]);
+    return;
+  }
+  const source=()=>{
+    const data=blank();data.scenery=true;build(data);return {data};
+  };
+  if(viewDistance)source.viewDistance=viewDistance;
+  const id=registry.add(x,y,z,hitRadius,height,source);
+  if(r>0)obstacles.push(Object.defineProperty([x,z,r,kind],'cutId',{value:id}));
+}
 
 export const DEFAULT_ATMOSPHERE = {
   fog: [0.72, 0.81, 0.69],
@@ -269,25 +285,25 @@ function buildKilnChimney(b, x, z, H, scale, obstacles) {
   if (obstacles) obstacles.push([x, z, 1.25 * scale, 'kiln-chimney']);
 }
 
-function buildPorcelainArch(b, x, z, H, yaw, scale, obstacles) {
+function buildPorcelainArch(b, x, z, H, yaw, scale, obstacles, cuttablePillars) {
   const y = H(x, z);
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
   const pL = [x - c * 3.3 * scale, y, z - s * 3.3 * scale];
   const pR = [x + c * 3.3 * scale, y, z + s * 3.3 * scale];
-  for (const [px,,pz] of [pL,pR]) {
-    for (const h of [.35,3.9,4.4]) {
-      ellipsoid(b,px,y+h*scale,pz,.64*scale,.21*scale,.64*scale,h===3.9?'edba59':'648bb9',yaw,8,4);
-    }
+  for (const p of [pL,pR]) {
+    const [px,,pz]=p;
+    scatterBreakable(cuttablePillars,obstacles,b,px,y,pz,.64*scale,4.61*scale,'porcelain-arch',b=>{
+      for (const h of [.35,3.9,4.4]) {
+        ellipsoid(b,px,y+h*scale,pz,.64*scale,.21*scale,.64*scale,h===3.9?'edba59':'648bb9',yaw,8,4);
+      }
+      branch(b,p,[px,y+4.4*scale,pz],.58*scale,.44*scale,'e6eff7',8);
+    });
   }
-  branch(b, pL, [pL[0], y + 4.4 * scale, pL[2]], 0.58 * scale, 0.44 * scale, 'e6eff7', 8);
-  branch(b, pR, [pR[0], y + 4.4 * scale, pR[2]], 0.58 * scale, 0.44 * scale, 'e6eff7', 8);
-  summitArch(b,x,y,z,scale,yaw);
-  crystal(b, x, y + 5.4 * scale, z, 0.6 * scale, '5ee9ff');
-  if (obstacles) {
-    obstacles.push([pL[0], pL[2], 0.64 * scale, 'porcelain-arch']);
-    obstacles.push([pR[0], pR[2], 0.64 * scale, 'porcelain-arch']);
-  }
+  scatterBreakable(cuttablePillars,obstacles,b,x,y+4.1*scale,z,0,3*scale,'porcelain-arch-cap',b=>{
+    summitArch(b,x,y,z,scale,yaw);
+    crystal(b,x,y+5.4*scale,z,.6*scale,'5ee9ff');
+  },3.7*scale);
 }
 
 function buildSwampHut(b, x, z, H, scale, obstacles) {
@@ -436,16 +452,32 @@ export const BIOME_DEFS = [
       }
       return null;
     },
-    buildLandmarks({ chunk, horizon, H, obstacles }) {
+    buildLandmarks({ chunk, horizon, H, obstacles, cuttablePillars }) {
       buildBiomeKiln(chunk(-96, 16), -96, 16, H, obstacles, '5ef2dc', '647a6e');
       buildArenaRing(chunk(-144, 24), -144, 24, 13.2, H, '45766d', '66f0dd');
       for (const s of this.climate.shelters) buildShelterProp(chunk(s.x, s.z), s, H, obstacles);
       // Sunken clay swamp huts along the marsh village
-      buildSwampHut(chunk(-86, 28), -86, 28, H, 1.15, obstacles);
-      buildSwampHut(chunk(-104, 4), -104, 4, H, 1.05, obstacles);
-      buildSwampHut(chunk(-124, 34), -124, 34, H, 1.2, obstacles);
+      {
+        const sc=1.15;
+        scatterBreakable(cuttablePillars,obstacles,chunk(-86, 28),-86,H(-86,28),28,1.85*sc,3.47*sc,'swamp-hut',
+          b=>buildSwampHut(b, -86, 28, H, sc),2.76*sc);
+      }
+      {
+        const sc=1.05;
+        scatterBreakable(cuttablePillars,obstacles,chunk(-104, 4),-104,H(-104,4),4,1.85*sc,3.47*sc,'swamp-hut',
+          b=>buildSwampHut(b, -104, 4, H, sc),2.76*sc);
+      }
+      {
+        const sc=1.2;
+        scatterBreakable(cuttablePillars,obstacles,chunk(-124, 34),-124,H(-124,34),34,1.85*sc,3.47*sc,'swamp-hut',
+          b=>buildSwampHut(b, -124, 34, H, sc),2.76*sc);
+      }
       // Giant Matriarch Throne Mushroom + cathedral grove visible across the entire map!
-      buildColossalMushroom(horizon, -160, 26, H, 2.8, '7e597c', '5ef5de', obstacles);
+      {
+        const sc=2.8;
+        scatterBreakable(cuttablePillars,obstacles,horizon,-160,H(-160,26),26,.85*sc,4.46*sc,'giant-mushroom',
+          b=>buildColossalMushroom(b, -160, 26, H, sc, '7e597c', '5ef5de'),2.86*sc,185);
+      }
       for (const [mx, mz, sc, cap] of [
         [-130, 44, 1.9, '9c605a'],
         [-128, 2, 1.8, '6e8b5d'],
@@ -458,42 +490,57 @@ export const BIOME_DEFS = [
         [-60, 28, 1.45, '6d8b59'],
         [-144, -8, 1.85, '7c5b82'],
       ]) {
-        buildColossalMushroom(horizon, mx, mz, H, sc, cap, '62ebd4', obstacles);
+        {
+          scatterBreakable(cuttablePillars,obstacles,horizon,mx,H(mx,mz),mz,.85*sc,4.46*sc,'giant-mushroom',
+            b=>buildColossalMushroom(b, mx, mz, H, sc, cap, '62ebd4'),2.86*sc,185);
+        }
       }
     },
-    scatterProp({ b, x, z, y, k, i, obstacles }) {
-      if (i%3===1) tuft(b,x+.44*k,y,z-.16*k,k,this.id);
+    scatterProp({ b, x, z, y, k, i, obstacles, addBush, cuttablePillars }) {
+      if (i%3===1) {
+        if(addBush) addBush(x+.58*k,z-.32*k,k*.70,this.id);
+        else tuft(b,x+.44*k,y,z-.16*k,k,this.id);
+      }
       if (i % 5 === 0) {
         // Clustered fairy-ring bioluminescent clay mushrooms
-        ellipsoid(b, x, y + 0.52 * k, z, 0.25 * k, 0.6 * k, 0.25 * k, 'd9c5a2', 0, 8, 5);
-        ellipsoid(b, x, y + 1.12 * k, z, 0.94 * k, 0.36 * k, 0.94 * k, i % 2 ? '845b7e' : '5e8c68', 0, 10, 6);
-        ellipsoid(b, x + 0.36 * k, y + 1.32 * k, z + 0.22 * k, 0.2 * k, 0.1 * k, 0.2 * k, 'ffe08a', 0, 6, 4);
-        ellipsoid(b, x - 0.32 * k, y + 1.28 * k, z - 0.18 * k, 0.18 * k, 0.09 * k, 0.18 * k, '6ef2db', 0, 6, 4);
-        // Little companion baby mushroom
-        ellipsoid(b, x + 0.72 * k, y + 0.28 * k, z - 0.35 * k, 0.14 * k, 0.32 * k, 0.14 * k, 'e2d1b2', 0, 6, 4);
-        ellipsoid(b, x + 0.72 * k, y + 0.56 * k, z - 0.35 * k, 0.44 * k, 0.18 * k, 0.44 * k, '5be8d4', 0, 8, 5);
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,0,1.52*k,'swamp-mushrooms',b=>{
+          ellipsoid(b, x, y + 0.52 * k, z, 0.25 * k, 0.6 * k, 0.25 * k, 'd9c5a2', 0, 8, 5);
+          ellipsoid(b, x, y + 1.12 * k, z, 0.94 * k, 0.36 * k, 0.94 * k, i % 2 ? '845b7e' : '5e8c68', 0, 10, 6);
+          ellipsoid(b, x + 0.36 * k, y + 1.32 * k, z + 0.22 * k, 0.2 * k, 0.1 * k, 0.2 * k, 'ffe08a', 0, 6, 4);
+          ellipsoid(b, x - 0.32 * k, y + 1.28 * k, z - 0.18 * k, 0.18 * k, 0.09 * k, 0.18 * k, '6ef2db', 0, 6, 4);
+          // Little companion baby mushroom
+          ellipsoid(b, x + 0.72 * k, y + 0.28 * k, z - 0.35 * k, 0.14 * k, 0.32 * k, 0.14 * k, 'e2d1b2', 0, 6, 4);
+          ellipsoid(b, x + 0.72 * k, y + 0.56 * k, z - 0.35 * k, 0.44 * k, 0.18 * k, 0.44 * k, '5be8d4', 0, 8, 5);
+        },1.31*k);
       } else if (i % 5 === 1) {
         // Twisted clay mangrove root arch with hanging glowing spore lantern
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,k>.95?.55*k:0,1.77*k,'swamp-root',b=>{
         branch(b, [x - 0.95 * k, y, z], [x, y + 1.45 * k, z + 0.2 * k], 0.28 * k, 0.2 * k, '5e4f42', 7);
         branch(b, [x, y + 1.45 * k, z + 0.2 * k], [x + 0.98 * k, y, z - 0.1 * k], 0.2 * k, 0.26 * k, '5e4f42', 7);
         crystal(b, x, y + 0.95 * k, z + 0.12 * k, 0.26 * k, '70ffe8');
-        if (k > 0.95) obstacles.push([x, z, 0.55 * k, 'swamp-root']);
+        },1.24*k);
       } else if (i % 5 === 2) {
         // Glowing marsh cattails & turquoise spore bloom
-        for (let r = 0; r < 4; r++) {
-          const a = (r * TAU) / 4;
-          branch(b, [x + Math.cos(a) * 0.22 * k, y, z + Math.sin(a) * 0.22 * k], [x + Math.cos(a) * 0.38 * k, y + (1.0 + (r % 2) * 0.35) * k, z + Math.sin(a) * 0.38 * k], 0.08 * k, 0.04 * k, '4a7a5c', 5);
-        }
-        crystal(b, x, y + 0.92 * k, z, 0.25 * k, '6bf5df');
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,0,1.43*k,'swamp-cattails',b=>{
+          for (let r = 0; r < 4; r++) {
+            const a = (r * TAU) / 4;
+            branch(b, [x + Math.cos(a) * 0.22 * k, y, z + Math.sin(a) * 0.22 * k], [x + Math.cos(a) * 0.38 * k, y + (1.0 + (r % 2) * 0.35) * k, z + Math.sin(a) * 0.38 * k], 0.08 * k, 0.04 * k, '4a7a5c', 5);
+          }
+          crystal(b, x, y + 0.92 * k, z, 0.25 * k, '6bf5df');
+        },0.48*k);
       } else if (i % 5 === 3) {
         // Mossy clay boulder & crystal spore cluster
-        ellipsoid(b, x, y + 0.32 * k, z, 0.72 * k, 0.42 * k, 0.64 * k, '4f6b61', i, 8, 5);
-        ellipsoid(b, x, y + 0.58 * k, z, 0.56 * k, 0.18 * k, 0.5 * k, '69996d', i, 7, 4);
-        crystal(b, x + 0.32 * k, y + 0.45 * k, z + 0.2 * k, 0.36 * k, '5ef0da');
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,0,1.46*k,'swamp-boulder',b=>{
+          ellipsoid(b, x, y + 0.32 * k, z, 0.72 * k, 0.42 * k, 0.64 * k, '4f6b61', i, 8, 5);
+          ellipsoid(b, x, y + 0.58 * k, z, 0.56 * k, 0.18 * k, 0.5 * k, '69996d', i, 7, 4);
+          crystal(b, x + 0.32 * k, y + 0.45 * k, z + 0.2 * k, 0.36 * k, '5ef0da');
+        },0.77*k);
       } else {
         // Glowing spore-pod totem
-        branch(b, [x, y, z], [x, y + 1.35 * k, z], 0.18 * k, 0.12 * k, '68594c', 6);
-        ellipsoid(b, x, y + 1.5 * k, z, 0.36 * k, 0.26 * k, 0.36 * k, '75ffe6', 0, 8, 5);
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,0,1.78*k,'swamp-totem',b=>{
+          branch(b, [x, y, z], [x, y + 1.35 * k, z], 0.18 * k, 0.12 * k, '68594c', 6);
+          ellipsoid(b, x, y + 1.5 * k, z, 0.36 * k, 0.26 * k, 0.36 * k, '75ffe6', 0, 8, 5);
+        },0.38*k);
       }
     },
     encounters: [
@@ -571,13 +618,21 @@ export const BIOME_DEFS = [
       if (crack < 0.08) return { hex: '7c452c', blend: 0.58 };
       return null;
     },
-    buildLandmarks({ chunk, horizon, H, obstacles }) {
+    buildLandmarks({ chunk, horizon, H, obstacles, addBush, cuttablePillars }) {
       buildBiomeKiln(chunk(96, -12), 96, -12, H, obstacles, 'c87cff', 'b97b52');
       buildArenaRing(chunk(144, -16), 144, -16, 13.8, H, 'b8784e', 'c87eff');
       for (const s of this.climate.shelters) buildShelterProp(chunk(s.x, s.z), s, H, obstacles);
       // Giant stepped Clay Ziggurat Pyramid (like our diorama concept!)
-      buildZiggurat(horizon, 124, -44, H, 1.55, obstacles);
-      buildZiggurat(horizon, 122, 22, H, 1.15, obstacles);
+      {
+        const sc=1.55;
+        scatterBreakable(cuttablePillars,obstacles,horizon,124,H(124,-44),-44,5.8*sc,9.66*sc,'ziggurat',
+          b=>buildZiggurat(b, 124, -44, H, sc),6.5*sc,185);
+      }
+      {
+        const sc=1.15;
+        scatterBreakable(cuttablePillars,obstacles,horizon,122,H(122,22),22,5.8*sc,9.66*sc,'ziggurat',
+          b=>buildZiggurat(b, 122, 22, H, sc),6.5*sc,185);
+      }
       // 8 towering floating arcane obelisks framing the Desert & Scribe Ruins
       for (const [ox, oz, sc] of [
         [120, -34, 1.65],
@@ -589,7 +644,10 @@ export const BIOME_DEFS = [
         [146, -42, 1.7],
         [146, 14, 1.6],
       ]) {
-        buildFloatingObelisk(horizon, ox, oz, H, sc, obstacles);
+        {
+          scatterBreakable(cuttablePillars,obstacles,horizon,ox,H(ox,oz),oz,.95*sc,8.3*sc,'obelisk',
+            b=>buildFloatingObelisk(b, ox, oz, H, sc),1.18*sc,185);
+        }
       }
       // Ruined Colosseum Amphitheater curving around the eastern boss arena
       for (let aIdx = 0; aIdx < 12; aIdx++) {
@@ -598,54 +656,70 @@ export const BIOME_DEFS = [
         const az = -16 + Math.sin(ang) * 16.8;
         const ay = H(ax, az);
         const b = chunk(ax, az);
-        branch(b, [ax, ay, az], [ax, ay + 4.8, az], 0.7, 0.56, 'b87b53', 8);
-        ellipsoid(b, ax, ay + 4.9, az, 0.88, 0.34, 0.88, 'd29a70', ang, 8, 5);
+        scatterBreakable(cuttablePillars,obstacles,b,ax,ay,az,.8,6.6,'ruin-pillar',b=>{
+          branch(b,[ax,ay,az],[ax,ay+4.8,az],.7,.56,'b87b53',8);
+          ellipsoid(b,ax,ay+4.9,az,.88,.34,.88,'d29a70',ang,8,5);
+          if(aIdx%2===0)crystal(b,ax,ay+5.25,az,.48,'c67eff');
+        },.88);
         if (aIdx%3 !== 2) {
           const nx=144+Math.cos(ang+.3)*16.8, nz=-16+Math.sin(ang+.3)*16.8;
           const ny=H(nx,nz);
-          let last=[ax,ay+4.65,az];
-          for(let j=1;j<=8;j++){
-            const u=j/8;
-            const p=[mix(ax,nx,u),mix(ay,ny,u)+4.65+1.86*Math.sin(Math.PI*u),mix(az,nz,u)];
-            branch(b,last,p,.35,.35,j===4?'f7b74e':j%2?'b36548':'cb8055',8);
-            last=p;
-          }
+          scatterBreakable(cuttablePillars,obstacles,b,(ax+nx)*.5,Math.min(ay,ny)+4.29,(az+nz)*.5,0,Math.abs(ny-ay)+2.65,'ruin-arch-cap',b=>{
+            let last=[ax,ay+4.65,az];
+            for(let j=1;j<=8;j++){
+              const u=j/8;
+              const p=[mix(ax,nx,u),mix(ay,ny,u)+4.65+1.86*Math.sin(Math.PI*u),mix(az,nz,u)];
+              branch(b,last,p,.35,.35,j===4?'f7b74e':j%2?'b36548':'cb8055',8);
+              last=p;
+            }
+          },2.86);
         }
-        tuft(b,ax+.43,ay,az,.92,'desert');
-        if (aIdx % 2 === 0) crystal(b, ax, ay + 5.25, az, 0.48, 'c67eff');
-        obstacles.push([ax, az, 0.8, 'ruin-pillar']);
+        if(addBush) addBush(ax+Math.cos(ang)*1.04,az+Math.sin(ang)*1.04,.92,'desert');
+        else tuft(b,ax+.43,ay,az,.92,'desert');
+
       }
     },
-    scatterProp({ b, x, z, y, k, i, obstacles }) {
-      if (i%3===1) tuft(b,x+.44*k,y,z-.16*k,k,this.id);
+    scatterProp({ b, x, z, y, k, i, obstacles, addBush, cuttablePillars }) {
+      if (i%3===1) {
+        if(addBush) addBush(x+.58*k,z-.32*k,k*.70,this.id);
+        else tuft(b,x+.44*k,y,z-.16*k,k,this.id);
+      }
       if (i % 5 === 0) {
         // Fluted desert rune pillar with golden capital & floating violet shard
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,.58*k,4.014*k,'desert-pillar',b=>{
         ellipsoid(b, x, y + 0.18 * k, z, 0.72 * k, 0.2 * k, 0.72 * k, 'a66942', 0, 8, 4);
         branch(b, [x, y + 0.2 * k, z], [x, y + 2.7 * k, z], 0.46 * k, 0.36 * k, 'c28054', 8);
         ellipsoid(b, x, y + 2.75 * k, z, 0.56 * k, 0.16 * k, 0.56 * k, 'e6be6a', 0, 8, 4);
         crystal(b, x, y + 2.95 * k, z, 0.38 * k, 'c97eff');
-        obstacles.push([x, z, 0.58 * k, 'desert-pillar']);
+        });
       } else if (i % 5 === 1) {
         // Layered sandstone mesa outcrop with glowing rune crack
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,k>.9?.95*k:0,1.58*k,'desert-rock',b=>{
         ellipsoid(b, x, y + 0.45 * k, z, 1.38 * k, 0.6 * k, 0.96 * k, 'c58355', i, 8, 5);
         ellipsoid(b, x + 0.2 * k, y + 0.98 * k, z, 0.88 * k, 0.42 * k, 0.66 * k, 'd89b6a', i + 1, 8, 5);
         ellipsoid(b, x + 0.1 * k, y + 1.32 * k, z, 0.48 * k, 0.22 * k, 0.42 * k, 'e2ab79', i, 7, 4);
-        if (k > 0.9) obstacles.push([x, z, 0.95 * k, 'desert-rock']);
+        },1.4*k);
       } else if (i % 5 === 2) {
         // Ruined terracotta archway with gold keystone
-        branch(b, [x - 0.95 * k, y, z], [x - 0.95 * k, y + 2.05 * k, z], 0.3 * k, 0.24 * k, 'b3734a', 7);
-        branch(b, [x + 0.95 * k, y, z], [x + 0.95 * k, y + 2.05 * k, z], 0.3 * k, 0.24 * k, 'b3734a', 7);
-        ellipsoid(b, x, y + 2.15 * k, z, 1.28 * k, 0.28 * k, 0.38 * k, 'cf8f60', 0, 8, 5);
-        crystal(b, x, y + 2.38 * k, z, 0.28 * k, 'e8c066');
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,0,3.17*k,'desert-arch',b=>{
+          branch(b, [x - 0.95 * k, y, z], [x - 0.95 * k, y + 2.05 * k, z], 0.3 * k, 0.24 * k, 'b3734a', 7);
+          branch(b, [x + 0.95 * k, y, z], [x + 0.95 * k, y + 2.05 * k, z], 0.3 * k, 0.24 * k, 'b3734a', 7);
+          ellipsoid(b, x, y + 2.15 * k, z, 1.28 * k, 0.28 * k, 0.38 * k, 'cf8f60', 0, 8, 5);
+          crystal(b, x, y + 2.38 * k, z, 0.28 * k, 'e8c066');
+        },1.3*k);
       } else if (i % 5 === 3) {
         // Ancient handcrafted clay amphora & scribe jars cluster
-        ellipsoid(b, x, y + 0.42 * k, z, 0.38 * k, 0.48 * k, 0.38 * k, 'c97343', 0, 8, 5);
-        ellipsoid(b, x, y + 0.86 * k, z, 0.22 * k, 0.14 * k, 0.22 * k, 'e8be6b', 0, 8, 4);
-        ellipsoid(b, x + 0.56 * k, y + 0.3 * k, z + 0.24 * k, 0.28 * k, 0.34 * k, 0.28 * k, 'b4633a', 0, 7, 4);
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,0,1.01*k,'desert-jars',b=>{
+          ellipsoid(b, x, y + 0.42 * k, z, 0.38 * k, 0.48 * k, 0.38 * k, 'c97343', 0, 8, 5);
+          ellipsoid(b, x, y + 0.86 * k, z, 0.22 * k, 0.14 * k, 0.22 * k, 'e8be6b', 0, 8, 4);
+          ellipsoid(b, x + 0.56 * k, y + 0.3 * k, z + 0.24 * k, 0.28 * k, 0.34 * k, 0.28 * k, 'b4633a', 0, 7, 4);
+        },0.84*k);
       } else {
         // Desert clay agave/cactus + buried gold shard
-        ellipsoid(b, x, y + 0.46 * k, z, 1.25 * k, 0.48 * k, 0.44 * k, 'ad6c46', (i % 4) * 0.75, 8, 5);
-        crystal(b, x, y + 0.72 * k, z, 0.32 * k, 'd48cff');
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,0,1.62*k,'desert-agave',b=>{
+          ellipsoid(b, x, y + 0.46 * k, z, 1.25 * k, 0.48 * k, 0.44 * k, 'ad6c46', (i % 4) * 0.75, 8, 5);
+          crystal(b, x, y + 0.72 * k, z, 0.32 * k, 'd48cff');
+        },1.26*k);
       }
     },
     encounters: [
@@ -724,14 +798,14 @@ export const BIOME_DEFS = [
       if (vein < 0.062) return { hex: 'e2c26b', blend: 0.78 };
       return null;
     },
-    buildLandmarks({ chunk, horizon, H, obstacles }) {
+    buildLandmarks({ chunk, horizon, H, obstacles, cuttablePillars }) {
       buildBiomeKiln(chunk(-78, -78), -78, -78, H, obstacles, '57e7ff', 'cfdbe6');
       buildArenaRing(chunk(-116, -116), -116, -116, 13.2, H, '628bb5', 'ebd07a');
       for (const s of this.climate.shelters) buildShelterProp(chunk(s.x, s.z), s, H, obstacles);
       // 3 Grand Porcelain Archways framing the mountain climb!
-      buildPorcelainArch(chunk(-62, -62), -62, -62, H, 0.78, 1.25, obstacles);
-      buildPorcelainArch(chunk(-86, -86), -86, -86, H, 0.78, 1.35, obstacles);
-      buildPorcelainArch(chunk(-102, -102), -102, -102, H, 0.78, 1.4, obstacles);
+      buildPorcelainArch(chunk(-62, -62), -62, -62, H, 0.78, 1.25, obstacles, cuttablePillars);
+      buildPorcelainArch(chunk(-86, -86), -86, -86, H, 0.78, 1.35, obstacles, cuttablePillars);
+      buildPorcelainArch(chunk(-102, -102), -102, -102, H, 0.78, 1.4, obstacles, cuttablePillars);
       // Towering snow-white porcelain crystal peaks behind the Mirror Arena
       for (const [px, pz, sy, rad] of [
         [-148, -140, 23.0, 10.5],
@@ -750,44 +824,55 @@ export const BIOME_DEFS = [
         const cx = -116 + Math.cos(a) * 16.0;
         const cz = -116 + Math.sin(a) * 16.0;
         const b = chunk(cx, cz);
-        crystal(b, cx, H(cx, cz), cz, 1.45, '59e6ff');
-        crystal(b, cx + 0.75, H(cx + 0.75, cz), cz + 0.45, 0.85, '94f0ff');
-        obstacles.push([cx, cz, 1.05, 'crystal-spire']);
+        scatterBreakable(cuttablePillars,obstacles,b,cx,H(cx,cz),cz,1.05,4.06,'crystal-spire',b=>{
+          crystal(b, cx, H(cx, cz), cz, 1.45, '59e6ff');
+          crystal(b, cx + 0.75, H(cx + 0.75, cz), cz + 0.45, 0.85, '94f0ff');
+        });
       }
     },
-    scatterProp({ b, x, z, y, k, i, obstacles }) {
-      if (i%3===1) tuft(b,x+.44*k,y,z-.16*k,k,this.id);
+    scatterProp({ b, x, z, y, k, i, obstacles, addBush, cuttablePillars }) {
+      if (i%3===1) {
+        if(addBush) addBush(x+.58*k,z-.32*k,k*.70,this.id);
+        else tuft(b,x+.44*k,y,z-.16*k,k,this.id);
+      }
       if (i % 5 === 0) {
         // Faceted cyan ice crystal cluster with gold kintsugi pedestal
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,k>.95?.65*k:0,2.756*k,'porcelain-crystal',b=>{
         ellipsoid(b, x, y + 0.16 * k, z, 0.64 * k, 0.18 * k, 0.64 * k, 'e6c873', 0, 8, 4);
         crystal(b, x, y + 0.18 * k, z, 0.92 * k, '5be5ff');
         crystal(b, x + 0.42 * k, y + 0.12 * k, z + 0.24 * k, 0.52 * k, '9bf5ff');
         crystal(b, x - 0.36 * k, y + 0.12 * k, z - 0.22 * k, 0.46 * k, '7eeeff');
-        if (k > 0.95) obstacles.push([x, z, 0.65 * k, 'porcelain-crystal']);
+        },1*k);
       } else if (i % 5 === 1) {
         // Ornate kintsugi porcelain lantern column
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,.52*k,4.072*k,'porcelain-column',b=>{
         ellipsoid(b, x, y + 0.18 * k, z, 0.62 * k, 0.2 * k, 0.62 * k, 'd5e2ee', 0, 8, 4);
         branch(b, [x, y + 0.2 * k, z], [x, y + 2.85 * k, z], 0.42 * k, 0.32 * k, 'e6eff7', 8);
         ellipsoid(b, x, y + 2.9 * k, z, 0.64 * k, 0.2 * k, 0.64 * k, 'e4c268', 0, 8, 5);
         crystal(b, x, y + 3.12 * k, z, 0.34 * k, '74f0ff');
-        obstacles.push([x, z, 0.52 * k, 'porcelain-column']);
+        });
       } else if (i % 5 === 2) {
         // Tiered snow-dusted clay pine with golden star ornament
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,.48*k,3.872*k,'ice-pine',b=>{
         branch(b, [x, y, z], [x, y + 2.9 * k, z], 0.26 * k, 0.1 * k, '6a798c', 6);
         ellipsoid(b, x, y + 1.38 * k, z, 1.18 * k, 0.64 * k, 1.18 * k, 'bfd6e8', 0, 9, 5);
         ellipsoid(b, x, y + 2.18 * k, z, 0.88 * k, 0.55 * k, 0.88 * k, 'dceaf5', 0, 9, 5);
         ellipsoid(b, x, y + 2.85 * k, z, 0.54 * k, 0.42 * k, 0.54 * k, 'f0f7fc', 0, 8, 5);
         crystal(b, x, y + 3.2 * k, z, 0.24 * k, 'f0d27a');
-        obstacles.push([x, z, 0.48 * k, 'ice-pine']);
+        });
       } else if (i % 5 === 3) {
         // Sculpted porcelain vase / kintsugi relic
-        ellipsoid(b, x, y + 0.55 * k, z, 0.46 * k, 0.6 * k, 0.46 * k, 'edf4fa', 0, 9, 6);
-        ellipsoid(b, x, y + 0.56 * k, z, 0.49 * k, 0.08 * k, 0.49 * k, 'e6c466', 0, 9, 4);
-        ellipsoid(b, x, y + 1.12 * k, z, 0.26 * k, 0.16 * k, 0.26 * k, 'd5e4f0', 0, 8, 4);
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,0,1.29*k,'porcelain-vase',b=>{
+          ellipsoid(b, x, y + 0.55 * k, z, 0.46 * k, 0.6 * k, 0.46 * k, 'edf4fa', 0, 9, 6);
+          ellipsoid(b, x, y + 0.56 * k, z, 0.49 * k, 0.08 * k, 0.49 * k, 'e6c466', 0, 9, 4);
+          ellipsoid(b, x, y + 1.12 * k, z, 0.26 * k, 0.16 * k, 0.26 * k, 'd5e4f0', 0, 8, 4);
+        },0.51*k);
       } else {
         // Frosted porcelain boulder with golden seam
-        ellipsoid(b, x, y + 0.45 * k, z, 1.05 * k, 0.58 * k, 0.88 * k, 'd5e2ee', i, 8, 5);
-        ellipsoid(b, x, y + 0.48 * k, z, 1.07 * k, 0.09 * k, 0.9 * k, 'e6c56c', i, 8, 4);
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,0,1.04*k,'porcelain-rock',b=>{
+          ellipsoid(b, x, y + 0.45 * k, z, 1.05 * k, 0.58 * k, 0.88 * k, 'd5e2ee', i, 8, 5);
+          ellipsoid(b, x, y + 0.48 * k, z, 1.07 * k, 0.09 * k, 0.9 * k, 'e6c56c', i, 8, 4);
+        },1.11*k);
       }
     },
     encounters: [
@@ -866,7 +951,7 @@ export const BIOME_DEFS = [
       }
       return null;
     },
-    buildLandmarks({ chunk, horizon, H, obstacles }) {
+    buildLandmarks({ chunk, horizon, H, obstacles, cuttablePillars }) {
       buildBiomeKiln(chunk(8, -106), 8, -106, H, obstacles, 'ff8129', '4d3f3c');
       buildArenaRing(chunk(14, -148), 14, -148, 14.0, H, '54433e', 'ff7a22');
       for (const s of this.climate.shelters) buildShelterProp(chunk(s.x, s.z), s, H, obstacles);
@@ -878,9 +963,10 @@ export const BIOME_DEFS = [
           const px = bx + side;
           const b = chunk(px, bz);
           const py = H(px, bz);
-          branch(b, [px, py, bz], [px, py + 2.6, bz], 0.55, 0.42, '3d312f', 7);
-          crystal(b, px, py + 2.65, bz, 0.42, 'ff7d24');
-          obstacles.push([px, bz, 0.62, 'bridge-pylon']);
+          scatterBreakable(cuttablePillars,obstacles,b,px,py,bz,.62,3.83,'bridge-pylon',b=>{
+            branch(b, [px, py, bz], [px, py + 2.6, bz], 0.55, 0.42, '3d312f', 7);
+            crystal(b, px, py + 2.65, bz, 0.42, 'ff7d24');
+          });
         }
       }
       // Double Smoking Clay Volcano Caldera (massive horizon landmark!)
@@ -903,33 +989,44 @@ export const BIOME_DEFS = [
         [-12, -88, 1.35],
         [28, -86, 1.4],
       ]) {
-        buildKilnChimney(horizon, kx, kz, H, sc, obstacles);
+        {
+          scatterBreakable(cuttablePillars,obstacles,horizon,kx,H(kx,kz),kz,1.25*sc,7*sc,'kiln-chimney',
+            b=>buildKilnChimney(b, kx, kz, H, sc),1.48*sc,185);
+        }
       }
     },
-    scatterProp({ b, x, z, y, k, i, obstacles }) {
-      if (i%3===1) tuft(b,x+.44*k,y,z-.16*k,k,this.id);
+    scatterProp({ b, x, z, y, k, i, obstacles, addBush, cuttablePillars }) {
+      if (i%3===1) {
+        if(addBush) addBush(x+.58*k,z-.32*k,k*.70,this.id);
+        else tuft(b,x+.44*k,y,z-.16*k,k,this.id);
+      }
       if (i % 4 === 0) {
         // Obsidian volcanic spire with glowing lava core seam
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,.62*k,3*k,'obsidian-spire',b=>{
         branch(b, [x, y, z], [x, y + 3.0 * k, z], 0.62 * k, 0.14 * k, '3a302e', 7);
         ellipsoid(b, x, y + 0.32 * k, z, 0.78 * k, 0.24 * k, 0.78 * k, 'ff6e1f', 0, 8, 4);
         crystal(b, x + 0.35 * k, y + 0.36 * k, z, 0.38 * k, 'ff9c2b');
-        obstacles.push([x, z, 0.62 * k, 'obsidian-spire']);
+        });
       } else if (i % 4 === 1) {
         // Mini bubbling magma geyser vent
-        ellipsoid(b, x, y + 0.32 * k, z, 0.96 * k, 0.38 * k, 0.96 * k, '443836', 0, 9, 5);
-        ellipsoid(b, x, y + 0.62 * k, z, 0.58 * k, 0.14 * k, 0.58 * k, 'ff781c', 0, 8, 4);
-        ellipsoid(b, x, y + 0.7 * k, z, 0.32 * k, 0.1 * k, 0.32 * k, 'ffda58', 0, 7, 4);
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,0,0.81*k,'magma-vent',b=>{
+          ellipsoid(b, x, y + 0.32 * k, z, 0.96 * k, 0.38 * k, 0.96 * k, '443836', 0, 9, 5);
+          ellipsoid(b, x, y + 0.62 * k, z, 0.58 * k, 0.14 * k, 0.58 * k, 'ff781c', 0, 8, 4);
+          ellipsoid(b, x, y + 0.7 * k, z, 0.32 * k, 0.1 * k, 0.32 * k, 'ffda58', 0, 7, 4);
+        },0.98*k);
       } else if (i % 4 === 2) {
         // Forged basalt-iron anvil monolith
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,.75*k,1.66*k,'basalt-anvil',b=>{
         ellipsoid(b, x, y + 0.26 * k, z, 0.82 * k, 0.3 * k, 0.66 * k, '3f3432', i, 8, 5);
         branch(b, [x, y + 0.35 * k, z], [x, y + 1.35 * k, z], 0.34 * k, 0.56 * k, '524441', 6);
         ellipsoid(b, x, y + 1.42 * k, z, 0.84 * k, 0.22 * k, 0.42 * k, 'ff8526', i, 7, 4);
-        obstacles.push([x, z, 0.75 * k, 'basalt-anvil']);
+        });
       } else {
         // Basalt rock cluster with molten crack glow
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,k>1?.82*k:0,1.19*k,'basalt-rock',b=>{
         ellipsoid(b, x, y + 0.48 * k, z, 1.12 * k, 0.68 * k, 0.92 * k, '473b39', i, 8, 5);
         ellipsoid(b, x, y + 0.52 * k, z, 1.14 * k, 0.08 * k, 0.94 * k, 'ff691a', i, 8, 4);
-        if (k > 1.0) obstacles.push([x, z, 0.82 * k, 'basalt-rock']);
+        },1.12*k);
       }
     },
     encounters: [
@@ -1022,7 +1119,7 @@ export const BIOME_DEFS = [
       }
       return null;
     },
-    buildLandmarks({ chunk, horizon, H, obstacles }) {
+    buildLandmarks({ chunk, horizon, H, obstacles, cuttablePillars }) {
       buildBiomeKiln(chunk(2, 102), 2, 102, H, obstacles, 'e094ff', '5a4d6d');
       buildArenaRing(chunk(0, 148), 0, 148, 14.2, H, '6b5786', 'ffd46b');
       for (const s of this.climate.shelters) buildShelterProp(chunk(s.x, s.z), s, H, obstacles);
@@ -1032,58 +1129,100 @@ export const BIOME_DEFS = [
         for (const side of [-4.6, 4.6]) {
           const b = chunk(side, lz);
           const ly = H(side, lz);
-          branch(b, [side, ly, lz], [side, ly + 3.0, lz], 0.35, 0.25, '4b3e5e', 6);
-          for(const dir of [-1,1]){
-            const hinge=[side+.66*dir,ly+3.6,lz];
-            branch(b,[side,ly+2.85,lz],hinge,.13,.11,'896293',6);
-            branch(b,hinge,[side+.22*dir,ly+4.42,lz],.11,.04,'e6ae55',6);
-          }
-          crystal(b, side, ly + 3.1, lz, 0.45, lp % 2 ? 'ffd46b' : 'd288ff');
-          obstacles.push([side, lz, 0.48, 'abyss-lantern']);
+          scatterBreakable(cuttablePillars,obstacles,b,side,ly,lz,.48,4.5,'abyss-lantern',b=>{
+            branch(b, [side, ly, lz], [side, ly + 3.0, lz], 0.35, 0.25, '4b3e5e', 6);
+            for(const dir of [-1,1]){
+              const hinge=[side+.66*dir,ly+3.6,lz];
+              branch(b,[side,ly+2.85,lz],hinge,.13,.11,'896293',6);
+              branch(b,hinge,[side+.22*dir,ly+4.42,lz],.11,.04,'e6ae55',6);
+            }
+            crystal(b, side, ly + 3.1, lz, 0.45, lp % 2 ? 'ffd46b' : 'd288ff');
+          });
         }
       }
       // 8 colossal emerging unfinished clay hands around the Abyss (visible from afar!)
-      buildGiantClayHand(horizon, -34, 140, H, 2.75, 0.45, '87758e');
-      buildGiantClayHand(horizon, 34, 140, H, 2.75, -0.45, '87758e');
-      buildGiantClayHand(horizon, -26, 172, H, 3.15, 0.2, '796782');
-      buildGiantClayHand(horizon, 26, 172, H, 3.15, -0.2, '796782');
-      buildGiantClayHand(horizon, -32, 106, H, 2.25, 0.72, '7e6c88');
-      buildGiantClayHand(horizon, 32, 106, H, 2.25, -0.72, '7e6c88');
-      buildGiantClayHand(horizon, -26, 74, H, 1.85, 0.9, '74647e');
-      buildGiantClayHand(horizon, 26, 74, H, 1.85, -0.9, '74647e');
+      {
+        const sc=2.75;
+        scatterBreakable(cuttablePillars,obstacles,horizon,-34,H(-34,140),140,0,5.9*sc,'giant-hand',
+          b=>buildGiantClayHand(b, -34, 140, H, sc, 0.45, '87758e'),1.95*sc,185);
+      }
+      {
+        const sc=2.75;
+        scatterBreakable(cuttablePillars,obstacles,horizon,34,H(34,140),140,0,5.9*sc,'giant-hand',
+          b=>buildGiantClayHand(b, 34, 140, H, sc, -0.45, '87758e'),1.95*sc,185);
+      }
+      {
+        const sc=3.15;
+        scatterBreakable(cuttablePillars,obstacles,horizon,-26,H(-26,172),172,0,5.9*sc,'giant-hand',
+          b=>buildGiantClayHand(b, -26, 172, H, sc, 0.2, '796782'),1.95*sc,185);
+      }
+      {
+        const sc=3.15;
+        scatterBreakable(cuttablePillars,obstacles,horizon,26,H(26,172),172,0,5.9*sc,'giant-hand',
+          b=>buildGiantClayHand(b, 26, 172, H, sc, -0.2, '796782'),1.95*sc,185);
+      }
+      {
+        const sc=2.25;
+        scatterBreakable(cuttablePillars,obstacles,horizon,-32,H(-32,106),106,0,5.9*sc,'giant-hand',
+          b=>buildGiantClayHand(b, -32, 106, H, sc, 0.72, '7e6c88'),1.95*sc,185);
+      }
+      {
+        const sc=2.25;
+        scatterBreakable(cuttablePillars,obstacles,horizon,32,H(32,106),106,0,5.9*sc,'giant-hand',
+          b=>buildGiantClayHand(b, 32, 106, H, sc, -0.72, '7e6c88'),1.95*sc,185);
+      }
+      {
+        const sc=1.85;
+        scatterBreakable(cuttablePillars,obstacles,horizon,-26,H(-26,74),74,0,5.9*sc,'giant-hand',
+          b=>buildGiantClayHand(b, -26, 74, H, sc, 0.9, '74647e'),1.95*sc,185);
+      }
+      {
+        const sc=1.85;
+        scatterBreakable(cuttablePillars,obstacles,horizon,26,H(26,74),74,0,5.9*sc,'giant-hand',
+          b=>buildGiantClayHand(b, 26, 74, H, sc, -0.9, '74647e'),1.95*sc,185);
+      }
       for (let m = 0; m < 12; m++) {
         const a = (m * TAU) / 12 + 0.14;
         const mx = Math.cos(a) * 16.5;
         const mz = 148 + Math.sin(a) * 16.5;
         const b = chunk(mx, mz);
         const my = H(mx, mz);
-        branch(b, [mx, my, mz], [mx, my + 3.9, mz], 0.6, 0.42, '493c59', 6);
-        crystal(b, mx, my + 4.0, mz, 0.48, m % 2 ? 'd988ff' : 'ffd06b');
-        obstacles.push([mx, mz, 0.7, 'abyss-monolith']);
+        scatterBreakable(cuttablePillars,obstacles,b,mx,my,mz,.7,5.36,'abyss-monolith',b=>{
+          branch(b, [mx, my, mz], [mx, my + 3.9, mz], 0.6, 0.42, '493c59', 6);
+          crystal(b, mx, my + 4.0, mz, 0.48, m % 2 ? 'd988ff' : 'ffd06b');
+        });
       }
     },
-    scatterProp({ b, x, z, y, k, i, obstacles }) {
-      if (i%3===1) tuft(b,x+.44*k,y,z-.16*k,k,this.id);
+    scatterProp({ b, x, z, y, k, i, obstacles, addBush, cuttablePillars }) {
+      if (i%3===1) {
+        if(addBush) addBush(x+.58*k,z-.32*k,k*.70,this.id);
+        else tuft(b,x+.44*k,y,z-.16*k,k,this.id);
+      }
       if (i % 4 === 0) {
         // Dual violet & gold creation crystal spire
-        ellipsoid(b, x, y + 0.16 * k, z, 0.58 * k, 0.18 * k, 0.58 * k, '45375c', 0, 8, 4);
-        crystal(b, x, y + 0.18 * k, z, 0.86 * k, i % 2 ? 'cf82ff' : 'ffcb63');
-        crystal(b, x + 0.38 * k, y + 0.15 * k, z - 0.2 * k, 0.45 * k, i % 2 ? 'ffda75' : 'e09cff');
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,0,2.59*k,'abyss-crystal',b=>{
+          ellipsoid(b, x, y + 0.16 * k, z, 0.58 * k, 0.18 * k, 0.58 * k, '45375c', 0, 8, 4);
+          crystal(b, x, y + 0.18 * k, z, 0.86 * k, i % 2 ? 'cf82ff' : 'ffcb63');
+          crystal(b, x + 0.38 * k, y + 0.15 * k, z - 0.2 * k, 0.45 * k, i % 2 ? 'ffda75' : 'e09cff');
+        },0.91*k);
       } else if (i % 4 === 1) {
         // Hovering broken monolith fragment with glowing void seam
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,k>1?.72*k:0,2.2*k,'abyss-stone',b=>{
         ellipsoid(b, x, y + 0.28 * k, z, 0.76 * k, 0.32 * k, 0.72 * k, '3c2f52', i, 8, 5);
         ellipsoid(b, x, y + 1.45 * k, z, 0.52 * k, 0.72 * k, 0.48 * k, '5b4978', i + 1, 8, 5);
         ellipsoid(b, x, y + 1.45 * k, z, 0.56 * k, 0.1 * k, 0.52 * k, 'f5cf6e', i, 8, 4);
-        if (k > 1.0) obstacles.push([x, z, 0.72 * k, 'abyss-stone']);
+        },.84*k);
       } else if (i % 4 === 2) {
         // Carved broken mold pillar with floating golden rune crown
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,.52*k,3.782*k,'abyss-pillar',b=>{
         branch(b, [x, y, z], [x, y + 2.2 * k, z], 0.4 * k, 0.28 * k, '4b3d63', 7);
         crystal(b, x, y + 2.55 * k, z, 0.44 * k, 'ffe07d');
-        obstacles.push([x, z, 0.52 * k, 'abyss-pillar']);
+        });
       } else {
+        scatterBreakable(cuttablePillars,obstacles,b,x,y,z,k>1?.8*k:0,1.24*k,'abyss-stone',b=>{
         ellipsoid(b, x, y + 0.5 * k, z, 1.0 * k, 0.72 * k, 0.92 * k, '4a3e5e', i, 8, 5);
         ellipsoid(b, x, y + 0.54 * k, z, 1.02 * k, 0.08 * k, 0.94 * k, 'cf80ff', i, 8, 4);
-        if (k > 1.0) obstacles.push([x, z, 0.8 * k, 'abyss-stone']);
+        },.84*k);
       }
     },
     encounters: [

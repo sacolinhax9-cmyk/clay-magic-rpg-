@@ -1,3 +1,5 @@
+import {applyHeroStaffClip} from './hero-staff-transfer.js';
+import { registerCutGLB } from './glb.js?v=terra12';
 import { previewFrame } from './animation-preview.js?v=026';
 import { H } from './world.js?v=029';
 import { blank, branch, crystal, discRing, ellipsoid, vertex } from './gl.js';
@@ -114,7 +116,9 @@ function buildClearing() {
   return b;
 }
 
-export function createStage(renderer, assets, cogumela, world, drawNexus, mageMotion) {
+import { NINJA_ATTACKS } from './ninja-combat.js?v=terra08';
+
+export function createStage(renderer, assets, cogumela, world, drawNexus, mageMotion, drawNinja) {
   const { gl, U, mesh, draw } = renderer;
   const baseEye = [0, 1.76, 5.3];
   const baseView = look(baseEye, [0, 1.02, 0]);
@@ -132,7 +136,7 @@ export function createStage(renderer, assets, cogumela, world, drawNexus, mageMo
     const shift=pose.y*.60;
     const eye=shift?[baseEye[0],baseEye[1]+shift,baseEye[2]]:baseEye;
     const view=shift?look(eye,[0,1.02+shift,0]):baseView;
-    const span=menu.motion==='jump'?2.90:2.52;
+    const span=menu.preview==='ninja'&&(menu.motion==='jump'||NINJA_ATTACKS[menu.motion])?3.18:menu.motion==='jump'?2.90:2.52;
     const pixelsPerUnit = Math.min(r.height / span, r.width / 2.75);
     const fov = 2 * Math.atan(innerHeight / (2 * 5.37 * pixelsPerUnit));
     const projection = perspective(fov, innerWidth / innerHeight, 0.1, 60);
@@ -161,15 +165,23 @@ export function createStage(renderer, assets, cogumela, world, drawNexus, mageMo
       const s = 0.012 + 0.006 * Math.cos(t * 1.6);
       draw(mote, mat(x, y, Math.cos(t) * 0.9, 0, s), { glow: 0.38 });
     }
-    if(menu.preview==='cogumela')cogumela.draw(pose,time,action??'portrait',progress);
-    else if(menu.preview==='nexus')drawNexus(pose,time,action,progress,vp,eye);
-    else mageMotion(pose,time,action,progress);
+    if(menu.preview==='ninja'){
+      const def=NINJA_ATTACKS[menu.motion], age=time-menu.motionStarted;
+      const pos=def?age%(def.duration+.52):0;
+      const move=def&&pos<def.duration?menu.motion:null;
+      drawNinja?.(pose,time,move,move?pos/def.duration:0);
+      return {action:move,progress:move?pos/def.duration:0,airborne:pose.gaitAir};
+    }
+    const rigPose=applyHeroStaffClip(pose,time,action||menu.motion,progress,menu.preview,.52);
+    if(menu.preview==='cogumela')cogumela.draw(rigPose,time,action??'portrait',progress);
+    else if(menu.preview==='nexus')drawNexus(rigPose,time,action,progress,vp,eye);
+    else mageMotion(rigPose,time,action,progress);
     return { action, progress, combo:pose.visualCombo, airborne:pose.gaitAir };
   };
 }
 
 export const SHRINE = {x:0,z:-2.7,radius:2.05};
-export function makeShrine(renderer){
+export function makeShrine(renderer,cutRegistry){
   const b=blank(), c=blank();
   discRing(b,1.06,1.14,'bb91db',36);
   ellipsoid(b,0,-.15,0,1.15,.14,1.12,'746185',0,24,9);
@@ -179,8 +191,16 @@ export function makeShrine(renderer){
   for(let i=0;i<9;i++){const a=i*Math.PI/8;ellipsoid(b,.73*Math.cos(a),1.40+.56*Math.sin(a),-.65,.17,.17,.18,'9d84b6',a,10,6);}
   crystal(c,0,0,0,[.17,.26,.13],'ebbeff');
   const frame=renderer.mesh(b),gem=renderer.mesh(c),y=H(SHRINE.x,SHRINE.z);
-  return time=>{
-    renderer.draw(frame,mat(SHRINE.x,y+.075,SHRINE.z));
+  const matrix=mat(SHRINE.x,y+.075,SHRINE.z);
+  // Paving, beads, and lintel are independent surfaces: do not cap the
+  // open portal itself with a fabricated cross-section.
+  const id=registerCutGLB(cutRegistry,{cutSource:{data:{...b,openCutMesh:true}}},matrix);
+  const drawFrame=()=>{
+    if(!cutRegistry?.active(id))renderer.draw(frame,matrix);
+  };
+  const drawGem=time=>{
     renderer.draw(gem,mat(SHRINE.x,y+1.09+.1*Math.sin(time*2),SHRINE.z-.61,time*.48),{glow:.82});
   };
+  const draw=time=>{drawFrame();drawGem(time);};
+  return Object.assign(draw,{drawFrame,drawGem,cutId:id});
 }

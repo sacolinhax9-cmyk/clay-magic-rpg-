@@ -1,14 +1,15 @@
 import { PLAYER_STATS } from './player-xp.js?v=034';
 import { projectToScreen } from './math.js';
-import { MODIFIER_DEFS, STAT_DEFS } from './progression.js?v=034';
+import { MODIFIER_DEFS, STAT_DEFS } from './progression.js?v=terra08';
 import { FRAGMENT_DEFS, H } from './world.js?v=029';
 import { getElderDialogue, getQuestStatus } from './story.js?v=029';
-import { createActionBar, HEROES } from './characters.js?v=034';
+import { createActionBar, HEROES } from './characters.js?v=terra11';
 import { CUSTOM_SKILLS, SKILL_SLOTS } from './dark-blades.js';
 import { sfx } from './audio.js';
 import { questBearing, selectQuestTarget } from './quest-navigation.js?v=029';
 
 export function altarDashCooldown(hero, stats) {
+  if(hero==='ninja')return 0;
   const base = HEROES[hero].skills.dash.cooldown;
   if (hero === 'nexus') return base * stats.cdMult * (stats.dodgeCooldownMult ?? 1);
   if (hero === 'cogumela') return base * stats.cdMult * (stats.dodgeCooldownMult ?? 1) / stats.moveSpeedMult;
@@ -26,12 +27,14 @@ export function altarModifierControl(hero, unlocked, equipped, cost, clay) {
 export function altarStatDescription(stat, hero) {
   if (stat.key === 'potencia') return 'Aumenta o dano base em 18% por nível, com qualquer personagem.';
   if (stat.key !== 'maleabilidade') return stat.desc;
+  if (hero === 'ninja') return 'Aumenta a velocidade de movimento do Ninja da Lua.';
   if (hero === 'nexus') return 'Aumenta a velocidade de movimento. Não reduz a recarga de Órbita.';
   return `Aumenta a velocidade de movimento e acelera a recarga de ${HEROES[hero].skills.dash.name}.`;
 }
 
 export function golemShellBadge(hero, shellActive, timer = 0) {
   if (!shellActive) return `CASCA QUEBRADA! (+40% dano · ${Math.max(0,timer).toFixed(1)}s)`;
+  if (hero === 'ninja') return 'CASCA DURA · Use os golpes de katana para desgastar.';
   if (hero === 'nexus') return 'CASCA DURA · Não quebra com Nexus. Desgaste com Abismo e Horizonte.';
   if (hero === 'cogumela') return 'CASCA DURA · Capture o Golem no Jardim e libere a força';
   return 'CASCA DURA · Use Exílio nos pilares ou Colapso';
@@ -271,7 +274,7 @@ export function createUI(progression, callbacks) {
     for(const e of enemySys.enemies){
       if(!e.alive||e.isBoss)continue;
       liveIds.add(e.id);
-      const p=projectToScreen(e.x,H(e.x,e.z)+e.scale*1.18,e.z,vp,w,h);
+      const p=projectToScreen(e.x,H(e.x,e.z)+(e.gravityLift||0)+e.scale*1.18,e.z,vp,w,h);
       if(!p||p.depth>22||p.x<cardWidth/2||p.x>w-cardWidth/2||p.y<51||p.y>h-68)continue;
       const targeted=e.id===targetId, preparing=e.aiState==='windup'||e.aiState==='lunge';
       // Unhurt enemies away from the current fight do not need a nameplate.
@@ -345,6 +348,10 @@ export function createUI(progression, callbacks) {
       hint.textContent = `Personagem atual: ${heroInfo.name} · Cada personagem mantém seu próprio kit; habilidades extras abaixo são equipadas individualmente só em ${heroInfo.name}.`;
     }
     grid.replaceChildren();
+    if(hero==='ninja'){
+      if(hint)hint.textContent='Os dois golpes aprovados do Ninja da Lua estão encadeados no botão Corpo a corpo.';
+      return;
+    }
 
     for (const slotDef of SKILL_SLOTS) {
       const currentId = equipped[slotDef.slot] || 'default';
@@ -443,7 +450,7 @@ export function createUI(progression, callbacks) {
     $('altar-clay').textContent = String(progression.state.rawClay);
     $('altar-summary').textContent =
       `PV Máx: ${derived.maxHp} · Potência: ${Math.round(derived.damageMult * 100)}% · ` +
-      `Velocidade: ${Math.round(derived.moveSpeedMult * 100)}% · Recarga ${dash.name}: ${seconds.toFixed(1)}s`;
+      `Velocidade: ${Math.round(derived.moveSpeedMult * 100)}%`+(dash?` · Recarga ${dash.name}: ${seconds.toFixed(1)}s`:'');
 
     const statsGrid = $('altar-stats');
     statsGrid.innerHTML = '';

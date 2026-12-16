@@ -75,17 +75,19 @@ export function createMageMotion(renderer, assets) {
   crystal(wispMesh,0,-.06,0,.075,'c794ff');
   const wisp=renderer.mesh(wispMesh);
   return (p,time,action,progress=0)=>{
-    const m=nexusMotion(p,time), a=mageActionPose(action,progress,p.visualCombo);
+    const m=p.ninja?.motion??nexusMotion(p,time), a=mageActionPose(action,progress,p.visualCombo);
     const plant=m.air?0:a.plant, stride=1-.77*plant, step=m.air?0:a.step;
     const left=a.lead===1?step:-.10*plant, right=a.lead===-1?step:-.10*plant;
     const unit=1.62;
-    const walk=action?null:walkTorso(p), hem=mageHemPose(p,m);
-    gl.uniform4f(U.uHeroBody,m.pitch+a.pitch,m.yaw+a.yaw,m.roll+a.roll,(m.bob+a.bob)/unit);
+    const walk=p.ninja?{pitch:p.ninja.spine[0]*.27,yaw:p.ninja.spine[1]*.33,roll:p.ninja.spine[2]*.28,lateral:0}:action?null:walkTorso(p);
+    const hem=p.ninja?[.03+.09*Math.max(0,-m.left.forward,-m.right.forward),.06+.20*Math.max(m.left.lift,m.right.lift),0,.014+.08*p.y]:mageHemPose(p,m);
+    const limit=(v,M)=>p.ninja?.isStaff?Math.max(-M,Math.min(M,v)):v;
+    gl.uniform4f(U.uHeroBody,limit(m.pitch+a.pitch,.27),limit(m.yaw+a.yaw,.36),limit(m.roll+a.roll,.21),(m.bob+a.bob)/unit);
     gl.uniform1f(U.uAnim,p.phase);
-    gl.uniform1f(U.uMove,m.ground);
+    gl.uniform1f(U.uMove,p.ninja?0:m.ground);
     renderer.draw(assets.mage,matTRS(p.x,p.y,p.z,0,p.rot,0,unit,unit,unit),{
       walkBody:walk?[walk.pitch,walk.yaw,walk.roll,walk.lateral/unit]:null, walkShoulder:walk?.shoulder||0,
-      mageHem:hem,player:5,textured:1,tint:[1,.35,.28],attack:a.load,strike:a.hit,
+      mageHem:hem,staffPose:p.ninja?.isStaff,ninjaArms:p.ninja?.arms,player:5,textured:1,tint:[1,.35,.28],attack:a.load,strike:a.hit,
       tintAmt:p.hitFlash>0?.65:0,glow:Math.max(a.flare,p.invuln>.15?.25:0),
     });
     const cos=Math.cos(p.rot),sin=Math.sin(p.rot);

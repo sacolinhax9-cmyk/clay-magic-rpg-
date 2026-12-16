@@ -114,29 +114,30 @@ async function loadOriginalNexus(blob, profile='original'){
 }
  function draw(p,time,action,progress,vp,eye){
   const n=nexusOriginal;if(!n)return false;
-  const m=nexusMotion(p,time);
+  const m=p.ninja?.motion??nexusMotion(p,time);
   const cast=nexusCastPose(action,progress), strike=nexusComboPose(action,progress,p.visualCombo), recoil=nexusRecoil(p);
   const l=nexusSupportFoot(m.left,-1,cast,strike,m.air), r=nexusSupportFoot(m.right,1,cast,strike,m.air);
   const locomote=1-Math.max(strike.weight,cast.duet);
-  const walk=action?null:walkTorso(p,time);
-  const run=action?0:m.run*m.ground*(1-m.pivot);
+  const walk=p.ninja?null:action?null:walkTorso(p,time);
+  const run=p.ninja||action?0:m.run*m.ground*(1-m.pivot);
   const airEase=action?0:smooth(0,.12,p.gaitAirAge??.16)*m.rise;
   const runner=Math.sin(p.phase-.48)*run;
-  const freeSwing=-.52*(walk?.shoulder||0)-.19*runner-.31*airEase;
+  const freeSwing=p.ninja?.arms[0].pitch??(-.52*(walk?.shoulder||0)-.19*runner-.31*airEase);
   const stride=action ? .34 : mix(.405,.465,m.run*m.ground);
   const clearance=action ? .38 : .47;
   const model=matTRS(p.x,p.y,p.z,0,p.rot,0,1.62,1.62,1.62);
   gl.useProgram(n.program);
   gl.uniform3f(n.un.staff,
-    strike.staffPitch+.55*cast.staffPitch+.18*cast.staffElbow+.15*recoil,
-    strike.staffYaw+.62*cast.staffYaw,
-    strike.staffRoll+.34*cast.staffLateral);
-  gl.uniform3f(n.un.freeArm,.37*cast.offPitch+.15*cast.offElbow+.18*recoil+freeSwing,0,-.38*cast.offLateral-.11*airEase);
+    (p.ninja?.arms[1].pitch??0)*(p.ninja?.isStaff?.66:.74)+strike.staffPitch+.55*cast.staffPitch+.18*cast.staffElbow+.15*recoil,
+    (p.ninja?.arms[1].yaw??0)*(p.ninja?.isStaff?.64:.74)+strike.staffYaw+.62*cast.staffYaw,
+    (p.ninja?.arms[1].roll??0)*(p.ninja?.isStaff?.81:.74)+strike.staffRoll+.34*cast.staffLateral);
+  gl.uniform3f(n.un.freeArm,.37*cast.offPitch+.15*cast.offElbow+.18*recoil+freeSwing,p.ninja?.arms[0].yaw??0,(p.ninja?.arms[0].roll??0)-.38*cast.offLateral-.11*airEase);
   gl.uniform2f(n.un.footSide,l.lateral*.34,r.lateral*.34);
   gl.uniform2f(n.un.toes,l.toe*.78,r.toe*.78);
   gl.uniform2f(n.un.cape,.57*cast.capePitch+.22*(m.cape+.21)+(.20*m.run+.025)*m.ground*locomote-.16*strike.follow-.18*recoil-.052*Math.sin(p.phase-1.18)*run,.53*cast.capeRoll+.046*runner);
-  gl.uniform4f(n.un.body,m.pitch*locomote+cast.pitch+strike.bodyPitch-.24*recoil,
-    m.yaw*locomote+strike.turn+cast.yaw,m.roll*locomote+strike.bodyRoll+cast.roll-.10*recoil,
+  const limit=(v,M)=>p.ninja?.isStaff?Math.max(-M,Math.min(M,v)):v;
+  gl.uniform4f(n.un.body,limit(m.pitch*locomote+cast.pitch+strike.bodyPitch-.24*recoil,.27),
+    limit(m.yaw*locomote+strike.turn+cast.yaw,.40),limit(m.roll*locomote+strike.bodyRoll+cast.roll-.10*recoil,.21),
     (m.bob*locomote+cast.bob+strike.bodyBob-.045*recoil)/1.62);
   gl.uniform4f(n.un.walkBody,(walk?.pitch||0)+.032*Math.cos(p.phase*2-.32)*run,
     (walk?.yaw||0)+.048*runner,(walk?.roll||0)-.046*Math.cos(p.phase-.58)*run,

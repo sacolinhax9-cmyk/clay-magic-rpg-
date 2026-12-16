@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-  <title>Clay Magic • Beta 0.36</title>
-  <link rel="stylesheet" href="./styles.css?v=038" />
+  <title>Clay Magic • Beta 0.37 · Terra Viva</title>
+  <link rel="stylesheet" href="./styles.css?v=beta037" />
   <style>#dash.needs-enxerto .skill-body small{color:#ffd99e} #dash.needs-enxerto .skill-body svg{opacity:.55}</style>
 </head>
 <body>
@@ -31,7 +31,7 @@
     <header>
       <div class="hud-left">
         <div class="logo">CLAY MAGIC</div>
-        <div class="sub">OS MOLDADOS · BETA 0.36</div>
+        <div class="sub">BETA 0.37 · TERRA VIVA</div>
 
         <div class="panel player-panel">
           <div class="bar-row hero-header-row">
@@ -137,6 +137,9 @@
     </div>
   </div>
 
+  <svg id="ninja-cut-overlay" aria-hidden="true" class="hidden">
+    <line class="cut-bloom"/><line class="cut-core"/><circle r="4"/><circle r="4"/>
+  </svg>
   <div id="center"></div>
   <div id="hint">
     WASD mover · Shift correr · Espaço pular · T interagir · Arraste para girar
@@ -167,6 +170,10 @@
           <svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#8a55b1" d="M4 31Q5 11 20 4q15 7 16 27L20 38Z"/><circle cx="20" cy="23" r="10" fill="#2c174b" stroke="#edb76d" stroke-width="2"/><path stroke="#f7c1ff" stroke-width="2" d="M15 23v3m10-3v3"/></svg>
           Nexus
         </button>
+        <button data-hero="ninja">
+          <svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#38324b" d="M4 35Q5 10 19 6q15 0 17 29l-14 4Z"/><path d="M12 20h16" stroke="#b3efff" stroke-width="3"/><path d="M25 33 36 13" stroke="#eac679" stroke-width="3"/></svg>
+          Ninja
+        </button>
       </div>
       <div id="turntable" aria-hidden="true"></div>
       <div class="motion-tabs" role="group" aria-label="Prévia de movimento">
@@ -175,6 +182,7 @@
         <button data-motion="melee">Corpo a corpo</button><button data-motion="spell">Magia Q</button>
         <button data-motion="dash">Avanço E</button><button data-motion="exile">Magia R</button>
         <button data-motion="ultimate">Suprema F</button>
+        <button data-motion="ninjaMelee" hidden>Corpo a corpo</button>
       </div>
     </div>
     <div class="hero-sheet">
@@ -261,6 +269,6 @@
   </div>
 
   <script type="application/json" id="nexus-web-manifest" data-profile="mobile">{"count":12,"size":10543676}</script>
-  <script type="module" src="./src/main.js?v=039"></script>
+  <script type="module" src="./src/main.js?v=beta037"></script>
 </body>
 </html>

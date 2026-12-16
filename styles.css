@@ -1583,3 +1583,47 @@ body[data-nexus-blocked] #nexus-world-status { display:block; }
   border-color: rgba(208, 92, 255, 0.55);
   background: linear-gradient(180deg, rgba(30, 14, 44, 0.85), rgba(18, 10, 28, 0.9));
 }
+
+/* Only the private quick-entry build uses the compact arena HUD. */
+.arena-quick-preview #quest-tracker { display: none; }
+@media (max-width: 680px) and (orientation: portrait) {
+  .arena-quick-preview #boss-panel { top: 112px; left: 27%; width: min(46vw, 183px); padding: 5px 7px; }
+  .arena-quick-preview #boss-name { font-size: 8px; }
+  .arena-quick-preview .boss-head { flex-wrap: wrap; gap: 1px 4px; }
+  .arena-quick-preview .boss-bar { height: 8px; }
+  .arena-quick-preview #boss-shell-badge { font-size: 8px; }
+  .arena-quick-preview #hud:has(#boss-panel:not(.hidden)) + #center { top: auto; bottom: 125px; }
+}
+
+@media (max-width: 680px) and (orientation: portrait) {
+  .horizon-active #quest-tracker { opacity:.04; pointer-events:none; }
+  .horizon-active #quest-tracker button { pointer-events:none; }
+  body.horizon-active #center, body.horizon-active #hud:has(#boss-panel:not(.hidden)) + #center {
+    top:auto; bottom:125px; max-width:77%;
+  }
+}
+
+/* In-game Ninja uses a single melee combo. The layout reflows without blank touch targets. */
+body[data-hero="ninja"] .magicpad button[hidden],
+body[data-hero="ninja"] .physical button[hidden],
+#roster .motion-tabs button[hidden] {display:none!important}
+#roster[data-preview="ninja"] .hero-tabs button[data-hero="ninja"] {border-color:#c3eaf3}
+body[data-hero="ninja"] #melee b {
+  white-space:normal; line-height:1.08; text-align:center; max-width:100%;
+}
+body[data-hero="ninja"] #hero-level-badge,
+body[data-hero="ninja"] #player-hp-text {white-space:nowrap}
+
+#ninja-cut-overlay {position:fixed;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;overflow:visible}
+#ninja-cut-overlay line {stroke-linecap:round}
+#ninja-cut-overlay .cut-core {stroke:#f1ebff;stroke-width:2}
+#ninja-cut-overlay .cut-bloom {stroke:#996bf3;stroke-width:10;opacity:.48;filter:blur(3px)}
+#ninja-cut-overlay circle {fill:#c7b2ff;stroke:#fff;stroke-width:1}
+#ninja-cut-overlay.cut-fired .cut-core {stroke:#fff;stroke-width:4}
+#ninja-cut-overlay.cut-fired .cut-bloom {stroke-width:32;opacity:.76;filter:blur(7px)}
+#ninja-cut-overlay.cut-fired circle {display:none}
+.ninja-cut-aim #game {cursor:crosshair}
+body[data-hero=ninja] #spell.cut-armed {border-color:#e9ddff;box-shadow:0 0 15px #a980fc}
+body[data-hero=ninja] #spell b {white-space:normal;text-align:center}
+body[data-hero=ninja] #dash .skill-body {min-width:0;width:100%}
+body[data-hero=ninja] #dash b {white-space:normal;overflow-wrap:normal;text-align:center;max-width:100%;line-height:1.03;font-size:clamp(8px,1.05vw,11px)}

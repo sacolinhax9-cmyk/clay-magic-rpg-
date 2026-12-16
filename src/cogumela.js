@@ -124,11 +124,11 @@ export function createRig(gltf, skin, inverseBinds) {
         palette[index] = inherited;
         continue;
       }
-      const [x, y, z] = angles;
+      const [x, y, z] = angles.length === 16 ? [0,0,0] : angles;
       const cx = Math.cos(x), sx = Math.sin(x);
       const cy = Math.cos(y), sy = Math.sin(y);
       const cz = Math.cos(z), sz = Math.sin(z);
-      const m = [
+      const m = angles.length === 16 ? [...angles] : [
         cy * cz, cx * sz + sx * sy * cz, sx * sz - cx * sy * cz, 0,
         -cy * sz, cx * cz - sx * sy * sz, sx * cz + cx * sy * sz, 0,
         sy, -sx * cy, cx * cy, 0,
@@ -138,7 +138,7 @@ export function createRig(gltf, skin, inverseBinds) {
         m[12 + r] = pivot[r] - m[r] * pivot[0] - m[r+4] * pivot[1] - m[r+8] * pivot[2];
       }
       // Optional bind-space side shift on the waist, inherited only by the torso.
-      m[12] += angles[3] ?? 0;
+      if(angles.length!==16)m[12] += angles[3] ?? 0;
       palette[index] = mul(inherited, m);
     }
     return palette;
@@ -315,9 +315,11 @@ export async function loadCogumela(renderer) {
   function draw(player, time, action = null, actionProgress = 0) {
     const fps = player.moving > .025 || player.gaitAir || player.land || (action && action !== 'portrait') ? ACTION_FPS : IDLE_FPS;
     const frame = Math.floor(time * fps);
-    const poseMode = fps + (player.gaitAir ? 'air' : 'ground') + (action === 'portrait' ? '-portrait' : '');
+    const poseMode = (player.ninja?.clip||'') + fps + (player.gaitAir ? 'air' : 'ground') + (action === 'portrait' ? '-portrait' : '');
     if (frame !== prevFrame || prevAction !== action || prevPose !== poseMode) {
-      const palette = rig.animate(pose(rig.bones, player, time, action, actionProgress));
+      const retarget = player.ninja && Object.fromEntries(Object.entries(player.ninja.rotations)
+        .filter(([bone])=>rig.bones[bone]!==undefined).map(([bone,m])=>[rig.bones[bone],m]));
+      const palette = rig.animate(retarget || pose(rig.bones, player, time, action, actionProgress));
       const mask=(!action||action==='portrait')?1:0;
       const move=smooth(.045,.30,player.moving||0);
       const groundBlend=player.gaitAir ? 1-smooth(0,.10,player.gaitAirAge??.10) :
@@ -325,7 +327,7 @@ export async function loadCogumela(renderer) {
       const feet=player.gaitAir&&player.takeoffFrom ? player.takeoffFrom : nexusMotion(player,time);
       const pivotAge=player.pivot?.age??1;
       const pivotBlend=1-.76*smooth(0,.04,pivotAge)*(1-smooth(.13,.23,pivotAge));
-      if(feet.left&&feet.right)applyCogumelaSteps(palette,rig,feet,mask*move*groundBlend*pivotBlend);
+      if(!retarget&&feet.left&&feet.right)applyCogumelaSteps(palette,rig,feet,mask*move*groundBlend*pivotBlend);
       floor = skinMesh(p, n, joints, weights, palette, positions, normals);
       gl.bindBuffer(gl.ARRAY_BUFFER, mesh.p);
       gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
@@ -338,7 +340,7 @@ export async function loadCogumela(renderer) {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.uniform1i(U.uTex, 1);
-    renderer.draw(mesh, mat(player.x, player.y + nexusMotion(player,time).bob - floor * HEIGHT, player.z, player.rot, HEIGHT), {
+    renderer.draw(mesh, mat(player.x, player.y + (player.ninja ? 0 : nexusMotion(player,time).bob) - floor * HEIGHT, player.z, player.rot, HEIGHT), {
       textured: 1,
       tint: [1.0, 0.35, 0.28],
       tintAmt: player.hitFlash > 0 ? 0.65 : 0,

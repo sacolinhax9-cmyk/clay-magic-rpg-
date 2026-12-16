@@ -1,8 +1,10 @@
+import { createCuttablePillars } from './cuttable-pillars.js?v=terra12';
+import { createBushes } from './bushes.js?v=terra11';
 import { branch, ellipsoid } from './scenery.js';
 import { PI, TAU, clamp, color, createRng, mix } from './math.js';
 import { blank, crystal, discRing, ellipsoid as sphere, triCols, vertex } from './gl.js';
 
-import { createOverworld, EXPLORE_LIMIT, outerHeight, outerTrail } from './overworld.js?v=029';
+import { createOverworld, EXPLORE_LIMIT, outerHeight, outerTrail } from './overworld.js?v=terra12';
 
 export const WORLD_LIMIT = EXPLORE_LIMIT;
 
@@ -32,6 +34,14 @@ export function pathDist(x, z) {
 export function createWorld(renderer) {
   const { rnd } = createRng(832);
   const obstacles = [];
+  const bushes = createBushes(renderer,H);
+  const cuttablePillars = createCuttablePillars(renderer,H);
+  function cutProp(x,y,z,r,height,build){
+    return cuttablePillars.add(x,y,z,r,height,()=>{
+      const data=blank();data.scenery=true;build(data);return {data};
+    });
+  }
+  const withCutId=(obstacle,id)=>Object.defineProperty(obstacle,'cutId',{value:id});
   const shadows = [];
   const platforms = [];
   const world = blank();
@@ -65,10 +75,15 @@ export function createWorld(renderer) {
   function addPlatform(x, z, r, topY, hex = 'a69882') {
     const baseY = H(x, z);
     const height = topY - baseY;
-    // Sculpted clay stepping pillar
-    branch(world, [x, baseY - 0.1, z], [x, topY - 0.12, z], r * 1.06, r * 0.96, hex, 14);
-    ellipsoid(world, x, topY - 0.08, z, r * 1.03, 0.14, r * 1.03, 'c4b393', 0, 14, 6, 0.02);
-    shadows.push([x, z, r * 1.25]);
+    // Give the shell real debris while keeping the quest's usable foothold.
+    cutProp(x,baseY,z,r*1.08,height+.07,data=>{
+      branch(data,[x,baseY-.1,z],[x,topY-.12,z],r*1.06,r*.96,hex,14);
+      ellipsoid(data,x,topY-.08,z,r*1.03,.14,r*1.03,'c4b393',0,14,6,.02);
+    });
+    // A low-profile fixed ledge, hidden inside the intact shell; its top
+    // stays at the same height when the decorative clay breaks away.
+    ellipsoid(world,x,topY-.037,z,r*.9,.037,r*.9,'a7a2ba',0,14,6);
+    shadows.push([x,z,r*1.25]);
     platforms.push({ x, z, r, topY });
   }
 
@@ -90,11 +105,12 @@ export function createWorld(renderer) {
   ];
   for (const [px, pz] of arenaPillars) {
     const py = H(px, pz);
-    branch(world, [px, py, pz], [px, py + 2.35, pz], 0.56, 0.44, '968478', 10);
-    ellipsoid(world, px, py + 2.4, pz, 0.54, 0.22, 0.54, 'b6987e', 0, 10, 6, 0.03);
-    crystal(world, px, py + 2.55, pz, 0.16, 'd89262');
-    obstacles.push([px, pz, 0.56, 'pillar']);
-    shadows.push([px, pz, 0.95]);
+    const b=blank();b.scenery=true;
+    branch(b, [px, py, pz], [px, py + 2.35, pz], 0.56, 0.44, '968478', 10);
+    ellipsoid(b, px, py + 2.4, pz, 0.54, 0.22, 0.54, 'b6987e', 0, 10, 6, 0.03);
+    crystal(b, px, py + 2.55, pz, 0.16, 'd89262');
+    const id=cuttablePillars.add(px,py,pz,.56,3.0,()=>({data:b}));
+    obstacles.push(withCutId([px,pz,0.56,'pillar'],id));
   }
 
   // Register Altar & Elder obstacles so entities don't walk inside them
@@ -121,27 +137,29 @@ export function createWorld(renderer) {
   // 4. Sculpted clay trees
   function tree(x, z, k) {
     const y = H(x, z);
-    obstacles.push([x, z, k * 0.43, 'tree']);
     shadows.push([x, z, k * 1.2]);
     const lean = rnd(-0.35, 0.35) * k;
-    branch(world, [x, y, z], [x + lean, y + 2.15 * k, z], 0.36 * k, 0.2 * k, '754138');
-    ellipsoid(world, x, y + 0.17 * k, z, 0.53 * k, 0.28 * k, 0.5 * k, '886347');
+    const canopyY=Array.from({length:5},()=>rnd(-0.15,0.25)*k);
+    const id=cuttablePillars.add(x,y,z,k*.43,k*3.82,()=>{
+    const data=blank();data.scenery=true;
+    branch(data, [x, y, z], [x + lean, y + 2.15 * k, z], 0.36 * k, 0.2 * k, '754138');
+    ellipsoid(data, x, y + 0.17 * k, z, 0.53 * k, 0.28 * k, 0.5 * k, '886347');
     for (let j=0;j<4;j++) {
       const t=j*TAU/4+lean;
-      branch(world,[x,y+.64*k,z],[x+.68*k*Math.cos(t),y-.05*k,z+.68*k*Math.sin(t)],.17*k,.045*k,'754138',6);
+      branch(data,[x,y+.64*k,z],[x+.68*k*Math.cos(t),y-.05*k,z+.68*k*Math.sin(t)],.17*k,.045*k,'754138',6);
     }
     const cols = ['256853', '408653', '79a744', 'bad65f'];
     for (let j = 0; j < 5; j++) {
       const ang = (j * TAU) / 5;
       const cx = x + Math.cos(ang) * 0.58 * k + lean;
       const cz = z + Math.sin(ang) * 0.58 * k;
-      ellipsoid(world, cx, y + 2.15 * k + rnd(-0.15, 0.25) * k, cz, 0.86 * k, 0.72 * k, 0.83 * k, cols[j % 4], ang);
+      ellipsoid(data, cx, y + 2.15 * k + canopyY[j], cz, 0.86 * k, 0.72 * k, 0.83 * k, cols[j % 4], ang);
     }
-    ellipsoid(world, x + lean, y + 2.85 * k, z, 0.92 * k, 0.85 * k, 0.89 * k, '96c84e');
+    ellipsoid(data, x + lean, y + 2.85 * k, z, 0.92 * k, 0.85 * k, 0.89 * k, '96c84e');
     for (let j = 0; j < 3; j++) {
       const a = (j * TAU) / 3;
       branch(
-        world,
+        data,
         [x, y + 1.0 * k, z],
         [x + Math.cos(a) * 0.72 * k, y + 1.97 * k, z + Math.sin(a) * 0.72 * k],
         0.15 * k,
@@ -149,30 +167,22 @@ export function createWorld(renderer) {
         '754138'
       );
     }
+    return {data};
+    });
+    obstacles.push(Object.defineProperty([x,z,k*.43,'tree'],'cutId',{value:id}));
   }
 
-  function mushroom(x, z, k, hex) {
-    const y = H(x, z);
-    ellipsoid(world, x, y + 0.38 * k, z, 0.19 * k, 0.45 * k, 0.19 * k, 'e4cba0');
-    ellipsoid(world, x, y + 0.82 * k, z, 0.55 * k, 0.29 * k, 0.52 * k, hex, 0, 14, 8);
-    for (let j = 0; j < 5; j++) {
-      const a = (j * TAU) / 5;
-      const rr = 0.29 * k;
-      ellipsoid(
-        world,
-        x + Math.cos(a) * rr,
-        y + 1.055 * k,
-        z + Math.sin(a) * rr,
-        0.085 * k,
-        0.053 * k,
-        0.08 * k,
-        'ffe3b6',
-        a,
-        8,
-        5
-      );
-    }
-    shadows.push([x, z, 0.5 * k]);
+  function mushroom(x,z,k,hex) {
+    const y=H(x,z);
+    cutProp(x,y,z,.57*k,1.12*k,data=>{
+      ellipsoid(data,x,y+.38*k,z,.19*k,.45*k,.19*k,'e4cba0');
+      ellipsoid(data,x,y+.82*k,z,.55*k,.29*k,.52*k,hex,0,14,8);
+      for(let j=0;j<5;j++){
+        const a=j*TAU/5,rr=.29*k;
+        ellipsoid(data,x+Math.cos(a)*rr,y+1.055*k,z+Math.sin(a)*rr,
+          .085*k,.053*k,.08*k,'ffe3b6',a,8,5);
+      }
+    });
   }
 
   for (let i = 0; i < 74; i++) {
@@ -206,13 +216,13 @@ export function createWorld(renderer) {
     const y = H(x, z);
     if (i % 4 === 0) {
       const k = rnd(0.26, 0.65);
-      ellipsoid(world, x, y + k * 0.31, z, k, k * 0.55, k * 0.7, '969b82', rnd(0, TAU));
-      if (k > 0.48) obstacles.push([x, z, k * 0.75, 'rock']);
+      const yaw=rnd(0,TAU);
+      const stone=data=>ellipsoid(data,x,y+k*.31,z,k,k*.55,k*.70,'969b82',yaw);
+      const id=cutProp(x,y,z,k,k*.88,stone);
+      if(k>.48)obstacles.push(withCutId([x,z,k*.75,'rock'],id));
     } else {
-      const h = ['8db66a', '68944c', '9fba76'][i % 3];
-      for (let j = 0; j < 3; j++) {
-        ellipsoid(world, x + (j - 1) * 0.11, y + 0.12, z, 0.085, rnd(0.18, 0.34), 0.065, h, j, 7, 5);
-      }
+      const strokes=[rnd(.18,.34),rnd(.18,.34),rnd(.18,.34)]; // Preserve original scene RNG order.
+      bushes.add(x,z,.49+(strokes[0]+strokes[1]+strokes[2])/3);
     }
   }
 
@@ -222,7 +232,8 @@ export function createWorld(renderer) {
     const x = 3.1 * Math.cos(a);
     const z = 3.1 * Math.sin(a);
     if (Math.abs(x) < 1.4 || Math.hypot(x - ALTAR_POS.x, z - ALTAR_POS.z) < 1.6) continue;
-    ellipsoid(world, x, H(x, z) + 0.08, z, 0.22, 0.14, 0.19, 'd2b98c', a, 8, 5);
+    const y=H(x,z);
+    cutProp(x,y,z,.23,.22,data=>ellipsoid(data,x,y+.08,z,.22,.14,.19,'d2b98c',a,8,5));
   }
 
   // Ancient Portal at z = -13
@@ -231,47 +242,61 @@ export function createWorld(renderer) {
     const a = (j * PI) / 12;
     const x = Math.cos(a) * 1.75;
     const y = 0.5 + Math.sin(a) * 1.95;
-    ellipsoid(world, x, y, pz, 0.38, 0.36, 0.52, ['9186a3', 'aa9ab3', '807b95'][j % 3], 0, 12, 8);
+    cutProp(x,y-.36,pz,.55,.72,data=>
+      ellipsoid(data,x,y,pz,.38,.36,.52,['9186a3','aa9ab3','807b95'][j%3],0,12,8));
   }
   for (const side of [-1, 1]) {
-    for (let j = 0; j < 2; j++) {
-      ellipsoid(world, side * 1.75, 0.2 + j * 0.36, pz, 0.5, 0.28, 0.55, '988b9e');
-    }
-    obstacles.push([side * 1.75, pz, 0.52, 'portal']);
-    crystal(world, side * 2.35, 0.03, pz + 0.65, 0.26, 'b28bdf');
+    const footX=side*1.75;
+    const id=cutProp(footX,-.08,pz,.58,.92,data=>{
+      for(let j=0;j<2;j++)
+        ellipsoid(data,footX,.2+j*.36,pz,.5,.28,.55,'988b9e');
+    });
+    obstacles.push(withCutId([footX,pz,.52,'portal'],id));
+    const x=side*2.35,z=pz+.65,y=.03;
+    cutProp(x,y,z,.26,.728,data=>crystal(data,x,y,z,.26,'b28bdf'));
   }
-  ellipsoid(world, 0, 0.02, pz, 1.05, 0.12, 0.85, 'a99ab6');
+  cutProp(0,-.10,pz,1.08,.24,data=>ellipsoid(data,0,.02,pz,1.05,.12,.85,'a99ab6'));
   for (let j = 0; j < 7; j++) {
     const a = (j * TAU) / 7;
     const cx = Math.cos(a) * 3.5;
     const cz = pz + Math.sin(a) * 2.6;
-    crystal(world, cx, H(cx, cz), cz, 0.15, 'b39cd8');
+    const y=H(cx,cz);
+    cutProp(cx,y,cz,.15,.42,data=>crystal(data,cx,y,cz,.15,'b39cd8'));
   }
 
-  // Soft perimeter clay hills
+  // Replace freestanding decorative green volumes, not the terrain underneath.
   for (let i = 0; i < 24; i++) {
     const a = (i * TAU) / 24;
     const x = 21.2 * Math.cos(a);
     const z = 21.2 * Math.sin(a);
-    const sx=rnd(2.2,3.8), sy=rnd(1.2,2.8), sz=rnd(2.1,3.2);
+    const sx=rnd(2.2,3.8), sy=rnd(1.2,2.8), sz=rnd(2.1,3.2); // Preserve scene RNG.
     if (outerTrail(x,z)<3.9) continue;
-    ellipsoid(
-      world,
-      x,
-      -0.15,
-      z,
-      sx,
-      sy,
-      sz,
-      ['85a06a', '799a65', '91ab74'][i % 3],
-      a,
-      16,
-      10
-    );
+    if (z < -17.8 && Math.abs(x) < 11) {
+      const side=Math.sign(x);
+      for (const [dx,dz,k] of [[0,0,2.6],[1.45,-.65,1.9],[.8,1.35,1.65]]) {
+        const bx=x+side*dx,bz=z+dz;
+        if (outerTrail(bx,bz)>2.15) bushes.add(bx,bz,k,'meadow');
+      }
+      continue;
+    }
+    bushes.add(x,z,Math.min(2.65,1.13+sy*.47),'meadow');
+    const bx=x-Math.sin(a)*sx*.53,bz=z+Math.cos(a)*sz*.53;
+    if(outerTrail(bx,bz)>2.15) bushes.add(bx,bz,1.12+sz*.15,'meadow');
   }
 
   const sceneMesh = renderer.mesh(world);
-  const overworld=createOverworld(renderer,H,obstacles);
+  const overworld=createOverworld(renderer,H,obstacles,(x,z,k,palette)=>bushes.add(x,z,k,palette),cuttablePillars);
+  // North's sculpted meshes replace the outer-post/rock placeholder visuals;
+  // pair the remaining placeholder colliders with the actual sculpt IDs.
+  for(const [x,z,kind] of [[-8,-31,'outer-rock'],[-4.4,-27.2,'outer-post'],[4.4,-27.2,'outer-post']]){
+    const target=cuttablePillars.targets.find(v=>v.x===x&&v.z===z);
+    const collider=obstacles.find(o=>o[0]===x&&o[1]===z&&o[3]===kind);
+    if(target&&collider&&collider.cutId===undefined)withCutId(collider,target.id);
+  }
+  // These border the stone approach, outside the fight and without adding colliders.
+  for(const [x,z,k] of [[-1.77,-21.17,1.14],[1.89,-21.34,.97],[-3.61,-22.19,.81],[3.73,-23.03,.86],
+    [-5.5,-24.17,.96],[5.55,-24.48,.82],[-1.55,3.3,.92],[-2.28,3.86,.70]])
+    bushes.add(x,z,k,'meadow');
 
   // Static ground shadows
   const sb = blank();
@@ -336,6 +361,7 @@ export function createWorld(renderer) {
 
   function collide(x, z, radius = 0.29, curY = 0) {
     for (const o of obstacles) {
+      if (o.cutId!==undefined && cuttablePillars.active(o.cutId)) continue;
       if (Math.hypot(x - o[0], z - o[1]) < o[2] + radius) return o;
     }
     for (const pl of platforms) {
@@ -381,6 +407,8 @@ export function createWorld(renderer) {
   return {
     sceneMesh,
     overworld,
+    bushes,
+    cuttablePillars,
     staticShadowsMesh,
     shadowMesh,
     portalMesh,
