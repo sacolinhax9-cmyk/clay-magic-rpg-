@@ -620,7 +620,12 @@ export function createEnemySystem(world, progression, callbacks) {
       if (e.aiState !== 'windup' && e.aiState !== 'lunge') separate(e, player, dt);
       const dx = player.x - e.x;
       const dz = player.z - e.z;
-      const dist = Math.hypot(dx, dz);
+      const distSq = dx * dx + dz * dz;
+      // Sleep distant idle outer-biome enemies (> 66m from player) to keep frame rate silky-smooth!
+      if (e.zone?.tier === 'outer' && !e.biomeBoss && e.aiState === 'patrol' && distSq > 66 * 66) {
+        continue;
+      }
+      const dist = Math.sqrt(distSq);
 
       if(e.kind==='training'&&callbacks.trainingActive?.()){
         e.moving=0;

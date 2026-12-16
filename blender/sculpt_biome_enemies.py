@@ -28,6 +28,7 @@ import math
 import bpy
 import bmesh
 from mathutils import Vector, Euler, noise
+from mathutils.bvhtree import BVHTree
 
 ROOT = "/home/danzx/.gemini/antigravity/scratch/clay-magic-rpg"
 ASSETS_DIR = os.path.join(ROOT, "assets")
@@ -323,6 +324,11 @@ def add_sculpted_hand(bm, ox, oy, oz, scale=1.0, flip=1, mat_idx=0, glow_idx=1):
 def build_sculpted_part(name, pivot, materials, build_fn, remesh_voxel=0.0, target_tris=1200, accent_fn=None):
     bm = bmesh.new()
     build_fn(bm)
+    bm.faces.ensure_lookup_table()
+    orig_mat_indices = [f.material_index for f in bm.faces]
+    unique_mats = set(orig_mat_indices)
+    single_non_zero_mat = orig_mat_indices[0] if (len(unique_mats) == 1 and orig_mat_indices[0] != 0) else None
+    bvh = BVHTree.FromBMesh(bm) if (remesh_voxel > 0.0 and len(unique_mats) > 1) else None
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
@@ -367,6 +373,16 @@ def build_sculpted_part(name, pivot, materials, build_fn, remesh_voxel=0.0, targ
     tri = obj.modifiers.new("Tri", 'TRIANGULATE')
     bpy.ops.object.modifier_apply(modifier=tri.name)
 
+    # Restore exact per-face sculpted material assignments lost by Voxel Remesh!
+    if bvh is not None:
+        for poly in obj.data.polygons:
+            _loc, _norm, idx, _dist = bvh.find_nearest(poly.center)
+            if idx is not None and idx < len(orig_mat_indices):
+                poly.material_index = orig_mat_indices[idx]
+    elif single_non_zero_mat is not None:
+        for poly in obj.data.polygons:
+            poly.material_index = single_non_zero_mat
+
     if accent_fn:
         bm2 = bmesh.new()
         accent_fn(bm2)
@@ -385,652 +401,850 @@ def build_sculpted_part(name, pivot, materials, build_fn, remesh_voxel=0.0, targ
         bpy.context.view_layer.objects.active = obj
         bpy.ops.object.join()
 
+    obj.data.validate(verbose=False)
     obj.location = Vector(pivot)
     return obj
 
 
 # =============================================================================
-# 1. OURIÇO DE BARRO (Spore Swamp — Exact Reference Spiky Clay Urchin!)
+# 1. OURIÇO DE BARRO (Spore Swamp — Ultra-Detailed Spiky Clay Urchin!)
 # =============================================================================
 def create_ourico():
-    mat_body = make_vivid_clay_material("OuricoClay", "765a6c", dark_hex="21131d", edge_hex="a38598", rock_cracks=True, grain_scale=36.0)
-    mat_spike = make_vivid_clay_material("OuricoSpike", "947488", dark_hex="2a1924", edge_hex="c2a2b6", grain_scale=44.0)
-    mat_eye = make_vivid_clay_material("OuricoEye", "ffe442", emissive_hex="ffe442", emissive_strength=1.2)
-    mat_sock = make_vivid_clay_material("OuricoSock", "180e14", dark_hex="0b0609", rough=0.95)
-    mats = [mat_body, mat_spike, mat_eye, mat_sock]
+    mat_body = make_vivid_clay_material(
+        "OuricoClay", "7c5b6e", dark_hex="1e111a", edge_hex="b896ab",
+        glow_cracks_hex="3be6c4", glow_cracks_hi="9efff0", glow_cracks_strength=0.65,
+        rock_cracks=True, grain_scale=38.0
+    )
+    mat_spike = make_vivid_clay_material("OuricoSpike", "b58fa6", dark_hex="301b29", edge_hex="ebd0e0", grain_scale=44.0)
+    mat_spore = make_vivid_clay_material("OuricoSpore", "4ef5d6", emissive_hex="4ef5d6", emissive_strength=1.2)
+    mat_eye = make_vivid_clay_material("OuricoEye", "ffea47", emissive_hex="ffea47", emissive_strength=1.4)
+    mat_sock = make_vivid_clay_material("OuricoSock", "140b10", dark_hex="080407", rough=0.95)
+    mats = [mat_body, mat_spike, mat_eye, mat_sock, mat_spore]
     parts = []
 
     def build_torso(bm):
-        add_clay_slab(bm, (0, 0, 0), (0.34, 0.34, 0.32), kind="rock", facet=0.14, lump=0.06, seed=1, mat_idx=0)
+        add_clay_slab(bm, (0, 0, 0), (0.36, 0.35, 0.34), kind="rock", facet=0.16, lump=0.06, seed=1, mat_idx=0)
+        # Sculpted spiky clay crown & dorsal quills (22 distinct spikes!)
         spikes = [
             (0, 0, 1), (0.72, 0, 0.68), (-0.72, 0, 0.68), (0, -0.68, 0.72), (0, 0.72, 0.68),
-            (0.95, -0.18, 0.16), (-0.95, -0.18, 0.16), (0.9, 0.42, 0.12), (-0.9, 0.42, 0.12),
-            (0.52, 0.84, 0.24), (-0.52, 0.84, 0.24), (0, 0.98, -0.08),
-            (0.66, -0.65, -0.22), (-0.66, -0.65, -0.22), (0.56, -0.52, 0.60), (-0.56, -0.52, 0.60),
-            (0.58, 0.58, -0.42), (-0.58, 0.58, -0.42),
+            (0.96, -0.18, 0.16), (-0.96, -0.18, 0.16), (0.92, 0.42, 0.14), (-0.92, 0.42, 0.14),
+            (0.52, 0.85, 0.25), (-0.52, 0.85, 0.25), (0, 0.98, -0.06),
+            (0.68, -0.65, -0.22), (-0.68, -0.65, -0.22), (0.56, -0.52, 0.62), (-0.56, -0.52, 0.62),
+            (0.58, 0.58, -0.40), (-0.58, 0.58, -0.40), (0.38, 0.38, 0.84), (-0.38, 0.38, 0.84),
+            (0.36, -0.34, 0.86), (-0.36, -0.34, 0.86),
         ]
         for idx, (dx, dy, dz) in enumerate(spikes):
             v = Vector((dx, dy, dz)).normalized()
-            add_clay_limb(bm, v * 0.24, v * 0.50, 0.082, 0.015, mat_idx=1, segs=8, lump=0.05, seed=idx + 10)
+            add_clay_limb(bm, v * 0.25, v * 0.55, 0.086, 0.014, mat_idx=1, segs=8, lump=0.05, seed=idx + 10)
 
-    parts.append(build_sculpted_part("torso", (0, 0, 0.42), mats, build_torso, remesh_voxel=0.018, target_tris=1850))
+    def torso_acc(bm):
+        # Bioluminescent swamp spore nodes tucked between the clay quills!
+        for k in range(6):
+            a = k * math.tau / 6 + 0.5
+            add_clay_slab(bm, (math.cos(a) * 0.31, math.sin(a) * 0.31, 0.16), (0.052, 0.052, 0.052), kind="sphere", facet=0, lump=0.02, mat_idx=4)
+
+    parts.append(build_sculpted_part("torso", (0, 0, 0.42), mats, build_torso, remesh_voxel=0.017, target_tris=2200, accent_fn=torso_acc))
 
     def build_head(bm):
-        add_clay_limb(bm, (-0.19, -0.02, 0.09), (-0.03, -0.05, 0.04), 0.044, 0.034, mat_idx=0, segs=8, seed=31)
-        add_clay_limb(bm, (0.19, -0.02, 0.09), (0.03, -0.05, 0.04), 0.044, 0.034, mat_idx=0, segs=8, seed=32)
+        # Fierce sculpted clay brow ridges & spiky lower jaw tusks
+        add_clay_limb(bm, (-0.21, -0.01, 0.10), (-0.03, -0.06, 0.04), 0.048, 0.036, mat_idx=0, segs=8, seed=31)
+        add_clay_limb(bm, (0.21, -0.01, 0.10), (0.03, -0.06, 0.04), 0.048, 0.036, mat_idx=0, segs=8, seed=32)
+        add_clay_slab(bm, (0, -0.03, -0.09), (0.14, 0.05, 0.045), kind="rock", facet=0.14, lump=0.03, seed=33, mat_idx=0)
+        for sx in (-0.065, 0.065):
+            add_clay_limb(bm, (sx, -0.06, -0.10), (sx * 0.9, -0.08, -0.04), 0.024, 0.006, mat_idx=1, segs=6, seed=34)
 
     def head_acc(bm):
-        for sx in (-0.11, 0.11):
-            add_clay_slab(bm, (sx, -0.04, 0.0), (0.068, 0.038, 0.058), kind="sphere", facet=0, lump=0, mat_idx=3)
-            add_clay_slab(bm, (sx, -0.062, 0.0), (0.050, 0.028, 0.044), kind="sphere", facet=0, lump=0, mat_idx=2)
+        for sx in (-0.115, 0.115):
+            add_clay_slab(bm, (sx, -0.04, 0.0), (0.072, 0.04, 0.062), kind="sphere", facet=0, lump=0, mat_idx=3)
+            add_clay_slab(bm, (sx, -0.065, 0.0), (0.054, 0.03, 0.048), kind="sphere", facet=0, lump=0, mat_idx=2)
 
-    parts.append(build_sculpted_part("head", (0, -0.27, 0.44), mats, build_head, remesh_voxel=0.013, target_tris=650, accent_fn=head_acc))
+    parts.append(build_sculpted_part("head", (0, -0.28, 0.44), mats, build_head, remesh_voxel=0.013, target_tris=820, accent_fn=head_acc))
 
     for side, name in ((-1, "leg_L"), (1, "leg_R")):
         def build_leg(bm, s=side):
-            add_clay_limb(bm, (0, 0, 0), (0, -0.02, -0.14), 0.082, 0.072, mat_idx=0, segs=10, seed=40 + s)
-            add_clay_slab(bm, (0, -0.05, -0.15), (0.088, 0.105, 0.048), kind="rock", facet=0.14, lump=0.04, seed=42 + s, mat_idx=0)
-        parts.append(build_sculpted_part(name, (side * 0.14, 0, 0.18), mats, build_leg, remesh_voxel=0.014, target_tris=420))
+            add_clay_limb(bm, (0, 0, 0), (0, -0.02, -0.14), 0.086, 0.076, mat_idx=0, segs=10, seed=40 + s)
+            add_clay_slab(bm, (0, -0.05, -0.15), (0.095, 0.115, 0.052), kind="rock", facet=0.14, lump=0.04, seed=42 + s, mat_idx=0)
+            for toe in (-0.045, 0.0, 0.045):
+                add_clay_limb(bm, (toe, -0.12, -0.16), (toe * 1.1, -0.18, -0.17), 0.024, 0.008, mat_idx=1, segs=6, seed=45)
+        parts.append(build_sculpted_part(name, (side * 0.15, 0, 0.18), mats, build_leg, remesh_voxel=0.014, target_tris=520))
 
     return parts
 
 
 # =============================================================================
-# 2. MATRIARCA MICÉLIO (Spore Swamp Boss)
+# 2. MATRIARCA MICÉLIO (Spore Swamp BOSS — Royal 3-Tier Crimson-Jade Sovereign!)
 # =============================================================================
 def create_matriarca():
-    mat_trunk = make_vivid_clay_material("MatriarcaTrunk", "8c7662", dark_hex="1d1610", edge_hex="bdab93", rock_cracks=True, grain_scale=30.0)
-    mat_cap = make_vivid_clay_material("MatriarcaCap", "7e4f6c", dark_hex="21101d", edge_hex="b37b9d", glow_cracks_hex="2ddbc2", glow_cracks_hi="7effed", glow_cracks_strength=0.85)
-    mat_glow = make_vivid_clay_material("MatriarcaGlow", "5ef7e2", emissive_hex="5ef7e2", emissive_strength=1.25)
-    mat_spot = make_vivid_clay_material("MatriarcaSpot", "ffd980", emissive_hex="ffd980", emissive_strength=0.65)
-    mat_vine = make_vivid_clay_material("MatriarcaVine", "4c7356", dark_hex="122116", edge_hex="78ab82", rock_cracks=True)
-    mats = [mat_trunk, mat_cap, mat_glow, mat_spot, mat_vine]
+    mat_trunk = make_vivid_clay_material("MatriarcaTrunk", "6c5545", dark_hex="160e0a", edge_hex="ab9078", rock_cracks=True, grain_scale=28.0)
+    mat_cap = make_vivid_clay_material(
+        "MatriarcaCap", "a62b5c", dark_hex="290817", edge_hex="e86ca0",
+        glow_cracks_hex="22f0c4", glow_cracks_hi="9efff0", glow_cracks_strength=1.15
+    )
+    mat_gold = make_vivid_clay_material("MatriarcaGold", "f2cb5e", dark_hex="5e420e", edge_hex="fff4b2", rough=0.45)
+    mat_glow = make_vivid_clay_material("MatriarcaGlow", "48ffe0", emissive_hex="48ffe0", emissive_strength=1.45)
+    mat_spot = make_vivid_clay_material("MatriarcaSpot", "ffe36e", emissive_hex="ffe36e", emissive_strength=0.95)
+    mat_vine = make_vivid_clay_material("MatriarcaVine", "2a6e54", dark_hex="091f16", edge_hex="5ec499", glow_cracks_hex="38ffd8", glow_cracks_hi="b0fff2", glow_cracks_strength=0.75)
+    mats = [mat_trunk, mat_cap, mat_glow, mat_spot, mat_vine, mat_gold]
     parts = []
 
     def build_torso(bm):
-        add_clay_limb(bm, (0, 0, -0.38), (0, 0, 0.34), 0.30, 0.22, mat_idx=0, segs=12, lump=0.08, seed=1)
-        for r in range(6):
-            a = r * math.tau / 6
-            add_clay_limb(bm, (math.cos(a) * 0.22, math.sin(a) * 0.22, -0.14), (math.cos(a) * 0.48, math.sin(a) * 0.48, -0.39), 0.10, 0.05, mat_idx=0, segs=8, seed=10 + r)
+        # Royal sculpted bark-clay throne dress with 8 sweeping root buttresses & golden fungal rings
+        add_clay_limb(bm, (0, 0, -0.44), (0, 0, 0.36), 0.36, 0.21, mat_idx=0, segs=14, lump=0.07, seed=1)
+        add_clay_slab(bm, (0, 0, 0.20), (0.30, 0.26, 0.08), kind="rock", facet=0.14, lump=0.04, seed=2, mat_idx=5)
+        for r in range(8):
+            a = r * math.tau / 8
+            add_clay_limb(bm, (math.cos(a) * 0.24, math.sin(a) * 0.24, -0.10), (math.cos(a) * 0.56, math.sin(a) * 0.56, -0.44), 0.11, 0.045, mat_idx=0 if r % 2 == 0 else 4, segs=8, seed=10 + r)
+        # Royal collar mantle of overlapping mini mushroom petals
+        for p in range(6):
+            a = p * math.tau / 6 + 0.3
+            add_clay_slab(bm, (math.cos(a) * 0.26, math.sin(a) * 0.26, 0.27), (0.15, 0.15, 0.06), kind="rock", facet=0.12, lump=0.04, seed=20 + p, mat_idx=1)
 
     def torso_acc(bm):
-        add_clay_slab(bm, (0, -0.22, 0.06), (0.14, 0.08, 0.19), kind="sphere", facet=0.08, lump=0.04, mat_idx=2)
+        # Radiant emerald-turquoise sovereign heart core
+        add_clay_slab(bm, (0, -0.23, 0.05), (0.16, 0.09, 0.22), kind="crystal", facet=0, lump=0, mat_idx=2)
+        for s in range(6):
+            a = s * math.tau / 6
+            add_clay_slab(bm, (math.cos(a) * 0.36, math.sin(a) * 0.36, -0.22), (0.06, 0.06, 0.06), kind="sphere", facet=0, lump=0, mat_idx=3)
 
-    parts.append(build_sculpted_part("torso", (0, 0, 0.42), mats, build_torso, remesh_voxel=0.02, target_tris=1500, accent_fn=torso_acc))
+    parts.append(build_sculpted_part("torso", (0, 0, 0.44), mats, build_torso, remesh_voxel=0.02, target_tris=1800, accent_fn=torso_acc))
 
     def build_head(bm):
-        add_clay_slab(bm, (0, 0, 0.18), (0.72, 0.72, 0.24), kind="rock", facet=0.14, lump=0.07, seed=21, mat_idx=1)
-        add_clay_slab(bm, (0, 0, 0.36), (0.44, 0.44, 0.16), kind="rock", facet=0.16, lump=0.06, seed=22, mat_idx=1)
-        add_clay_slab(bm, (0, -0.18, -0.02), (0.24, 0.14, 0.14), kind="rock", facet=0.18, lump=0.05, seed=23, mat_idx=0)
+        # Iconic 3-TIERED ROYAL CATHEDRAL MUSHROOM CROWN!
+        add_clay_slab(bm, (0, 0, 0.18), (0.86, 0.86, 0.24), kind="rock", facet=0.14, lump=0.07, seed=21, mat_idx=1)
+        add_clay_slab(bm, (0, 0, 0.38), (0.58, 0.58, 0.18), kind="rock", facet=0.16, lump=0.06, seed=22, mat_idx=1)
+        add_clay_slab(bm, (0, 0, 0.55), (0.32, 0.32, 0.15), kind="rock", facet=0.16, lump=0.05, seed=24, mat_idx=5)
+        add_clay_slab(bm, (0, -0.18, -0.02), (0.24, 0.15, 0.15), kind="rock", facet=0.18, lump=0.05, seed=23, mat_idx=0)
+        # Crown spore horns rising from the top tier
+        for h in range(5):
+            a = h * math.tau / 5
+            add_clay_limb(bm, (math.cos(a) * 0.22, math.sin(a) * 0.22, 0.52), (math.cos(a) * 0.34, math.sin(a) * 0.34, 0.78), 0.055, 0.015, mat_idx=5, segs=7, seed=26 + h)
 
     def head_acc(bm):
-        add_clay_slab(bm, (0, 0, 0.04), (0.60, 0.60, 0.12), kind="sphere", facet=0.06, lump=0.03, mat_idx=2)
-        for s in range(9):
-            a = s * math.tau / 9
-            add_clay_slab(bm, (math.cos(a) * 0.44, math.sin(a) * 0.44, 0.28), (0.095, 0.095, 0.045), kind="sphere", facet=0, lump=0.03, mat_idx=3)
+        # Glowing turquoise bioluminescent gills + golden royal spots + hanging spore crystals!
+        add_clay_slab(bm, (0, 0, 0.03), (0.72, 0.72, 0.12), kind="sphere", facet=0.05, lump=0.03, mat_idx=2)
+        for s in range(10):
+            a = s * math.tau / 10
+            add_clay_slab(bm, (math.cos(a) * 0.56, math.sin(a) * 0.56, 0.28), (0.105, 0.105, 0.05), kind="sphere", facet=0, lump=0.02, mat_idx=3)
+            if s % 2 == 0:
+                add_clay_slab(bm, (math.cos(a) * 0.74, math.sin(a) * 0.74, 0.04), (0.045, 0.045, 0.13), kind="crystal", facet=0, lump=0, mat_idx=2)
         for sx in (-0.12, 0.12):
-            add_clay_slab(bm, (sx, -0.28, -0.05), (0.065, 0.035, 0.048), kind="sphere", facet=0, lump=0, mat_idx=2)
+            add_clay_slab(bm, (sx, -0.29, -0.04), (0.072, 0.038, 0.052), kind="sphere", facet=0, lump=0, mat_idx=2)
+        add_clay_slab(bm, (0, -0.26, 0.05), (0.052, 0.032, 0.052), kind="crystal", facet=0, lump=0, mat_idx=3)
 
-    parts.append(build_sculpted_part("head", (0, 0, 0.76), mats, build_head, remesh_voxel=0.022, target_tris=1800, accent_fn=head_acc))
+    parts.append(build_sculpted_part("head", (0, 0, 0.80), mats, build_head, remesh_voxel=0.022, target_tris=2200, accent_fn=head_acc))
 
     for side, name in ((-1, "arm_L"), (1, "arm_R")):
         def build_arm(bm, s=side):
-            add_clay_limb(bm, (0, 0, 0), (s * 0.28, -0.18, -0.16), 0.10, 0.065, mat_idx=4, segs=9, lump=0.07, seed=30 + s)
-            add_clay_limb(bm, (s * 0.28, -0.18, -0.16), (s * 0.44, -0.40, -0.32), 0.065, 0.025, mat_idx=4, segs=8, lump=0.07, seed=35 + s)
+            # Massive royal blooming spore-vine whips with golden cuff & crystal claws
+            add_clay_slab(bm, (s * 0.06, 0, 0.02), (0.16, 0.15, 0.12), kind="rock", facet=0.14, lump=0.04, seed=29 + s, mat_idx=1)
+            add_clay_limb(bm, (0, 0, 0), (s * 0.32, -0.20, -0.16), 0.115, 0.075, mat_idx=4, segs=9, lump=0.07, seed=30 + s)
+            add_clay_limb(bm, (s * 0.32, -0.20, -0.16), (s * 0.50, -0.44, -0.34), 0.078, 0.032, mat_idx=4, segs=8, lump=0.07, seed=35 + s)
         def arm_acc(bm, s=side):
-            add_clay_slab(bm, (s * 0.36, -0.30, -0.24), (0.07, 0.07, 0.12), kind="crystal", facet=0, lump=0, mat_idx=2)
-        parts.append(build_sculpted_part(name, (side * 0.26, -0.05, 0.48), mats, build_arm, remesh_voxel=0.017, target_tris=900, accent_fn=arm_acc))
+            add_clay_slab(bm, (s * 0.44, -0.38, -0.28), (0.10, 0.10, 0.18), kind="crystal", facet=0, lump=0, mat_idx=2)
+            add_clay_slab(bm, (s * 0.28, -0.18, -0.14), (0.09, 0.09, 0.05), kind="sphere", facet=0, lump=0, mat_idx=5)
+        parts.append(build_sculpted_part(name, (side * 0.28, -0.05, 0.52), mats, build_arm, remesh_voxel=0.017, target_tris=1050, accent_fn=arm_acc))
 
     for side, name in ((-1, "leg_L"), (1, "leg_R")):
         def build_leg(bm, s=side):
-            add_clay_limb(bm, (0, 0, 0), (s * 0.08, -0.06, -0.20), 0.12, 0.095, mat_idx=0, segs=8, seed=40 + s)
-        parts.append(build_sculpted_part(name, (side * 0.18, 0, 0.20), mats, build_leg, remesh_voxel=0.017, target_tris=420))
+            add_clay_limb(bm, (0, 0, 0), (s * 0.10, -0.06, -0.22), 0.13, 0.10, mat_idx=0, segs=8, seed=40 + s)
+        parts.append(build_sculpted_part(name, (side * 0.20, 0, 0.22), mats, build_leg, remesh_voxel=0.017, target_tris=420))
 
     def build_extra(bm):
-        for k in range(6):
-            a = k * math.tau / 6
-            add_clay_slab(bm, (math.cos(a) * 0.60, math.sin(a) * 0.60, 0.04 * math.sin(k * 2)), (0.085, 0.085, 0.085), kind="sphere", facet=0.05, lump=0.04, mat_idx=2)
-    parts.append(build_sculpted_part("extra", (0, 0, 0.58), mats, build_extra, remesh_voxel=0.0, target_tris=600))
+        # Orbiting Royal Spore Cathedral Halo (8 glowing spore lanterns + miniature crimson caps!)
+        for k in range(8):
+            a = k * math.tau / 8
+            ox, oy, oz = math.cos(a) * 0.78, math.sin(a) * 0.78, 0.08 * math.sin(k * 2)
+            add_clay_slab(bm, (ox, oy, oz), (0.09, 0.09, 0.12), kind="crystal", facet=0, lump=0, mat_idx=2 if k % 2 == 0 else 3)
+            add_clay_slab(bm, (ox, oy, oz + 0.09), (0.14, 0.14, 0.05), kind="sphere", facet=0.08, lump=0.02, mat_idx=1)
+    parts.append(build_sculpted_part("extra", (0, 0, 0.64), mats, build_extra, remesh_voxel=0.0, target_tris=900))
 
     return parts
 
 
 # =============================================================================
-# 3. XAMÃ CAVEIRA (Terracotta Desert — Exact Reference Horned Skull Shaman!)
+# 3. XAMÃ CAVEIRA (Desert/Swamp Mob — Detailed Horned Skull Shaman w/ Rune Staff!)
 # =============================================================================
 def create_xama():
-    mat_robe = make_vivid_clay_material("XamaRobe", "634480", dark_hex="1b0f29", edge_hex="9672ba", grain_scale=44.0)
-    mat_moss = make_vivid_clay_material("XamaMoss", "5d7c52", dark_hex="1a2816", edge_hex="8db07e", grain_scale=42.0)
-    mat_bone = make_vivid_clay_material("XamaBone", "ede0c8", dark_hex="574836", edge_hex="fff7e8", rock_cracks=True, grain_scale=38.0)
-    mat_wood = make_vivid_clay_material("XamaWood", "7c5436", dark_hex="211309", edge_hex="ad7c56", wood_grain=True)
-    mat_crys = make_vivid_clay_material("XamaCrys", "d07dff", emissive_hex="d07dff", emissive_strength=1.25)
+    mat_robe = make_vivid_clay_material("XamaRobe", "68458a", dark_hex="1b0f29", edge_hex="a37cc9", glow_cracks_hex="b462ff", glow_cracks_hi="eec4ff", glow_cracks_strength=0.45, grain_scale=44.0)
+    mat_moss = make_vivid_clay_material("XamaMoss", "54804a", dark_hex="142611", edge_hex="8ec27e", grain_scale=42.0)
+    mat_bone = make_vivid_clay_material("XamaBone", "f2e6cf", dark_hex="574836", edge_hex="fffaf0", rock_cracks=True, grain_scale=38.0)
+    mat_wood = make_vivid_clay_material("XamaWood", "825737", dark_hex="211309", edge_hex="bd8a60", wood_grain=True)
+    mat_crys = make_vivid_clay_material("XamaCrys", "d884ff", emissive_hex="d884ff", emissive_strength=1.4)
     mat_sock = make_vivid_clay_material("XamaSock", "120b18", dark_hex="07040a", rough=0.95)
-    mats = [mat_robe, mat_moss, mat_bone, mat_wood, mat_crys, mat_sock]
+    mat_gold = make_vivid_clay_material("XamaGold", "e8be5a", dark_hex="59400e", edge_hex="fff0a6", rough=0.45)
+    mats = [mat_robe, mat_moss, mat_bone, mat_wood, mat_crys, mat_sock, mat_gold]
     parts = []
 
     def build_torso(bm):
-        add_clay_limb(bm, (0, 0, -0.40), (0, 0, 0.24), 0.29, 0.16, mat_idx=0, segs=14, lump=0.06, seed=1)
-        add_clay_limb(bm, (0, -0.03, -0.34), (0, -0.02, 0.12), 0.22, 0.14, mat_idx=1, segs=12, lump=0.06, seed=2)
-        add_clay_slab(bm, (0, 0, -0.02), (0.21, 0.19, 0.055), kind="sphere", facet=0.08, lump=0.04, seed=3, mat_idx=3)
-        add_clay_slab(bm, (0.17, -0.12, -0.08), (0.075, 0.06, 0.09), kind="rock", facet=0.14, lump=0.04, seed=4, mat_idx=3)
+        add_clay_limb(bm, (0, 0, -0.42), (0, 0, 0.25), 0.31, 0.16, mat_idx=0, segs=14, lump=0.06, seed=1)
+        # Layered ragged mossy poncho & bone shoulder mantle
+        add_clay_limb(bm, (0, -0.03, -0.34), (0, -0.02, 0.14), 0.24, 0.15, mat_idx=1, segs=12, lump=0.06, seed=2)
+        for p in (-1, 1):
+            add_clay_slab(bm, (p * 0.20, 0.0, 0.20), (0.12, 0.11, 0.08), kind="rock", facet=0.14, lump=0.04, seed=5 + p, mat_idx=1)
+        # Carved bone collar charms across chest
+        for b in (-2, -1, 0, 1, 2):
+            a = b * 0.32
+            add_clay_limb(bm, (math.sin(a) * 0.15, -math.cos(a) * 0.14, 0.20), (math.sin(a) * 0.18, -math.cos(a) * 0.17, 0.11), 0.024, 0.008, mat_idx=2, segs=6, seed=8 + b)
+        add_clay_slab(bm, (0, 0, -0.02), (0.23, 0.21, 0.058), kind="sphere", facet=0.08, lump=0.04, seed=3, mat_idx=3)
+        add_clay_slab(bm, (0.18, -0.13, -0.09), (0.082, 0.065, 0.098), kind="rock", facet=0.14, lump=0.04, seed=4, mat_idx=3)
 
     def torso_acc(bm):
-        add_clay_slab(bm, (0, -0.17, 0.15), (0.055, 0.04, 0.095), kind="crystal", facet=0, lump=0, mat_idx=4)
+        add_clay_slab(bm, (0, -0.18, 0.14), (0.062, 0.045, 0.11), kind="crystal", facet=0, lump=0, mat_idx=4)
 
-    parts.append(build_sculpted_part("torso", (0, 0, 0.44), mats, build_torso, remesh_voxel=0.017, target_tris=1500, accent_fn=torso_acc))
+    parts.append(build_sculpted_part("torso", (0, 0, 0.44), mats, build_torso, remesh_voxel=0.017, target_tris=1800, accent_fn=torso_acc))
 
     def build_head(bm):
-        add_clay_slab(bm, (0, 0.04, 0.05), (0.21, 0.20, 0.22), kind="rock", facet=0.14, lump=0.05, seed=11, mat_idx=0)
-        add_clay_slab(bm, (0, -0.09, 0.04), (0.15, 0.14, 0.16), kind="rock", facet=0.16, lump=0.04, seed=12, mat_idx=2)
-        add_clay_slab(bm, (0, -0.12, -0.08), (0.095, 0.08, 0.075), kind="rock", facet=0.16, lump=0.04, seed=13, mat_idx=2)
+        # Hooded skull mask with carved cheekbones, fangs & gold-ringed curved horns!
+        add_clay_slab(bm, (0, 0.05, 0.05), (0.22, 0.21, 0.23), kind="rock", facet=0.14, lump=0.05, seed=11, mat_idx=0)
+        add_clay_slab(bm, (0, -0.09, 0.04), (0.155, 0.145, 0.165), kind="rock", facet=0.16, lump=0.04, seed=12, mat_idx=2)
+        add_clay_slab(bm, (0, -0.13, -0.08), (0.10, 0.085, 0.075), kind="rock", facet=0.16, lump=0.04, seed=13, mat_idx=2)
         for s in (-1, 1):
-            add_clay_limb(bm, (s * 0.11, -0.05, 0.14), (s * 0.23, -0.07, 0.27), 0.045, 0.028, mat_idx=2, segs=8, seed=14 + s)
-            add_clay_limb(bm, (s * 0.23, -0.07, 0.27), (s * 0.26, -0.11, 0.41), 0.028, 0.010, mat_idx=2, segs=8, seed=16 + s)
+            add_clay_limb(bm, (s * 0.11, -0.05, 0.14), (s * 0.25, -0.07, 0.29), 0.048, 0.030, mat_idx=2, segs=8, seed=14 + s)
+            add_clay_slab(bm, (s * 0.19, -0.06, 0.23), (0.046, 0.046, 0.025), kind="sphere", facet=0, lump=0, mat_idx=6)
+            add_clay_limb(bm, (s * 0.25, -0.07, 0.29), (s * 0.27, -0.12, 0.44), 0.030, 0.010, mat_idx=2, segs=8, seed=16 + s)
 
     def head_acc(bm):
-        for sx in (-0.056, 0.056):
-            add_clay_slab(bm, (sx, -0.20, 0.04), (0.042, 0.025, 0.045), kind="sphere", facet=0, lump=0, mat_idx=5)
-            add_clay_slab(bm, (sx, -0.215, 0.04), (0.022, 0.018, 0.022), kind="sphere", facet=0, lump=0, mat_idx=4)
+        for sx in (-0.058, 0.058):
+            add_clay_slab(bm, (sx, -0.205, 0.04), (0.044, 0.026, 0.048), kind="sphere", facet=0, lump=0, mat_idx=5)
+            add_clay_slab(bm, (sx, -0.222, 0.04), (0.026, 0.020, 0.026), kind="sphere", facet=0, lump=0, mat_idx=4)
+        add_clay_slab(bm, (0, -0.215, -0.03), (0.022, 0.016, 0.030), kind="sphere", facet=0, lump=0, mat_idx=5)
 
-    parts.append(build_sculpted_part("head", (0, 0, 0.72), mats, build_head, remesh_voxel=0.014, target_tris=1250, accent_fn=head_acc))
+    parts.append(build_sculpted_part("head", (0, 0, 0.72), mats, build_head, remesh_voxel=0.014, target_tris=1400, accent_fn=head_acc))
 
     def build_arm_l(bm):
-        add_clay_limb(bm, (0, 0, 0), (-0.08, -0.10, -0.22), 0.072, 0.054, mat_idx=0, segs=8, seed=20)
-        add_clay_slab(bm, (-0.09, -0.12, -0.24), (0.058, 0.058, 0.058), kind="rock", facet=0.14, lump=0.04, seed=21, mat_idx=1)
-    parts.append(build_sculpted_part("arm_L", (-0.21, 0, 0.56), mats, build_arm_l, remesh_voxel=0.014, target_tris=520))
+        add_clay_limb(bm, (0, 0, 0), (-0.09, -0.12, -0.22), 0.078, 0.056, mat_idx=0, segs=8, seed=20)
+        add_clay_slab(bm, (-0.10, -0.14, -0.24), (0.062, 0.062, 0.062), kind="rock", facet=0.14, lump=0.04, seed=21, mat_idx=1)
+    def arm_l_acc(bm):
+        add_clay_slab(bm, (-0.12, -0.18, -0.24), (0.055, 0.055, 0.055), kind="sphere", facet=0, lump=0, mat_idx=4)
+    parts.append(build_sculpted_part("arm_L", (-0.22, 0, 0.56), mats, build_arm_l, remesh_voxel=0.014, target_tris=580, accent_fn=arm_l_acc))
 
     def build_arm_r(bm):
-        add_clay_limb(bm, (0, 0, 0), (0.09, -0.12, -0.18), 0.072, 0.054, mat_idx=0, segs=8, seed=22)
-        add_clay_limb(bm, (0.14, -0.16, -0.52), (0.15, -0.18, 0.34), 0.038, 0.030, mat_idx=3, segs=8, lump=0.06, seed=23)
-        add_clay_limb(bm, (0.15, -0.18, 0.34), (0.06, -0.22, 0.47), 0.030, 0.018, mat_idx=3, segs=7, lump=0.05, seed=24)
+        add_clay_limb(bm, (0, 0, 0), (0.09, -0.12, -0.18), 0.078, 0.056, mat_idx=0, segs=8, seed=22)
+        add_clay_limb(bm, (0.14, -0.16, -0.54), (0.15, -0.18, 0.36), 0.040, 0.032, mat_idx=3, segs=8, lump=0.06, seed=23)
+        add_clay_limb(bm, (0.15, -0.18, 0.36), (0.05, -0.23, 0.50), 0.032, 0.018, mat_idx=3, segs=7, lump=0.05, seed=24)
 
     def arm_r_acc(bm):
-        add_clay_slab(bm, (0.14, -0.22, 0.30), (0.075, 0.075, 0.14), kind="crystal", facet=0, lump=0, mat_idx=4)
+        add_clay_slab(bm, (0.13, -0.23, 0.32), (0.085, 0.085, 0.16), kind="crystal", facet=0, lump=0, mat_idx=4)
 
-    parts.append(build_sculpted_part("arm_R", (0.21, 0, 0.56), mats, build_arm_r, remesh_voxel=0.014, target_tris=780, accent_fn=arm_r_acc))
+    parts.append(build_sculpted_part("arm_R", (0.22, 0, 0.56), mats, build_arm_r, remesh_voxel=0.014, target_tris=860, accent_fn=arm_r_acc))
 
     def build_extra(bm):
         for k in range(3):
             a = k * math.tau / 3
-            add_clay_slab(bm, (math.cos(a) * 0.38, math.sin(a) * 0.38, 0.05), (0.05, 0.05, 0.10), kind="crystal", facet=0, lump=0, mat_idx=4)
-    parts.append(build_sculpted_part("extra", (0, 0, 0.74), mats, build_extra, remesh_voxel=0.0, target_tris=320))
+            add_clay_slab(bm, (math.cos(a) * 0.40, math.sin(a) * 0.40, 0.05), (0.055, 0.055, 0.11), kind="crystal", facet=0, lump=0, mat_idx=4)
+    parts.append(build_sculpted_part("extra", (0, 0, 0.74), mats, build_extra, remesh_voxel=0.0, target_tris=340))
 
     return parts
 
 
 # =============================================================================
-# 4. ARQUI-ESCRIBA DO VAZIO (Terracotta Desert Boss)
+# 4. ARQUI-ESCRIBA DO VAZIO (Terracotta Desert BOSS — Pharaoh Gold & Lapis Sun-Lich!)
 # =============================================================================
 def create_escriba():
-    mat_robe = make_vivid_clay_material("EscribaRobe", "412859", dark_hex="12091c", edge_hex="78539c", glow_cracks_hex="a44eff", glow_cracks_hi="e6a8ff", glow_cracks_strength=0.9)
-    mat_gold = make_vivid_clay_material("EscribaGold", "e8be5a", dark_hex="594112", edge_hex="fff0a8", rough=0.55)
-    mat_void = make_vivid_clay_material("EscribaVoid", "140b20", dark_hex="07030c", rough=0.95)
-    mat_glow = make_vivid_clay_material("EscribaGlow", "e38eff", emissive_hex="e38eff", emissive_strength=1.35)
-    mat_blade = make_vivid_clay_material("EscribaBlade", "261838", dark_hex="0c0614", edge_hex="a46be0", glow_cracks_hex="c86eff", glow_cracks_hi="f2c2ff", glow_cracks_strength=1.1)
-    mats = [mat_robe, mat_gold, mat_void, mat_glow, mat_blade]
+    mat_robe = make_vivid_clay_material("EscribaLapis", "1c2b66", dark_hex="070d26", edge_hex="4a6bd1", glow_cracks_hex="f5c84c", glow_cracks_hi="fff4a8", glow_cracks_strength=1.0)
+    mat_gold = make_vivid_clay_material("EscribaGold", "f2c64e", dark_hex="5e410d", edge_hex="fff6b5", rough=0.40)
+    mat_void = make_vivid_clay_material("EscribaVoid", "10081c", dark_hex="05020a", rough=0.95)
+    mat_glow = make_vivid_clay_material("EscribaGlow", "e88cff", emissive_hex="e88cff", emissive_strength=1.45)
+    mat_sun = make_vivid_clay_material("EscribaSun", "ffdc52", emissive_hex="ffe05c", emissive_strength=1.4)
+    mat_blade = make_vivid_clay_material("EscribaBlade", "261442", dark_hex="0b0517", edge_hex="c47cff", glow_cracks_hex="e080ff", glow_cracks_hi="ffd966", glow_cracks_strength=1.25)
+    mats = [mat_robe, mat_gold, mat_void, mat_glow, mat_blade, mat_sun]
     parts = []
 
     def build_torso(bm):
-        add_clay_limb(bm, (0, 0, -0.36), (0, 0, 0.30), 0.28, 0.20, mat_idx=0, segs=14, lump=0.06, seed=1)
-        add_clay_slab(bm, (0, 0, 0.24), (0.36, 0.24, 0.12), kind="rock", facet=0.16, lump=0.05, seed=2, mat_idx=0)
-        add_clay_slab(bm, (0, -0.14, 0.24), (0.28, 0.10, 0.06), kind="rock", facet=0.12, lump=0.03, seed=3, mat_idx=1)
+        # Majestic Pharaoh stepped lapis robes + wide golden pectoral collar & wing-cape!
+        add_clay_limb(bm, (0, 0, -0.44), (0, 0, 0.34), 0.34, 0.21, mat_idx=0, segs=14, lump=0.05, seed=1)
+        # Wide sweeping royal pharaoh gold collar & shoulder plates
+        add_clay_slab(bm, (0, 0, 0.26), (0.44, 0.28, 0.11), kind="rock", facet=0.14, lump=0.04, seed=2, mat_idx=1)
+        add_clay_slab(bm, (0, -0.14, 0.22), (0.34, 0.12, 0.08), kind="rock", facet=0.12, lump=0.03, seed=3, mat_idx=1)
+        # Sculpted royal waist sash & golden scarab belt
+        add_clay_slab(bm, (0, 0, -0.02), (0.28, 0.24, 0.07), kind="rock", facet=0.12, lump=0.03, seed=4, mat_idx=1)
+        add_clay_slab(bm, (0, -0.22, -0.22), (0.14, 0.07, 0.22), kind="rock", facet=0.12, lump=0.03, seed=5, mat_idx=1)
+        # Sweeping golden back cape fins
+        for s in (-1, 1):
+            add_clay_slab(bm, (s * 0.34, 0.16, 0.02), (0.18, 0.06, 0.40), rot=(0, s * 0.28, 0), kind="rock", facet=0.14, lump=0.04, seed=6 + s, mat_idx=0)
 
     def torso_acc(bm):
-        add_clay_slab(bm, (0, -0.22, 0.12), (0.085, 0.05, 0.15), kind="crystal", facet=0, lump=0, mat_idx=3)
+        # Blazing amethyst-and-gold chest scarab crystal
+        add_clay_slab(bm, (0, -0.24, 0.14), (0.11, 0.06, 0.17), kind="crystal", facet=0, lump=0, mat_idx=3)
+        add_clay_slab(bm, (0, -0.24, -0.02), (0.09, 0.06, 0.09), kind="sphere", facet=0, lump=0, mat_idx=5)
 
-    parts.append(build_sculpted_part("torso", (0, 0, 0.52), mats, build_torso, remesh_voxel=0.019, target_tris=1600, accent_fn=torso_acc))
+    parts.append(build_sculpted_part("torso", (0, 0, 0.54), mats, build_torso, remesh_voxel=0.019, target_tris=1900, accent_fn=torso_acc))
 
     def build_head(bm):
-        add_clay_limb(bm, (0, 0, -0.06), (0, 0.07, 0.34), 0.21, 0.04, mat_idx=0, segs=12, lump=0.05, seed=10)
-        add_clay_slab(bm, (0, -0.06, 0.04), (0.14, 0.13, 0.15), kind="sphere", facet=0.06, lump=0.02, mat_idx=2)
+        # Iconic PHARAOH NEMES HEADDRESS + GOLDEN SUN-DISK & SERPENT HORNS!
+        add_clay_slab(bm, (0, -0.04, 0.04), (0.15, 0.15, 0.18), kind="rock", facet=0.14, lump=0.03, seed=10, mat_idx=1)
+        # Flared Nemes royal hood wings on both sides
+        for s in (-1, 1):
+            add_clay_slab(bm, (s * 0.22, 0.02, -0.02), (0.16, 0.12, 0.24), rot=(0, s * 0.22, 0), kind="rock", facet=0.14, lump=0.04, seed=12 + s, mat_idx=0)
+            add_clay_limb(bm, (s * 0.12, 0.02, 0.16), (s * 0.24, 0.02, 0.44), 0.045, 0.014, mat_idx=1, segs=7, seed=14 + s)
+        add_clay_slab(bm, (0, 0.02, 0.20), (0.20, 0.16, 0.10), kind="rock", facet=0.12, lump=0.03, seed=16, mat_idx=1)
 
     def head_acc(bm):
-        for sx in (-0.052, 0.052):
-            add_clay_slab(bm, (sx, -0.17, 0.05), (0.035, 0.022, 0.028), kind="sphere", facet=0, lump=0, mat_idx=3)
+        # Floating blazing golden sun-disk between pharaoh horns + glowing void eyes + third eye!
+        add_clay_slab(bm, (0, 0.02, 0.40), (0.14, 0.07, 0.14), kind="sphere", facet=0, lump=0, mat_idx=5)
+        for sx in (-0.055, 0.055):
+            add_clay_slab(bm, (sx, -0.185, 0.06), (0.038, 0.022, 0.028), kind="sphere", facet=0, lump=0, mat_idx=3)
+        add_clay_slab(bm, (0, -0.17, 0.16), (0.042, 0.025, 0.065), kind="crystal", facet=0, lump=0, mat_idx=3)
 
-    parts.append(build_sculpted_part("head", (0, 0, 0.86), mats, build_head, remesh_voxel=0.015, target_tris=980, accent_fn=head_acc))
+    parts.append(build_sculpted_part("head", (0, 0, 0.92), mats, build_head, remesh_voxel=0.015, target_tris=1450, accent_fn=head_acc))
 
     for side, name in ((-1, "arm_L"), (1, "arm_R")):
         def build_arm(bm, s=side):
-            add_clay_limb(bm, (0, 0, 0), (s * 0.24, -0.18, -0.18), 0.105, 0.075, mat_idx=0, segs=9, seed=20 + s)
+            add_clay_slab(bm, (s * 0.05, 0, 0.04), (0.15, 0.14, 0.11), kind="rock", facet=0.14, lump=0.03, seed=19 + s, mat_idx=1)
+            add_clay_limb(bm, (0, 0, 0), (s * 0.26, -0.20, -0.20), 0.10, 0.07, mat_idx=0, segs=9, seed=20 + s)
+            # Holding a royal golden Scribe Staff (Right) or Runic Tablet (Left)!
+            if s > 0:
+                add_clay_limb(bm, (0.30, -0.24, -0.58), (0.32, -0.26, 0.48), 0.036, 0.028, mat_idx=1, segs=8, seed=25)
+            else:
+                add_clay_slab(bm, (-0.30, -0.28, -0.16), (0.16, 0.045, 0.22), rot=(0.2, 0.3, 0.3), kind="rock", facet=0.10, lump=0.02, seed=26, mat_idx=1)
         def arm_acc(bm, s=side):
-            add_clay_slab(bm, (s * 0.28, -0.22, -0.20), (0.08, 0.08, 0.08), kind="sphere", facet=0, lump=0, mat_idx=3)
-        parts.append(build_sculpted_part(name, (side * 0.28, 0, 0.68), mats, build_arm, remesh_voxel=0.016, target_tris=650, accent_fn=arm_acc))
+            if s > 0:
+                add_clay_slab(bm, (0.32, -0.26, 0.56), (0.10, 0.10, 0.18), kind="crystal", facet=0, lump=0, mat_idx=3)
+            else:
+                add_clay_slab(bm, (-0.30, -0.32, -0.16), (0.09, 0.03, 0.12), kind="crystal", facet=0, lump=0, mat_idx=3)
+        parts.append(build_sculpted_part(name, (side * 0.30, 0, 0.72), mats, build_arm, remesh_voxel=0.016, target_tris=920, accent_fn=arm_acc))
 
     def build_extra(bm):
-        for i in range(6):
-            a = i * math.tau / 6
-            ox, oy, oz = math.cos(a) * 0.58, 0.14 + math.sin(a) * 0.20, 0.18 + math.sin(a) * 0.26
-            add_clay_limb(bm, (ox, oy, oz - 0.18), (ox, oy, oz + 0.26), 0.048, 0.010, mat_idx=4, segs=6, seed=30 + i)
-            add_clay_slab(bm, (ox, oy, oz - 0.20), (0.05, 0.05, 0.09), kind="crystal", facet=0, lump=0, mat_idx=3 if i % 2 else 1)
-    parts.append(build_sculpted_part("extra", (0, 0, 0.72), mats, build_extra, remesh_voxel=0.0, target_tris=720))
+        # Colossal rotating Sun-Wheel Halo of 8 floating Gilded Obelisk-Blades!
+        for i in range(8):
+            a = i * math.tau / 8
+            ox, oy, oz = math.cos(a) * 0.72, 0.22, 0.22 + math.sin(a) * 0.44
+            add_clay_limb(bm, (ox, oy, oz - 0.18), (ox, oy, oz + 0.30), 0.055, 0.010, mat_idx=4, segs=6, seed=30 + i)
+            add_clay_slab(bm, (ox, oy, oz - 0.20), (0.06, 0.06, 0.10), kind="crystal", facet=0, lump=0, mat_idx=5 if i % 2 else 3)
+    parts.append(build_sculpted_part("extra", (0, 0, 0.76), mats, build_extra, remesh_voxel=0.0, target_tris=960))
 
     return parts
 
 
 # =============================================================================
-# 5. ESCULPIDO DE PORCELANA (Porcelain Peaks mob — White & Gold Kintsugi Knight!)
+# 5. ESCULPIDO DE PORCELANA (Porcelain Peaks Mob — Sculpted Kintsugi Sentinel Knight!)
 # =============================================================================
 def create_porcelana():
-    mat_porc = make_vivid_clay_material("PorcWhite", "e6f0f8", dark_hex="607891", edge_hex="ffffff", rough=0.42, glow_cracks_hex="e3bd56", glow_cracks_hi="ffea96", glow_cracks_strength=0.72)
-    mat_blue = make_vivid_clay_material("PorcBlue", "456fb2", dark_hex="16294a", edge_hex="7da8e8", rough=0.45)
-    mat_cyan = make_vivid_clay_material("PorcCyan", "5ceeff", emissive_hex="5ceeff", emissive_strength=1.25)
-    mat_gold = make_vivid_clay_material("PorcGold", "e8c460", dark_hex="634914", edge_hex="fff1ad", rough=0.45)
+    mat_porc = make_vivid_clay_material("PorcWhite", "e6f2fa", dark_hex="56708c", edge_hex="ffffff", rough=0.38, glow_cracks_hex="e8c456", glow_cracks_hi="fff0a0", glow_cracks_strength=0.82)
+    mat_blue = make_vivid_clay_material("PorcBlue", "3868b8", dark_hex="12254a", edge_hex="78aef5", rough=0.42)
+    mat_cyan = make_vivid_clay_material("PorcCyan", "5cf0ff", emissive_hex="5cf0ff", emissive_strength=1.35)
+    mat_gold = make_vivid_clay_material("PorcGold", "ebc65e", dark_hex="634812", edge_hex="fff3b0", rough=0.40)
     mats = [mat_porc, mat_blue, mat_cyan, mat_gold]
     parts = []
 
     def build_torso(bm):
-        add_clay_limb(bm, (0, 0, -0.22), (0, 0, 0.26), 0.14, 0.21, mat_idx=0, segs=12, lump=0.03, seed=1)
-        add_clay_slab(bm, (0, 0, 0.04), (0.19, 0.16, 0.05), kind="sphere", facet=0.08, lump=0.02, mat_idx=3)
+        add_clay_limb(bm, (0, 0, -0.24), (0, 0, 0.27), 0.15, 0.23, mat_idx=0, segs=12, lump=0.03, seed=1)
+        # Sculpted cobalt breastplate + golden waist belt + armored knee-length tabard
+        add_clay_slab(bm, (0, -0.10, 0.14), (0.19, 0.10, 0.15), kind="rock", facet=0.12, lump=0.02, seed=2, mat_idx=1)
+        add_clay_slab(bm, (0, 0, 0.02), (0.20, 0.17, 0.055), kind="sphere", facet=0.08, lump=0.02, mat_idx=3)
+        add_clay_slab(bm, (0, -0.13, -0.15), (0.12, 0.05, 0.16), kind="rock", facet=0.10, lump=0.02, seed=3, mat_idx=1)
         for s in (-1, 1):
-            add_clay_slab(bm, (s * 0.21, 0, 0.24), (0.12, 0.11, 0.085), kind="rock", facet=0.14, lump=0.03, seed=2 + s, mat_idx=1)
+            add_clay_slab(bm, (s * 0.23, 0, 0.25), (0.135, 0.125, 0.095), kind="rock", facet=0.14, lump=0.03, seed=4 + s, mat_idx=1)
+            add_clay_limb(bm, (s * 0.26, 0, 0.30), (s * 0.33, 0, 0.40), 0.035, 0.008, mat_idx=3, segs=6, seed=6 + s)
 
-    parts.append(build_sculpted_part("torso", (0, 0, 0.52), mats, build_torso, remesh_voxel=0.015, target_tris=1200))
+    def torso_acc(bm):
+        add_clay_slab(bm, (0, -0.19, 0.14), (0.055, 0.035, 0.085), kind="crystal", facet=0, lump=0, mat_idx=2)
+
+    parts.append(build_sculpted_part("torso", (0, 0, 0.52), mats, build_torso, remesh_voxel=0.015, target_tris=1450, accent_fn=torso_acc))
 
     def build_head(bm):
-        add_clay_slab(bm, (0, 0, 0.04), (0.14, 0.14, 0.17), kind="sphere", facet=0.08, lump=0.02, seed=10, mat_idx=0)
+        # Knightly Porcelain Visor Helm + Sweeping Sapphire Crest Plume!
+        add_clay_slab(bm, (0, 0, 0.04), (0.15, 0.15, 0.18), kind="rock", facet=0.12, lump=0.02, seed=10, mat_idx=0)
+        add_clay_slab(bm, (0, -0.10, 0.02), (0.12, 0.07, 0.12), kind="rock", facet=0.10, lump=0.02, seed=11, mat_idx=1)
+        add_clay_limb(bm, (0, 0.02, 0.20), (0, 0.24, 0.32), 0.048, 0.018, mat_idx=1, segs=7, seed=12)
 
     def head_acc(bm):
         for sx in (-0.048, 0.048):
-            add_clay_slab(bm, (sx, -0.13, 0.05), (0.034, 0.02, 0.024), kind="sphere", facet=0, lump=0, mat_idx=2)
-        add_clay_slab(bm, (0, 0, 0.20), (0.05, 0.05, 0.10), kind="crystal", facet=0, lump=0, mat_idx=3)
+            add_clay_slab(bm, (sx, -0.155, 0.05), (0.038, 0.02, 0.022), kind="sphere", facet=0, lump=0, mat_idx=2)
+        add_clay_slab(bm, (0, -0.02, 0.22), (0.052, 0.052, 0.10), kind="crystal", facet=0, lump=0, mat_idx=3)
 
-    parts.append(build_sculpted_part("head", (0, 0, 0.84), mats, build_head, remesh_voxel=0.013, target_tris=720, accent_fn=head_acc))
+    parts.append(build_sculpted_part("head", (0, 0, 0.85), mats, build_head, remesh_voxel=0.013, target_tris=900, accent_fn=head_acc))
 
     def build_arm_l(bm):
-        add_clay_limb(bm, (0, 0, 0), (-0.05, -0.06, -0.34), 0.062, 0.048, mat_idx=0, segs=9, seed=20)
-        add_clay_slab(bm, (-0.06, -0.05, -0.18), (0.08, 0.045, 0.19), kind="rock", facet=0.12, lump=0.02, mat_idx=1)
-    parts.append(build_sculpted_part("arm_L", (-0.23, 0, 0.72), mats, build_arm_l, remesh_voxel=0.014, target_tris=560))
+        add_clay_limb(bm, (0, 0, 0), (-0.06, -0.07, -0.34), 0.065, 0.050, mat_idx=0, segs=9, seed=20)
+        # Ornate Kintsugi Kite Shield!
+        add_clay_slab(bm, (-0.11, -0.08, -0.22), (0.055, 0.16, 0.24), kind="rock", facet=0.14, lump=0.02, mat_idx=1)
+        add_clay_slab(bm, (-0.14, -0.08, -0.22), (0.03, 0.09, 0.15), kind="rock", facet=0.10, lump=0.02, mat_idx=3)
+    parts.append(build_sculpted_part("arm_L", (-0.25, 0, 0.72), mats, build_arm_l, remesh_voxel=0.014, target_tris=720))
 
     def build_arm_r(bm):
-        add_clay_limb(bm, (0, 0, 0), (0.05, -0.08, -0.32), 0.062, 0.048, mat_idx=0, segs=9, seed=21)
+        add_clay_limb(bm, (0, 0, 0), (0.06, -0.09, -0.32), 0.065, 0.050, mat_idx=0, segs=9, seed=21)
+        add_clay_slab(bm, (0.07, -0.11, -0.32), (0.09, 0.04, 0.04), kind="rock", facet=0.1, lump=0.02, mat_idx=3)
 
     def arm_r_acc(bm):
-        add_clay_limb(bm, (0.06, -0.10, -0.32), (0.06, -0.58, -0.26), 0.052, 0.010, mat_idx=2, segs=6, lump=0)
+        add_clay_limb(bm, (0.07, -0.12, -0.32), (0.07, -0.68, -0.24), 0.058, 0.010, mat_idx=2, segs=6, lump=0)
 
-    parts.append(build_sculpted_part("arm_R", (0.23, 0, 0.72), mats, build_arm_r, remesh_voxel=0.014, target_tris=520, accent_fn=arm_r_acc))
+    parts.append(build_sculpted_part("arm_R", (0.25, 0, 0.72), mats, build_arm_r, remesh_voxel=0.014, target_tris=620, accent_fn=arm_r_acc))
 
     for side, name in ((-1, "leg_L"), (1, "leg_R")):
         def build_leg(bm, s=side):
-            add_clay_limb(bm, (0, 0, 0), (0, 0, -0.30), 0.068, 0.052, mat_idx=0, segs=8, seed=30 + s)
-        parts.append(build_sculpted_part(name, (side * 0.09, 0, 0.30), mats, build_leg, remesh_voxel=0.014, target_tris=420))
+            add_clay_limb(bm, (0, 0, 0), (0, 0, -0.30), 0.072, 0.056, mat_idx=0, segs=8, seed=30 + s)
+            add_clay_slab(bm, (0, -0.05, -0.16), (0.072, 0.05, 0.065), kind="rock", facet=0.12, lump=0.02, mat_idx=3)
+        parts.append(build_sculpted_part(name, (side * 0.10, 0, 0.30), mats, build_leg, remesh_voxel=0.014, target_tris=480))
 
     return parts
 
 
 # =============================================================================
-# 6. GÁRGULA ESMALTADA (Porcelain Peaks Winged Caster)
+# 6. GÁRGULA ESMALTADA (Porcelain Peaks Winged Caster — Cathedral Crystal Gargoyle!)
 # =============================================================================
 def create_gargula():
-    mat_porc = make_vivid_clay_material("GargPorc", "e2edf6", dark_hex="536b84", edge_hex="ffffff", rough=0.42, glow_cracks_hex="e0be5a", glow_cracks_hi="ffed9e", glow_cracks_strength=0.68)
-    mat_blue = make_vivid_clay_material("GargBlue", "3f6ab0", dark_hex="132545", edge_hex="7da8e8", rough=0.45)
-    mat_cyan = make_vivid_clay_material("GargCyan", "5ceeff", emissive_hex="5ceeff", emissive_strength=1.3)
-    mat_gold = make_vivid_clay_material("GargGold", "e8c460", dark_hex="634914", edge_hex="fff1ad", rough=0.45)
+    mat_porc = make_vivid_clay_material("GargPorc", "dceaf5", dark_hex="4a627d", edge_hex="ffffff", rough=0.38, glow_cracks_hex="e4c258", glow_cracks_hi="ffef9e", glow_cracks_strength=0.78)
+    mat_blue = make_vivid_clay_material("GargBlue", "2e5ea8", dark_hex="0f2142", edge_hex="72a8f2", rough=0.42)
+    mat_cyan = make_vivid_clay_material("GargCyan", "5ef2ff", emissive_hex="5ef2ff", emissive_strength=1.4)
+    mat_gold = make_vivid_clay_material("GargGold", "edc75e", dark_hex="634812", edge_hex="fff3b0", rough=0.40)
     mats = [mat_porc, mat_blue, mat_cyan, mat_gold]
     parts = []
 
     def build_torso(bm):
-        add_clay_slab(bm, (0, 0, 0.04), (0.20, 0.16, 0.24), kind="rock", facet=0.14, lump=0.03, seed=1, mat_idx=0)
-        add_clay_slab(bm, (0, 0, -0.14), (0.16, 0.14, 0.06), kind="sphere", facet=0.1, lump=0.02, mat_idx=3)
+        add_clay_slab(bm, (0, 0, 0.04), (0.22, 0.18, 0.26), kind="rock", facet=0.16, lump=0.03, seed=1, mat_idx=0)
+        add_clay_slab(bm, (0, 0, -0.15), (0.18, 0.15, 0.065), kind="sphere", facet=0.1, lump=0.02, mat_idx=3)
+        # Sculpted gargoyle tail curled beneath
+        add_clay_limb(bm, (0, 0.12, -0.16), (0, 0.30, -0.34), 0.055, 0.020, mat_idx=1, segs=7, seed=3)
 
     def torso_acc(bm):
-        add_clay_slab(bm, (0, -0.14, 0.06), (0.09, 0.06, 0.12), kind="crystal", facet=0, lump=0, mat_idx=2)
+        add_clay_slab(bm, (0, -0.16, 0.06), (0.10, 0.065, 0.14), kind="crystal", facet=0, lump=0, mat_idx=2)
 
-    parts.append(build_sculpted_part("torso", (0, 0, 0.56), mats, build_torso, remesh_voxel=0.015, target_tris=960, accent_fn=torso_acc))
+    parts.append(build_sculpted_part("torso", (0, 0, 0.56), mats, build_torso, remesh_voxel=0.015, target_tris=1150, accent_fn=torso_acc))
 
     def build_head(bm):
-        add_clay_slab(bm, (0, 0, 0.02), (0.14, 0.15, 0.15), kind="rock", facet=0.14, lump=0.03, seed=10, mat_idx=0)
+        add_clay_slab(bm, (0, 0, 0.02), (0.15, 0.16, 0.16), kind="rock", facet=0.16, lump=0.03, seed=10, mat_idx=0)
+        # Swept back cathedral gargoyle ears/horns with golden collars
         for s in (-1, 1):
-            add_clay_limb(bm, (s * 0.09, 0.0, 0.11), (s * 0.21, 0.09, 0.26), 0.042, 0.012, mat_idx=1, segs=7, seed=12 + s)
+            add_clay_limb(bm, (s * 0.09, 0.0, 0.11), (s * 0.24, 0.11, 0.30), 0.046, 0.012, mat_idx=1, segs=7, seed=12 + s)
+            add_clay_slab(bm, (s * 0.15, 0.04, 0.19), (0.045, 0.045, 0.025), kind="sphere", facet=0, lump=0, mat_idx=3)
 
     def head_acc(bm):
-        for sx in (-0.05, 0.05):
-            add_clay_slab(bm, (sx, -0.14, 0.03), (0.036, 0.022, 0.026), kind="sphere", facet=0, lump=0, mat_idx=2)
+        for sx in (-0.052, 0.052):
+            add_clay_slab(bm, (sx, -0.15, 0.03), (0.040, 0.024, 0.028), kind="sphere", facet=0, lump=0, mat_idx=2)
 
-    parts.append(build_sculpted_part("head", (0, -0.05, 0.86), mats, build_head, remesh_voxel=0.014, target_tris=780, accent_fn=head_acc))
+    parts.append(build_sculpted_part("head", (0, -0.05, 0.86), mats, build_head, remesh_voxel=0.014, target_tris=900, accent_fn=head_acc))
 
     for side, name in ((-1, "arm_L"), (1, "arm_R")):
         def build_wing(bm, s=side):
-            add_clay_limb(bm, (0, 0, 0), (s * 0.44, 0.10, 0.20), 0.058, 0.032, mat_idx=1, segs=7, seed=20 + s)
-            add_clay_limb(bm, (s * 0.44, 0.10, 0.20), (s * 0.65, 0.14, -0.06), 0.034, 0.014, mat_idx=3, segs=6, seed=22 + s)
-            add_clay_slab(bm, (s * 0.34, 0.11, 0.02), (0.25, 0.04, 0.16), rot=(0, s * 0.22, 0), kind="rock", facet=0.12, lump=0.03, mat_idx=0)
-        parts.append(build_sculpted_part(name, (side * 0.18, 0.06, 0.68), mats, build_wing, remesh_voxel=0.016, target_tris=720))
-
-    def build_extra(bm):
-        for k in range(3):
-            a = k * math.tau / 3
-            add_clay_slab(bm, (math.cos(a) * 0.40, math.sin(a) * 0.40, 0.08), (0.055, 0.055, 0.11), kind="crystal", facet=0, lump=0, mat_idx=2)
-    parts.append(build_sculpted_part("extra", (0, 0, 0.68), mats, build_extra, remesh_voxel=0.0, target_tris=320))
-
-    return parts
-
-
-# =============================================================================
-# 7. IMPERATRIZ DE PORCELANA (Porcelain Peaks Boss)
-# =============================================================================
-def create_imperatriz():
-    mat_porc = make_vivid_clay_material("ImpPorc", "ecf4fb", dark_hex="5a7594", edge_hex="ffffff", rough=0.40, glow_cracks_hex="e5c258", glow_cracks_hi="ffef9c", glow_cracks_strength=0.75)
-    mat_blue = make_vivid_clay_material("ImpBlue", "3a65ad", dark_hex="122342", edge_hex="78a6e8", rough=0.42)
-    mat_gold = make_vivid_clay_material("ImpGold", "ebca64", dark_hex="634812", edge_hex="fff4b5", rough=0.42)
-    mat_cyan = make_vivid_clay_material("ImpCyan", "68f2ff", emissive_hex="68f2ff", emissive_strength=1.35)
-    mats = [mat_porc, mat_blue, mat_gold, mat_cyan]
-    parts = []
-
-    def build_torso(bm):
-        add_clay_limb(bm, (0, 0, -0.50), (0, 0, 0.06), 0.42, 0.18, mat_idx=0, segs=16, lump=0.04, seed=1)
-        add_clay_limb(bm, (0, -0.04, -0.46), (0, -0.04, 0.05), 0.28, 0.14, mat_idx=1, segs=12, lump=0.04, seed=2)
-        add_clay_limb(bm, (0, 0, 0.05), (0, 0, 0.34), 0.16, 0.22, mat_idx=0, segs=12, lump=0.03, seed=3)
-        add_clay_slab(bm, (0, 0, 0.06), (0.21, 0.18, 0.055), kind="sphere", facet=0.08, lump=0.02, mat_idx=2)
-        for s in (-1, 1):
-            add_clay_slab(bm, (s * 0.25, 0, 0.30), (0.14, 0.13, 0.09), kind="rock", facet=0.14, lump=0.03, seed=4 + s, mat_idx=1)
-
-    parts.append(build_sculpted_part("torso", (0, 0, 0.52), mats, build_torso, remesh_voxel=0.018, target_tris=1700))
-
-    def build_head(bm):
-        add_clay_slab(bm, (0, 0, 0.04), (0.145, 0.145, 0.165), kind="sphere", facet=0.06, lump=0.02, mat_idx=0)
-        for k in range(-2, 3):
-            ang = k * 0.48
-            h = 0.29 if k == 0 else (0.21 if abs(k) == 1 else 0.15)
-            add_clay_limb(bm, (math.sin(ang) * 0.11, -math.cos(ang) * 0.08, 0.16), (math.sin(ang) * 0.15, -math.cos(ang) * 0.10, 0.16 + h), 0.034, 0.008, mat_idx=2 if k == 0 else 1, segs=6, seed=10 + k)
-
-    def head_acc(bm):
-        for sx in (-0.05, 0.05):
-            add_clay_slab(bm, (sx, -0.14, 0.05), (0.035, 0.02, 0.024), kind="sphere", facet=0, lump=0, mat_idx=3)
-
-    parts.append(build_sculpted_part("head", (0, 0, 0.92), mats, build_head, remesh_voxel=0.014, target_tris=1050, accent_fn=head_acc))
-
-    for side, name in ((-1, "arm_L"), (1, "arm_R")):
-        def build_arm(bm, s=side):
-            add_clay_limb(bm, (0, 0, 0), (s * 0.15, -0.14, -0.32), 0.072, 0.052, mat_idx=0, segs=8, seed=20 + s)
-        def arm_acc(bm, s=side):
-            add_clay_slab(bm, (s * 0.17, -0.18, -0.35), (0.08, 0.08, 0.16), kind="crystal", facet=0, lump=0, mat_idx=3)
-        parts.append(build_sculpted_part(name, (side * 0.26, 0, 0.78), mats, build_arm, remesh_voxel=0.015, target_tris=600, accent_fn=arm_acc))
-
-    def build_extra(bm):
-        for m in range(8):
-            a = m * math.tau / 8
-            add_clay_slab(bm, (math.cos(a) * 0.56, math.sin(a) * 0.56, 0.08 + math.sin(a * 2) * 0.14), (0.09, 0.024, 0.15), rot=(0, 0, a), kind="crystal", facet=0, lump=0, mat_idx=3 if m % 2 else 2)
-    parts.append(build_sculpted_part("extra", (0, 0, 0.78), mats, build_extra, remesh_voxel=0.0, target_tris=520))
-
-    return parts
-
-
-# =============================================================================
-# 8. BRUTO FUNDIDO (Furnace Crater mob — Volcanic Basalt & Molten Lava Brute!)
-# =============================================================================
-def create_fundido():
-    mat_rock = make_vivid_clay_material("FundRock", "3c302e", dark_hex="120c0a", edge_hex="6e5752", glow_cracks_hex="ff5c10", glow_cracks_hi="ffcb38", glow_cracks_strength=1.2, grain_scale=30.0)
-    mat_lava = make_vivid_clay_material("FundLava", "ff7e1a", emissive_hex="ff881e", emissive_strength=1.35)
-    mat_eye = make_vivid_clay_material("FundEye", "ffc938", emissive_hex="ffc938", emissive_strength=1.4)
-    mats = [mat_rock, mat_lava, mat_eye]
-    parts = []
-
-    def build_torso(bm):
-        add_clay_slab(bm, (0, 0, 0.08), (0.34, 0.26, 0.30), kind="rock", facet=0.26, lump=0.07, seed=1, mat_idx=0)
-        for sx in (-0.15, 0.15):
-            add_clay_slab(bm, (sx, -0.15, 0.18), (0.14, 0.11, 0.12), kind="rock", facet=0.25, lump=0.06, seed=3 + sx, mat_idx=0)
-        add_clay_slab(bm, (0, 0.08, 0.26), (0.30, 0.22, 0.16), kind="rock", facet=0.25, lump=0.06, seed=5, mat_idx=0)
-
-    def torso_acc(bm):
-        add_clay_slab(bm, (0, -0.18, 0.08), (0.15, 0.10, 0.18), kind="sphere", facet=0.1, lump=0.04, mat_idx=1)
-
-    parts.append(build_sculpted_part("torso", (0, 0, 0.48), mats, build_torso, remesh_voxel=0.018, target_tris=1500, accent_fn=torso_acc))
-
-    def build_head(bm):
-        add_clay_slab(bm, (0, 0, 0.02), (0.18, 0.17, 0.16), kind="rock", facet=0.24, lump=0.06, seed=10, mat_idx=0)
-        for s in (-1, 1):
-            add_clay_limb(bm, (s * 0.12, 0, 0.10), (s * 0.23, -0.04, 0.26), 0.046, 0.014, mat_idx=0, segs=7, seed=12 + s)
-
-    def head_acc(bm):
-        for sx in (-0.06, 0.06):
-            add_clay_slab(bm, (sx, -0.16, 0.03), (0.042, 0.026, 0.028), kind="sphere", facet=0, lump=0, mat_idx=2)
-
-    parts.append(build_sculpted_part("head", (0, -0.06, 0.82), mats, build_head, remesh_voxel=0.015, target_tris=900, accent_fn=head_acc))
-
-    for side, name in ((-1, "arm_L"), (1, "arm_R")):
-        def build_arm(bm, s=side):
-            add_clay_slab(bm, (s * 0.04, 0, 0.02), (0.17, 0.16, 0.16), kind="rock", facet=0.25, lump=0.06, seed=20 + s, mat_idx=0)
-            add_clay_limb(bm, (s * 0.04, 0, -0.06), (s * 0.09, -0.07, -0.38), 0.12, 0.14, mat_idx=0, segs=9, seed=22 + s)
-        def arm_acc(bm, s=side):
-            add_clay_slab(bm, (s * 0.10, -0.09, -0.40), (0.14, 0.14, 0.13), kind="rock", facet=0.18, lump=0.04, mat_idx=1)
-        parts.append(build_sculpted_part(name, (side * 0.35, 0, 0.66), mats, build_arm, remesh_voxel=0.017, target_tris=1000, accent_fn=arm_acc))
-
-    for side, name in ((-1, "leg_L"), (1, "leg_R")):
-        def build_leg(bm, s=side):
-            add_clay_limb(bm, (0, 0, 0), (0, -0.02, -0.26), 0.115, 0.125, mat_idx=0, segs=9, seed=30 + s)
-        parts.append(build_sculpted_part(name, (side * 0.15, 0, 0.26), mats, build_leg, remesh_voxel=0.016, target_tris=620))
-
-    return parts
-
-
-# =============================================================================
-# 9. BRASA VIVA (Furnace Crater Floating Magma Elemental)
-# =============================================================================
-def create_brasa():
-    mat_core = make_vivid_clay_material("BrasaCore", "ff6c14", dark_hex="7a1c04", edge_hex="ffe059", glow_cracks_hex="ffaa20", glow_cracks_hi="fff49c", glow_cracks_strength=1.4)
-    mat_rock = make_vivid_clay_material("BrasaRock", "342927", dark_hex="100b0a", edge_hex="634f4b", glow_cracks_hex="ff5c10", glow_cracks_hi="ffbe30", glow_cracks_strength=0.95)
-    mat_eye = make_vivid_clay_material("BrasaEye", "fff59e", emissive_hex="fff59e", emissive_strength=1.5)
-    mats = [mat_core, mat_rock, mat_eye]
-    parts = []
-
-    def build_torso(bm):
-        add_clay_slab(bm, (0, 0, 0), (0.24, 0.24, 0.28), kind="rock", facet=0.22, lump=0.07, seed=1, mat_idx=0)
-        add_clay_slab(bm, (0, 0, 0.26), (0.14, 0.14, 0.22), kind="crystal", facet=0.06, lump=0.03, mat_idx=0)
-
-    parts.append(build_sculpted_part("torso", (0, 0, 0.54), mats, build_torso, remesh_voxel=0.016, target_tris=900))
-
-    def build_head(bm):
-        for s in (-1, 1):
-            add_clay_limb(bm, (s * 0.13, 0.02, 0.14), (s * 0.24, 0.06, 0.29), 0.044, 0.012, mat_idx=1, segs=6, seed=10 + s)
-
-    def head_acc(bm):
-        for sx in (-0.075, 0.075):
-            add_clay_slab(bm, (sx, -0.06, 0.04), (0.05, 0.03, 0.038), kind="sphere", facet=0, lump=0, mat_idx=2)
-
-    parts.append(build_sculpted_part("head", (0, -0.18, 0.58), mats, build_head, remesh_voxel=0.014, target_tris=460, accent_fn=head_acc))
-
-    for side, name in ((-1, "arm_L"), (1, "arm_R")):
-        def build_arm(bm, s=side):
-            add_clay_slab(bm, (s * 0.08, -0.06, -0.06), (0.09, 0.09, 0.16), kind="crystal", facet=0.08, lump=0.03, mat_idx=0)
-        parts.append(build_sculpted_part(name, (side * 0.26, 0, 0.56), mats, build_arm, remesh_voxel=0.0, target_tris=320))
-
-    def build_extra(bm):
-        for k in range(5):
-            a = k * math.tau / 5
-            add_clay_slab(bm, (math.cos(a) * 0.42, math.sin(a) * 0.42, math.sin(k * 1.7) * 0.10), (0.105, 0.095, 0.095), kind="rock", facet=0.26, lump=0.06, seed=20 + k, mat_idx=1)
-    parts.append(build_sculpted_part("extra", (0, 0, 0.54), mats, build_extra, remesh_voxel=0.016, target_tris=780))
-
-    return parts
-
-
-# =============================================================================
-# 10. SENHOR DA FORNALHA / TITÃ DE OBSIDIANA (Exact Right-Side Boss of Reference!)
-# =============================================================================
-def create_fornalha():
-    mat_obs = make_vivid_clay_material(
-        "FornObsidian", "3a2e2c", dark_hex="120c0a", edge_hex="725b56",
-        glow_cracks_hex="ff5a0e", glow_cracks_hi="ffca33", glow_cracks_strength=1.3,
-        grain_scale=28.0, ao_dist=0.40
-    )
-    mat_armor = make_vivid_clay_material(
-        "FornArmor", "473632", dark_hex="160d0b", edge_hex="84675f",
-        glow_cracks_hex="ff6414", glow_cracks_hi="ffd042", glow_cracks_strength=1.15,
-        grain_scale=32.0, ao_dist=0.38
-    )
-    mat_lava = make_vivid_clay_material("FornLava", "ff7c18", emissive_hex="ff8a22", emissive_strength=1.45)
-    mat_eye = make_vivid_clay_material("FornEye", "ffc933", emissive_hex="ffc933", emissive_strength=1.5)
-    mats = [mat_obs, mat_armor, mat_lava, mat_eye]
-    parts = []
-
-    def build_torso(bm):
-        # Broad volcanic obsidian chest & articulated armor slabs with deep magma crevices
-        add_clay_slab(bm, (0, 0.02, 0.08), (0.31, 0.23, 0.27), kind="rock", facet=0.26, lump=0.06, seed=1, mat_idx=0)
-        for sx in (-0.155, 0.155):
-            add_clay_slab(bm, (sx, -0.17, 0.21), (0.155, 0.11, 0.12), rot=(0.12, sx * 0.8, 0), kind="rock", facet=0.28, lump=0.05, seed=2 + sx, mat_idx=1)
-        for rz in (0.04, -0.07):
-            for sx in (-0.095, 0.095):
-                add_clay_slab(bm, (sx, -0.17, rz), (0.095, 0.075, 0.068), kind="rock", facet=0.25, lump=0.05, seed=5 + rz + sx, mat_idx=1)
-        # Waist armored tasset / loincloth plate
-        add_clay_slab(bm, (0, -0.12, -0.17), (0.16, 0.12, 0.14), kind="rock", facet=0.24, lump=0.05, seed=9, mat_idx=1)
-        add_clay_slab(bm, (0, 0.08, 0.28), (0.34, 0.22, 0.17), kind="rock", facet=0.26, lump=0.06, seed=10, mat_idx=0)
-
-    def torso_acc(bm):
-        # Blazing molten lava core shining between every chest & rib plate!
-        add_clay_slab(bm, (0, -0.13, 0.12), (0.19, 0.12, 0.21), kind="sphere", facet=0.08, lump=0.03, mat_idx=2)
-
-    parts.append(build_sculpted_part("torso", (0, 0, 0.50), mats, build_torso, remesh_voxel=0.018, target_tris=2000, accent_fn=torso_acc))
-
-    def build_head(bm):
-        # Horned volcanic demon-skull helmet!
-        add_clay_slab(bm, (0, -0.04, 0.04), (0.17, 0.16, 0.18), kind="rock", facet=0.26, lump=0.05, seed=20, mat_idx=0)
-        add_clay_slab(bm, (0, -0.16, -0.05), (0.13, 0.09, 0.085), kind="rock", facet=0.24, lump=0.04, seed=21, mat_idx=1)
-        for s in (-1, 1):
-            add_clay_limb(bm, (s * 0.11, -0.02, 0.13), (s * 0.26, -0.04, 0.27), 0.056, 0.032, mat_idx=0, segs=8, seed=22 + s)
-            add_clay_limb(bm, (s * 0.26, -0.04, 0.27), (s * 0.22, -0.09, 0.45), 0.032, 0.010, mat_idx=1, segs=7, seed=24 + s)
-
-    def head_acc(bm):
-        for sx in (-0.062, 0.062):
-            add_clay_slab(bm, (sx, -0.185, 0.055), (0.042, 0.024, 0.026), kind="sphere", facet=0, lump=0, mat_idx=3)
-        add_clay_slab(bm, (0, -0.215, -0.04), (0.075, 0.028, 0.028), kind="sphere", facet=0, lump=0, mat_idx=2)
-
-    parts.append(build_sculpted_part("head", (0, -0.05, 0.86), mats, build_head, remesh_voxel=0.015, target_tris=1250, accent_fn=head_acc))
-
-    for side, name in ((-1, "arm_L"), (1, "arm_R")):
-        def build_arm(bm, s=side):
-            # Colossal spiked obsidian pauldron + magma-cracked forearm + gauntlets!
-            add_clay_slab(bm, (s * 0.07, 0, 0.05), (0.22, 0.21, 0.19), kind="rock", facet=0.28, lump=0.06, seed=30 + s, mat_idx=1)
-            add_clay_limb(bm, (s * 0.16, 0, 0.18), (s * 0.30, 0.02, 0.38), 0.068, 0.014, mat_idx=1, segs=7, seed=32 + s)
-            add_clay_limb(bm, (s * 0.20, 0, 0.08), (s * 0.36, 0.02, 0.20), 0.052, 0.012, mat_idx=0, segs=6, seed=34 + s)
-            add_clay_slab(bm, (s * 0.12, -0.04, -0.16), (0.135, 0.135, 0.15), kind="rock", facet=0.26, lump=0.05, seed=36 + s, mat_idx=0)
-            add_clay_slab(bm, (s * 0.14, -0.10, -0.34), (0.165, 0.165, 0.165), kind="rock", facet=0.28, lump=0.06, seed=38 + s, mat_idx=1)
-            for idx, off in enumerate((-0.06, 0.0, 0.06)):
-                add_clay_slab(bm, (s * 0.14 + off, -0.22, -0.45), (0.048, 0.062, 0.072), kind="rock", facet=0.2, lump=0.03, seed=40 + idx, mat_idx=0)
-
-        def arm_acc(bm, s=side):
-            add_clay_slab(bm, (s * 0.11, -0.03, -0.06), (0.105, 0.105, 0.065), kind="sphere", facet=0, lump=0, mat_idx=2)
-            add_clay_slab(bm, (s * 0.13, -0.08, -0.24), (0.11, 0.11, 0.065), kind="sphere", facet=0, lump=0, mat_idx=2)
-
-        parts.append(build_sculpted_part(name, (side * 0.37, 0, 0.70), mats, build_arm, remesh_voxel=0.018, target_tris=1400, accent_fn=arm_acc))
-
-    for side, name in ((-1, "leg_L"), (1, "leg_R")):
-        def build_leg(bm, s=side):
-            add_clay_slab(bm, (s * 0.02, 0, -0.09), (0.14, 0.14, 0.13), kind="rock", facet=0.26, lump=0.05, seed=50 + s, mat_idx=1)
-            add_clay_slab(bm, (s * 0.03, 0, -0.24), (0.13, 0.13, 0.125), kind="rock", facet=0.26, lump=0.05, seed=52 + s, mat_idx=0)
-            add_clay_slab(bm, (s * 0.03, -0.05, -0.35), (0.13, 0.16, 0.075), kind="rock", facet=0.24, lump=0.04, seed=54 + s, mat_idx=1)
-
-        def leg_acc(bm, s=side):
-            add_clay_slab(bm, (s * 0.025, -0.04, -0.17), (0.10, 0.10, 0.055), kind="sphere", facet=0, lump=0, mat_idx=2)
-
-        parts.append(build_sculpted_part(name, (side * 0.17, 0, 0.38), mats, build_leg, remesh_voxel=0.017, target_tris=900, accent_fn=leg_acc))
-
-    def build_extra(bm):
-        for k in (-1, 0, 1):
-            add_clay_limb(bm, (k * 0.18, 0.16, 0.26), (k * 0.30, 0.30, 0.56), 0.075, 0.015, mat_idx=1, segs=7, seed=60 + k)
-    parts.append(build_sculpted_part("extra", (0, 0, 0.54), mats, build_extra, remesh_voxel=0.016, target_tris=680))
-
-    return parts
-
-
-# =============================================================================
-# 11. ECO SEM FORMA (Abyss of the Broken Mold mob)
-# =============================================================================
-def create_sombra():
-    mat_void = make_vivid_clay_material("SombVoid", "3d2856", dark_hex="120a1f", edge_hex="7854a3", glow_cracks_hex="a856ff", glow_cracks_hi="ffda73", glow_cracks_strength=0.95)
-    mat_clay = make_vivid_clay_material("SombClay", "8c778e", dark_hex="2a1e30", edge_hex="c4aec6", glow_cracks_hex="ffd25a", glow_cracks_hi="fff2a6", glow_cracks_strength=1.0)
-    mat_gold = make_vivid_clay_material("SombGold", "ffd86b", emissive_hex="ffd86b", emissive_strength=1.35)
-    mat_purp = make_vivid_clay_material("SombPurp", "d684ff", emissive_hex="d684ff", emissive_strength=1.3)
-    mats = [mat_void, mat_clay, mat_gold, mat_purp]
-    parts = []
-
-    def build_torso(bm):
-        add_clay_limb(bm, (0, 0, -0.30), (0, 0, 0.24), 0.08, 0.25, mat_idx=0, segs=12, lump=0.07, seed=1)
-
-    def torso_acc(bm):
-        add_clay_slab(bm, (0, -0.14, 0.12), (0.10, 0.06, 0.14), kind="crystal", facet=0, lump=0, mat_idx=2)
-
-    parts.append(build_sculpted_part("torso", (0, 0, 0.54), mats, build_torso, remesh_voxel=0.016, target_tris=1100, accent_fn=torso_acc))
-
-    def build_head(bm):
-        add_clay_slab(bm, (0, 0, 0.04), (0.155, 0.145, 0.185), kind="rock", facet=0.18, lump=0.05, seed=10, mat_idx=1)
-
-    def head_acc(bm):
-        for sx in (-0.05, 0.05):
-            add_clay_slab(bm, (sx, -0.14, 0.05), (0.036, 0.022, 0.026), kind="sphere", facet=0, lump=0, mat_idx=2)
-
-    parts.append(build_sculpted_part("head", (0, 0, 0.86), mats, build_head, remesh_voxel=0.014, target_tris=720, accent_fn=head_acc))
-
-    for side, name in ((-1, "arm_L"), (1, "arm_R")):
-        def build_arm(bm, s=side):
-            add_clay_limb(bm, (0, 0, 0), (s * 0.16, -0.20, -0.24), 0.072, 0.045, mat_idx=0, segs=8, seed=20 + s)
-        def arm_acc(bm, s=side):
-            add_clay_slab(bm, (s * 0.18, -0.24, -0.26), (0.065, 0.065, 0.13), kind="crystal", facet=0, lump=0, mat_idx=3)
-        parts.append(build_sculpted_part(name, (side * 0.26, 0, 0.70), mats, build_arm, remesh_voxel=0.015, target_tris=520, accent_fn=arm_acc))
+            # Layered Cathedral Porcelain & Gold-Ribbed Gargoyle Wings!
+            add_clay_limb(bm, (0, 0, 0), (s * 0.48, 0.10, 0.24), 0.062, 0.036, mat_idx=1, segs=7, seed=20 + s)
+            add_clay_limb(bm, (s * 0.48, 0.10, 0.24), (s * 0.72, 0.15, -0.06), 0.038, 0.014, mat_idx=3, segs=6, seed=22 + s)
+            for f in range(3):
+                add_clay_slab(bm, (s * (0.28 + f * 0.15), 0.12, 0.06 - f * 0.08), (0.14, 0.038, 0.18 - f * 0.02), rot=(0, s * (0.2 + f * 0.12), 0), kind="rock", facet=0.12, lump=0.02, mat_idx=0 if f % 2 == 0 else 1)
+        def wing_acc(bm, s=side):
+            add_clay_slab(bm, (s * 0.48, 0.10, 0.28), (0.05, 0.05, 0.12), kind="crystal", facet=0, lump=0, mat_idx=2)
+        parts.append(build_sculpted_part(name, (side * 0.18, 0.06, 0.68), mats, build_wing, remesh_voxel=0.016, target_tris=920, accent_fn=wing_acc))
 
     def build_extra(bm):
         for k in range(4):
             a = k * math.tau / 4
-            add_clay_slab(bm, (math.cos(a) * 0.44, math.sin(a) * 0.44, 0.10), (0.06, 0.06, 0.12), kind="crystal", facet=0, lump=0, mat_idx=3 if k % 2 else 2)
-    parts.append(build_sculpted_part("extra", (0, 0, 0.62), mats, build_extra, remesh_voxel=0.0, target_tris=380))
+            add_clay_slab(bm, (math.cos(a) * 0.44, math.sin(a) * 0.44, 0.08), (0.058, 0.058, 0.12), kind="crystal", facet=0, lump=0, mat_idx=2 if k % 2 == 0 else 3)
+    parts.append(build_sculpted_part("extra", (0, 0, 0.68), mats, build_extra, remesh_voxel=0.0, target_tris=380))
 
     return parts
 
 
 # =============================================================================
-# 12. O PRIMEIRO ARTESÃO (Abyss Final Boss — Sculptor Deity + 4 Giant Clay Hands!)
+# 7. IMPERATRIZ DE PORCELANA (Porcelain Peaks BOSS — Imperial Rose-Gold & Sapphire Empress!)
 # =============================================================================
-def create_artesao():
-    mat_clay = make_vivid_clay_material(
-        "ArtClay", "997e88", dark_hex="2a1d26", edge_hex="d6bcc6",
-        glow_cracks_hex="ffbc38", glow_cracks_hi="fff4a8", glow_cracks_strength=1.25,
-        grain_scale=30.0, ao_dist=0.38
-    )
-    mat_hand = make_vivid_clay_material(
-        "ArtHand", "8c7380", dark_hex="231822", edge_hex="c9b0bd",
-        glow_cracks_hex="c46eff", glow_cracks_hi="ffd973", glow_cracks_strength=0.9,
-        grain_scale=34.0
-    )
-    mat_gold = make_vivid_clay_material("ArtGold", "ffd45e", emissive_hex="ffd86b", emissive_strength=1.45)
-    mat_purp = make_vivid_clay_material("ArtPurp", "b964ff", emissive_hex="c478ff", emissive_strength=1.35)
-    mats = [mat_clay, mat_hand, mat_gold, mat_purp]
+def create_imperatriz():
+    mat_porc = make_vivid_clay_material("ImpPorc", "f8eef2", dark_hex="785a73", edge_hex="ffffff", rough=0.36, glow_cracks_hex="f2c94c", glow_cracks_hi="fff6ad", glow_cracks_strength=0.95)
+    mat_royal = make_vivid_clay_material("ImpRoyal", "1b3e8c", dark_hex="091538", edge_hex="5d92ff", rough=0.40, glow_cracks_hex="f0c850", glow_cracks_hi="fff0a0", glow_cracks_strength=0.75)
+    mat_rose = make_vivid_clay_material("ImpRose", "c93b6b", dark_hex="400d21", edge_hex="ff85ad", rough=0.42)
+    mat_gold = make_vivid_clay_material("ImpGold", "f5cf58", dark_hex="63460d", edge_hex="fff6b8", rough=0.38)
+    mat_cyan = make_vivid_clay_material("ImpCyan", "68f4ff", emissive_hex="68f4ff", emissive_strength=1.45)
+    mats = [mat_porc, mat_royal, mat_gold, mat_cyan, mat_rose]
     parts = []
 
     def build_torso(bm):
-        add_clay_limb(bm, (0, 0, -0.38), (0, 0, 0.34), 0.16, 0.32, mat_idx=0, segs=14, lump=0.06, seed=1)
-        for sx in (-0.18, 0.18):
-            add_clay_slab(bm, (sx, -0.10, 0.24), (0.14, 0.11, 0.13), kind="rock", facet=0.22, lump=0.05, seed=3 + sx, mat_idx=0)
+        # Grand Imperial Tiered Ballgown with Golden Kintsugi Flounces & Royal Crimson-Sapphire Mantle!
+        add_clay_limb(bm, (0, 0, -0.54), (0, 0, 0.04), 0.56, 0.22, mat_idx=0, segs=18, lump=0.03, seed=1)
+        add_clay_limb(bm, (0, 0, -0.50), (0, 0, -0.26), 0.59, 0.44, mat_idx=1, segs=16, lump=0.03, seed=2)
+        add_clay_limb(bm, (0, -0.05, -0.48), (0, -0.05, 0.04), 0.30, 0.15, mat_idx=4, segs=12, lump=0.03, seed=3)
+        add_clay_limb(bm, (0, 0, 0.04), (0, 0, 0.36), 0.17, 0.24, mat_idx=0, segs=12, lump=0.03, seed=4)
+        add_clay_slab(bm, (0, 0, 0.06), (0.24, 0.21, 0.065), kind="sphere", facet=0.08, lump=0.02, mat_idx=2)
+        # Grand Imperial Peacock-Fan Golden High Collar behind her neck & shoulders!
+        for c in range(-3, 4):
+            ca = c * 0.32
+            add_clay_limb(bm, (math.sin(ca) * 0.22, 0.12, 0.28), (math.sin(ca) * 0.42, 0.22, 0.62 - abs(c) * 0.04), 0.065, 0.022, mat_idx=2 if c % 2 == 0 else 1, segs=6, seed=10 + c)
+        for s in (-1, 1):
+            add_clay_slab(bm, (s * 0.28, 0, 0.32), (0.16, 0.15, 0.11), kind="rock", facet=0.14, lump=0.03, seed=5 + s, mat_idx=2)
 
     def torso_acc(bm):
-        add_clay_slab(bm, (0, 0, -0.44), (0.58, 0.58, 0.08), kind="sphere", facet=0.05, lump=0.03, mat_idx=3)
-        add_clay_slab(bm, (0, 0, -0.40), (0.36, 0.36, 0.075), kind="sphere", facet=0.05, lump=0.02, mat_idx=2)
-        add_clay_slab(bm, (0, -0.18, 0.12), (0.15, 0.09, 0.20), kind="sphere", facet=0.08, lump=0.03, mat_idx=2)
+        add_clay_slab(bm, (0, -0.22, 0.20), (0.09, 0.05, 0.13), kind="crystal", facet=0, lump=0, mat_idx=3)
 
-    parts.append(build_sculpted_part("torso", (0, 0, 0.56), mats, build_torso, remesh_voxel=0.018, target_tris=1650, accent_fn=torso_acc))
+    parts.append(build_sculpted_part("torso", (0, 0, 0.56), mats, build_torso, remesh_voxel=0.018, target_tris=2100, accent_fn=torso_acc))
 
     def build_head(bm):
-        add_clay_slab(bm, (0, 0, 0.06), (0.17, 0.16, 0.21), kind="rock", facet=0.16, lump=0.04, seed=10, mat_idx=0)
+        # Porcelain Empress Mask + Towering 7-Spire Golden Diadem Crown!
+        add_clay_slab(bm, (0, 0, 0.04), (0.155, 0.155, 0.175), kind="sphere", facet=0.06, lump=0.02, mat_idx=0)
+        add_clay_slab(bm, (0, 0, 0.17), (0.17, 0.17, 0.05), kind="sphere", facet=0.08, lump=0.02, mat_idx=2)
+        for k in range(-3, 4):
+            ang = k * 0.40
+            h = 0.38 if k == 0 else (0.28 if abs(k) == 1 else (0.21 if abs(k) == 2 else 0.15))
+            add_clay_limb(bm, (math.sin(ang) * 0.12, -math.cos(ang) * 0.09, 0.18), (math.sin(ang) * 0.18, -math.cos(ang) * 0.12, 0.18 + h), 0.038, 0.008, mat_idx=2 if k % 2 == 0 else 4, segs=6, seed=20 + k)
 
     def head_acc(bm):
-        add_clay_limb(bm, (-0.04, -0.15, 0.22), (0.04, -0.16, -0.06), 0.025, 0.022, mat_idx=2, segs=6, lump=0)
-        for sx in (-0.055, 0.055):
-            add_clay_slab(bm, (sx, -0.155, 0.08), (0.036, 0.02, 0.024), kind="sphere", facet=0, lump=0, mat_idx=2)
+        for sx in (-0.052, 0.052):
+            add_clay_slab(bm, (sx, -0.15, 0.05), (0.038, 0.022, 0.026), kind="sphere", facet=0, lump=0, mat_idx=3)
+        add_clay_slab(bm, (0, -0.12, 0.42), (0.055, 0.04, 0.11), kind="crystal", facet=0, lump=0, mat_idx=3)
 
-    parts.append(build_sculpted_part("head", (0, 0, 0.96), mats, build_head, remesh_voxel=0.015, target_tris=820, accent_fn=head_acc))
+    parts.append(build_sculpted_part("head", (0, 0, 0.96), mats, build_head, remesh_voxel=0.014, target_tris=1300, accent_fn=head_acc))
 
     for side, name in ((-1, "arm_L"), (1, "arm_R")):
         def build_arm(bm, s=side):
-            add_sculpted_hand(bm, s * 0.14, -0.12, -0.06, scale=1.35, flip=s, mat_idx=1, glow_idx=2)
-        parts.append(build_sculpted_part(name, (side * 0.44, -0.06, 0.72), mats, build_arm, remesh_voxel=0.017, target_tris=1150))
+            add_clay_limb(bm, (0, 0, 0), (s * 0.18, -0.16, -0.34), 0.078, 0.056, mat_idx=0, segs=8, seed=30 + s)
+            # Royal Golden Scepter-Fan Blade held in each hand!
+            add_clay_limb(bm, (s * 0.20, -0.18, -0.36), (s * 0.24, -0.52, -0.22), 0.035, 0.022, mat_idx=2, segs=7, seed=32 + s)
+        def arm_acc(bm, s=side):
+            add_clay_slab(bm, (s * 0.25, -0.58, -0.20), (0.11, 0.04, 0.22), rot=(0.4, 0, s * 0.3), kind="crystal", facet=0, lump=0, mat_idx=3)
+        parts.append(build_sculpted_part(name, (side * 0.28, 0, 0.82), mats, build_arm, remesh_voxel=0.015, target_tris=720, accent_fn=arm_acc))
 
     def build_extra(bm):
-        add_sculpted_hand(bm, -0.44, 0.06, 0.22, scale=1.05, flip=-1, mat_idx=1, glow_idx=3)
-        add_sculpted_hand(bm, 0.44, 0.06, 0.22, scale=1.05, flip=1, mat_idx=1, glow_idx=3)
+        # Radiant Empress Mirror-Wheel Halo (10 faceted diamond shards + golden crown arcs!)
+        for m in range(10):
+            a = m * math.tau / 10
+            add_clay_slab(bm, (math.cos(a) * 0.68, math.sin(a) * 0.68, 0.12 + math.sin(a * 2) * 0.16), (0.11, 0.028, 0.19), rot=(0, 0, a), kind="crystal", facet=0, lump=0, mat_idx=3 if m % 2 else 2)
+    parts.append(build_sculpted_part("extra", (0, 0, 0.84), mats, build_extra, remesh_voxel=0.0, target_tris=720))
 
-    def extra_acc(bm):
+    return parts
+
+
+# =============================================================================
+# 8. BRUTO FUNDIDO (Furnace Crater Mob — Cracked Ash-Slate Lava Brawler!)
+# =============================================================================
+def create_fundido():
+    mat_rock = make_vivid_clay_material("FundRock", "4f4240", dark_hex="181210", edge_hex="8a746f", glow_cracks_hex="ff4d0a", glow_cracks_hi="ffbe30", glow_cracks_strength=1.25, grain_scale=30.0)
+    mat_lava = make_vivid_clay_material("FundLava", "ff7012", emissive_hex="ff7e18", emissive_strength=1.4)
+    mat_eye = make_vivid_clay_material("FundEye", "ffd438", emissive_hex="ffd438", emissive_strength=1.45)
+    mats = [mat_rock, mat_lava, mat_eye]
+    parts = []
+
+    def build_torso(bm):
+        # Hunched raw volcanic boulder torso (distinct silhouette from upright armored Boss Fornalha!)
+        add_clay_slab(bm, (0, 0, 0.08), (0.36, 0.28, 0.30), kind="rock", facet=0.28, lump=0.07, seed=1, mat_idx=0)
+        for sx in (-0.16, 0.16):
+            add_clay_slab(bm, (sx, -0.16, 0.18), (0.15, 0.12, 0.13), kind="rock", facet=0.26, lump=0.06, seed=3 + sx, mat_idx=0)
+        add_clay_slab(bm, (0, 0.12, 0.30), (0.34, 0.25, 0.19), kind="rock", facet=0.28, lump=0.07, seed=5, mat_idx=0)
+        for k in (-1, 0, 1):
+            add_clay_limb(bm, (k * 0.14, 0.20, 0.34), (k * 0.20, 0.32, 0.50), 0.055, 0.014, mat_idx=0, segs=6, seed=8 + k)
+
+    def torso_acc(bm):
+        add_clay_slab(bm, (0, -0.19, 0.08), (0.16, 0.11, 0.19), kind="sphere", facet=0.1, lump=0.04, mat_idx=1)
+
+    parts.append(build_sculpted_part("torso", (0, 0, 0.48), mats, build_torso, remesh_voxel=0.017, target_tris=1700, accent_fn=torso_acc))
+
+    def build_head(bm):
+        add_clay_slab(bm, (0, -0.02, 0.02), (0.19, 0.18, 0.16), kind="rock", facet=0.26, lump=0.06, seed=10, mat_idx=0)
+        add_clay_slab(bm, (0, -0.14, -0.07), (0.14, 0.09, 0.065), kind="rock", facet=0.24, lump=0.04, seed=11, mat_idx=0)
+
+    def head_acc(bm):
+        for sx in (-0.065, 0.065):
+            add_clay_slab(bm, (sx, -0.18, 0.03), (0.045, 0.028, 0.030), kind="sphere", facet=0, lump=0, mat_idx=2)
+        add_clay_slab(bm, (0, -0.20, -0.06), (0.08, 0.026, 0.024), kind="sphere", facet=0, lump=0, mat_idx=1)
+
+    parts.append(build_sculpted_part("head", (0, -0.10, 0.80), mats, build_head, remesh_voxel=0.015, target_tris=900, accent_fn=head_acc))
+
+    for side, name in ((-1, "arm_L"), (1, "arm_R")):
+        def build_arm(bm, s=side):
+            add_clay_slab(bm, (s * 0.05, 0, 0.02), (0.18, 0.17, 0.17), kind="rock", facet=0.26, lump=0.06, seed=20 + s, mat_idx=0)
+            add_clay_limb(bm, (s * 0.05, 0, -0.06), (s * 0.10, -0.08, -0.39), 0.125, 0.155, mat_idx=0, segs=9, seed=22 + s)
+            for k in (-0.055, 0.0, 0.055):
+                add_clay_slab(bm, (s * 0.10 + k, -0.20, -0.42), (0.045, 0.06, 0.06), kind="rock", facet=0.2, lump=0.03, mat_idx=0)
+        def arm_acc(bm, s=side):
+            add_clay_slab(bm, (s * 0.10, -0.10, -0.40), (0.145, 0.145, 0.135), kind="rock", facet=0.18, lump=0.04, mat_idx=1)
+        parts.append(build_sculpted_part(name, (side * 0.36, 0, 0.64), mats, build_arm, remesh_voxel=0.017, target_tris=1150, accent_fn=arm_acc))
+
+    for side, name in ((-1, "leg_L"), (1, "leg_R")):
+        def build_leg(bm, s=side):
+            add_clay_limb(bm, (0, 0, 0), (0, -0.02, -0.26), 0.12, 0.135, mat_idx=0, segs=9, seed=30 + s)
+        parts.append(build_sculpted_part(name, (side * 0.16, 0, 0.26), mats, build_leg, remesh_voxel=0.016, target_tris=650))
+
+    return parts
+
+
+# =============================================================================
+# 9. BRASA VIVA (Furnace Crater Mob — Blazing Lava-Wisp Elemental + Orbital Rocks!)
+# =============================================================================
+def create_brasa():
+    mat_core = make_vivid_clay_material("BrasaCore", "ff6c14", dark_hex="7a1c04", edge_hex="ffe45e", glow_cracks_hex="ffaa20", glow_cracks_hi="fff6a6", glow_cracks_strength=1.5)
+    mat_rock = make_vivid_clay_material("BrasaRock", "302523", dark_hex="0d0807", edge_hex="634f4b", glow_cracks_hex="ff5c10", glow_cracks_hi="ffc436", glow_cracks_strength=1.05)
+    mat_eye = make_vivid_clay_material("BrasaEye", "fff8a8", emissive_hex="fff8a8", emissive_strength=1.6)
+    mats = [mat_core, mat_rock, mat_eye]
+    parts = []
+
+    def build_torso(bm):
+        add_clay_slab(bm, (0, 0, 0), (0.26, 0.26, 0.30), kind="rock", facet=0.22, lump=0.07, seed=1, mat_idx=0)
+        add_clay_slab(bm, (0, 0, 0.30), (0.16, 0.16, 0.26), kind="crystal", facet=0.06, lump=0.03, mat_idx=0)
+        add_clay_slab(bm, (0, 0, -0.26), (0.12, 0.12, 0.18), kind="crystal", facet=0.06, lump=0.03, mat_idx=0)
+
+    parts.append(build_sculpted_part("torso", (0, 0, 0.56), mats, build_torso, remesh_voxel=0.015, target_tris=1100))
+
+    def build_head(bm):
+        # Jagged dark obsidian floating brow mask & curved flame horns!
+        add_clay_slab(bm, (0, 0.02, 0.05), (0.18, 0.08, 0.11), kind="rock", facet=0.24, lump=0.04, seed=9, mat_idx=1)
+        for s in (-1, 1):
+            add_clay_limb(bm, (s * 0.14, 0.02, 0.13), (s * 0.28, 0.07, 0.34), 0.048, 0.012, mat_idx=1, segs=6, seed=10 + s)
+
+    def head_acc(bm):
+        for sx in (-0.075, 0.075):
+            add_clay_slab(bm, (sx, -0.06, 0.04), (0.054, 0.032, 0.040), kind="sphere", facet=0, lump=0, mat_idx=2)
+
+    parts.append(build_sculpted_part("head", (0, -0.20, 0.60), mats, build_head, remesh_voxel=0.014, target_tris=640, accent_fn=head_acc))
+
+    for side, name in ((-1, "arm_L"), (1, "arm_R")):
+        def build_arm(bm, s=side):
+            add_clay_slab(bm, (s * 0.08, -0.06, -0.06), (0.10, 0.10, 0.19), kind="crystal", facet=0.08, lump=0.03, mat_idx=0)
+            add_clay_slab(bm, (s * 0.08, -0.04, 0.05), (0.09, 0.09, 0.08), kind="rock", facet=0.24, lump=0.04, mat_idx=1)
+        parts.append(build_sculpted_part(name, (side * 0.29, 0, 0.56), mats, build_arm, remesh_voxel=0.015, target_tris=460))
+
+    def build_extra(bm):
         for k in range(6):
             a = k * math.tau / 6
-            add_clay_slab(bm, (math.cos(a) * 0.66, 0.08, 0.16 + math.sin(a) * 0.26), (0.07, 0.07, 0.14), kind="crystal", facet=0, lump=0, mat_idx=2 if k % 2 else 3)
+            add_clay_slab(bm, (math.cos(a) * 0.48, math.sin(a) * 0.48, math.sin(k * 1.7) * 0.12), (0.115, 0.105, 0.105), kind="rock", facet=0.28, lump=0.06, seed=20 + k, mat_idx=1)
+    parts.append(build_sculpted_part("extra", (0, 0, 0.56), mats, build_extra, remesh_voxel=0.016, target_tris=960))
 
-    parts.append(build_sculpted_part("extra", (0, 0.14, 0.90), mats, build_extra, remesh_voxel=0.018, target_tris=1400, accent_fn=extra_acc))
+    return parts
+
+
+# =============================================================================
+# 10. SENHOR DA FORNALHA (Furnace Crater BOSS — Crowned Molten-Bronze Warlord + Great Hammer!)
+# =============================================================================
+def create_fornalha():
+    mat_obs = make_vivid_clay_material(
+        "FornObsidian", "2b2022", dark_hex="0d0809", edge_hex="634b4e",
+        glow_cracks_hex="ff5508", glow_cracks_hi="ffdc42", glow_cracks_strength=1.4,
+        grain_scale=28.0, ao_dist=0.40
+    )
+    mat_bronze = make_vivid_clay_material(
+        "FornBronze", "a36531", dark_hex="361b08", edge_hex="f5b867",
+        glow_cracks_hex="ff6e14", glow_cracks_hi="ffe66b", glow_cracks_strength=0.95,
+        rough=0.46, grain_scale=34.0
+    )
+    mat_lava = make_vivid_clay_material("FornLava", "ff881a", emissive_hex="ff9a26", emissive_strength=1.55)
+    mat_eye = make_vivid_clay_material("FornEye", "fff26b", emissive_hex="fff26b", emissive_strength=1.6)
+    mats = [mat_obs, mat_bronze, mat_lava, mat_eye]
+    parts = []
+
+    def build_torso(bm):
+        # Colossal Furnace-King Obsidian & Burnished Bronze Breastplate + Armored Tassets!
+        add_clay_slab(bm, (0, 0.02, 0.08), (0.34, 0.25, 0.30), kind="rock", facet=0.26, lump=0.06, seed=1, mat_idx=0)
+        for sx in (-0.17, 0.17):
+            add_clay_slab(bm, (sx, -0.18, 0.22), (0.17, 0.12, 0.13), rot=(0.12, sx * 0.8, 0), kind="rock", facet=0.28, lump=0.05, seed=2 + sx, mat_idx=1)
+        for rz in (0.04, -0.08):
+            for sx in (-0.10, 0.10):
+                add_clay_slab(bm, (sx, -0.18, rz), (0.10, 0.08, 0.07), kind="rock", facet=0.25, lump=0.05, seed=5 + rz + sx, mat_idx=1)
+        # Sovereign Bronze Belt & 3 Armored War-Tasset Plates
+        add_clay_slab(bm, (0, 0, -0.11), (0.30, 0.24, 0.075), kind="rock", facet=0.20, lump=0.04, seed=8, mat_idx=1)
+        for tx in (-0.18, 0.0, 0.18):
+            add_clay_slab(bm, (tx, -0.14, -0.22), (0.11, 0.09, 0.16), kind="rock", facet=0.22, lump=0.04, seed=9 + tx, mat_idx=1 if tx == 0 else 0)
+        add_clay_slab(bm, (0, 0.10, 0.30), (0.38, 0.24, 0.18), kind="rock", facet=0.26, lump=0.06, seed=10, mat_idx=0)
+
+    def torso_acc(bm):
+        # Blazing White-Gold Furnace Core shining through his rib-grate!
+        add_clay_slab(bm, (0, -0.14, 0.13), (0.21, 0.13, 0.23), kind="sphere", facet=0.08, lump=0.03, mat_idx=2)
+        add_clay_slab(bm, (0, -0.22, 0.15), (0.10, 0.06, 0.11), kind="crystal", facet=0, lump=0, mat_idx=3)
+
+    parts.append(build_sculpted_part("torso", (0, 0, 0.52), mats, build_torso, remesh_voxel=0.018, target_tris=2200, accent_fn=torso_acc))
+
+    def build_head(bm):
+        # Crowned Demon-King War-Helm with QUADRUPLE BULL HORNS + Bronze Crown Crest!
+        add_clay_slab(bm, (0, -0.04, 0.04), (0.18, 0.17, 0.19), kind="rock", facet=0.26, lump=0.05, seed=20, mat_idx=0)
+        add_clay_slab(bm, (0, -0.17, -0.06), (0.14, 0.10, 0.09), kind="rock", facet=0.24, lump=0.04, seed=21, mat_idx=1)
+        # Crown spikes across brow
+        for c in (-1, 0, 1):
+            add_clay_limb(bm, (c * 0.07, -0.14, 0.16), (c * 0.09, -0.16, 0.30 + (0.06 if c == 0 else 0)), 0.034, 0.008, mat_idx=1, segs=6, seed=18 + c)
+        # Giant sweeping primary + secondary horns!
+        for s in (-1, 1):
+            add_clay_limb(bm, (s * 0.12, -0.02, 0.14), (s * 0.32, -0.04, 0.30), 0.062, 0.034, mat_idx=1, segs=8, seed=22 + s)
+            add_clay_limb(bm, (s * 0.32, -0.04, 0.30), (s * 0.26, -0.12, 0.54), 0.034, 0.010, mat_idx=0, segs=7, seed=24 + s)
+            add_clay_limb(bm, (s * 0.14, 0.04, 0.06), (s * 0.28, 0.06, 0.18), 0.040, 0.012, mat_idx=0, segs=6, seed=26 + s)
+
+    def head_acc(bm):
+        for sx in (-0.065, 0.065):
+            add_clay_slab(bm, (sx, -0.195, 0.055), (0.046, 0.025, 0.028), kind="sphere", facet=0, lump=0, mat_idx=3)
+        add_clay_slab(bm, (0, -0.225, -0.045), (0.085, 0.030, 0.032), kind="sphere", facet=0, lump=0, mat_idx=2)
+
+    parts.append(build_sculpted_part("head", (0, -0.05, 0.90), mats, build_head, remesh_voxel=0.015, target_tris=1450, accent_fn=head_acc))
+
+    for side, name in ((-1, "arm_L"), (1, "arm_R")):
+        def build_arm(bm, s=side):
+            # Massive bronze-trimmed spiked pauldrons + gauntlets + GIANT VOLCANIC WAR-HAMMER on Right Hand!
+            add_clay_slab(bm, (s * 0.08, 0, 0.06), (0.24, 0.23, 0.21), kind="rock", facet=0.28, lump=0.06, seed=30 + s, mat_idx=1)
+            add_clay_limb(bm, (s * 0.18, 0, 0.20), (s * 0.34, 0.02, 0.44), 0.072, 0.014, mat_idx=1, segs=7, seed=32 + s)
+            add_clay_limb(bm, (s * 0.22, 0, 0.08), (s * 0.40, 0.02, 0.22), 0.056, 0.012, mat_idx=0, segs=6, seed=34 + s)
+            add_clay_slab(bm, (s * 0.13, -0.04, -0.16), (0.145, 0.145, 0.155), kind="rock", facet=0.26, lump=0.05, seed=36 + s, mat_idx=0)
+            add_clay_slab(bm, (s * 0.15, -0.10, -0.35), (0.175, 0.175, 0.175), kind="rock", facet=0.28, lump=0.06, seed=38 + s, mat_idx=1)
+            if s > 0:
+                # Colossal Forged Molten War-Hammer extending forward from Right Fist!
+                add_clay_limb(bm, (0.16, 0.10, -0.38), (0.18, -0.78, -0.26), 0.052, 0.046, mat_idx=0, segs=8, seed=42)
+                add_clay_slab(bm, (0.18, -0.78, -0.24), (0.26, 0.18, 0.20), kind="rock", facet=0.24, lump=0.05, seed=43, mat_idx=1)
+            else:
+                # Heavy Spiked Magma Shield-Buckler fused to Left Forearm!
+                add_clay_slab(bm, (-0.28, -0.12, -0.26), (0.09, 0.24, 0.28), kind="rock", facet=0.22, lump=0.04, seed=44, mat_idx=1)
+
+        def arm_acc(bm, s=side):
+            add_clay_slab(bm, (s * 0.12, -0.03, -0.06), (0.11, 0.11, 0.068), kind="sphere", facet=0, lump=0, mat_idx=2)
+            if s > 0:
+                add_clay_slab(bm, (0.18, -0.94, -0.24), (0.18, 0.06, 0.14), kind="sphere", facet=0.08, lump=0.03, mat_idx=2)
+                add_clay_slab(bm, (0.18, -0.78, -0.02), (0.10, 0.08, 0.14), kind="crystal", facet=0, lump=0, mat_idx=3)
+            else:
+                add_clay_slab(bm, (-0.36, -0.12, -0.26), (0.06, 0.12, 0.14), kind="crystal", facet=0, lump=0, mat_idx=2)
+
+        parts.append(build_sculpted_part(name, (side * 0.40, 0, 0.72), mats, build_arm, remesh_voxel=0.018, target_tris=1700, accent_fn=arm_acc))
+
+    for side, name in ((-1, "leg_L"), (1, "leg_R")):
+        def build_leg(bm, s=side):
+            add_clay_slab(bm, (s * 0.02, 0, -0.09), (0.15, 0.15, 0.14), kind="rock", facet=0.26, lump=0.05, seed=50 + s, mat_idx=1)
+            add_clay_slab(bm, (s * 0.03, 0, -0.25), (0.14, 0.14, 0.13), kind="rock", facet=0.26, lump=0.05, seed=52 + s, mat_idx=0)
+            add_clay_slab(bm, (s * 0.03, -0.05, -0.36), (0.14, 0.17, 0.08), kind="rock", facet=0.24, lump=0.04, seed=54 + s, mat_idx=1)
+
+        def leg_acc(bm, s=side):
+            add_clay_slab(bm, (s * 0.025, -0.05, -0.17), (0.11, 0.11, 0.06), kind="sphere", facet=0, lump=0, mat_idx=2)
+
+        parts.append(build_sculpted_part(name, (side * 0.18, 0, 0.40), mats, build_leg, remesh_voxel=0.017, target_tris=920, accent_fn=leg_acc))
+
+    def build_extra(bm):
+        # Twin Back-Mounted Volcanic Furnace Smokestacks + Blazing Fire-Halo Spikes!
+        for s in (-1, 1):
+            add_clay_limb(bm, (s * 0.24, 0.18, 0.14), (s * 0.34, 0.30, 0.66), 0.11, 0.085, mat_idx=0, segs=9, seed=60 + s)
+            add_clay_slab(bm, (s * 0.34, 0.30, 0.68), (0.11, 0.11, 0.04), kind="rock", facet=0.14, lump=0.03, seed=62 + s, mat_idx=1)
+        add_clay_limb(bm, (0, 0.20, 0.22), (0, 0.34, 0.72), 0.085, 0.016, mat_idx=1, segs=7, seed=64)
+
+    def extra_acc(bm):
+        for s in (-1, 1):
+            add_clay_slab(bm, (s * 0.34, 0.30, 0.80), (0.09, 0.09, 0.18), kind="crystal", facet=0, lump=0, mat_idx=2)
+        add_clay_slab(bm, (0, 0.34, 0.82), (0.08, 0.08, 0.16), kind="crystal", facet=0, lump=0, mat_idx=3)
+
+    parts.append(build_sculpted_part("extra", (0, 0, 0.56), mats, build_extra, remesh_voxel=0.016, target_tris=980, accent_fn=extra_acc))
+
+    return parts
+
+
+# =============================================================================
+# 11. ECO SEM FORMA (Abyss Mob — Obsidian-Violet Void Wraith w/ Dual Void Blades!)
+# =============================================================================
+def create_sombra():
+    mat_void = make_vivid_clay_material("SombVoid", "2a1842", dark_hex="090412", edge_hex="6e44a8", glow_cracks_hex="a856ff", glow_cracks_hi="f0b0ff", glow_cracks_strength=1.1)
+    mat_mask = make_vivid_clay_material("SombMask", "5e4c6b", dark_hex="1a1024", edge_hex="9e86b0", glow_cracks_hex="d27aff", glow_cracks_hi="ffdc75", glow_cracks_strength=0.95)
+    mat_gold = make_vivid_clay_material("SombGold", "ffd86b", emissive_hex="ffd86b", emissive_strength=1.4)
+    mat_purp = make_vivid_clay_material("SombPurp", "d884ff", emissive_hex="d884ff", emissive_strength=1.45)
+    mats = [mat_void, mat_mask, mat_gold, mat_purp]
+    parts = []
+
+    def build_torso(bm):
+        # Tattered dark-obsidian floating void shroud with jagged shadow shoulders!
+        add_clay_limb(bm, (0, 0, -0.34), (0, 0, 0.25), 0.09, 0.28, mat_idx=0, segs=12, lump=0.08, seed=1)
+        for s in (-1, 1):
+            add_clay_limb(bm, (s * 0.22, 0, 0.20), (s * 0.34, 0.08, 0.38), 0.085, 0.018, mat_idx=0, segs=7, seed=4 + s)
+            add_clay_limb(bm, (s * 0.14, 0.06, -0.22), (s * 0.22, 0.14, -0.44), 0.06, 0.012, mat_idx=0, segs=6, seed=6 + s)
+
+    def torso_acc(bm):
+        add_clay_slab(bm, (0, -0.16, 0.12), (0.11, 0.06, 0.16), kind="crystal", facet=0, lump=0, mat_idx=3)
+
+    parts.append(build_sculpted_part("torso", (0, 0, 0.56), mats, build_torso, remesh_voxel=0.016, target_tris=1400, accent_fn=torso_acc))
+
+    def build_head(bm):
+        # Hooded Shadow Wraith + Cracked Obsidian-Violet Hollow Mask & Curved Horns
+        add_clay_slab(bm, (0, 0.04, 0.05), (0.20, 0.19, 0.22), kind="rock", facet=0.18, lump=0.05, seed=9, mat_idx=0)
+        add_clay_slab(bm, (0, -0.05, 0.04), (0.145, 0.13, 0.18), kind="rock", facet=0.16, lump=0.04, seed=10, mat_idx=1)
+        for s in (-1, 1):
+            add_clay_limb(bm, (s * 0.10, 0.02, 0.16), (s * 0.18, 0.10, 0.34), 0.036, 0.010, mat_idx=0, segs=6, seed=12 + s)
+
+    def head_acc(bm):
+        for sx in (-0.05, 0.05):
+            add_clay_slab(bm, (sx, -0.175, 0.05), (0.040, 0.024, 0.028), kind="sphere", facet=0, lump=0, mat_idx=3)
+
+    parts.append(build_sculpted_part("head", (0, 0, 0.88), mats, build_head, remesh_voxel=0.014, target_tris=960, accent_fn=head_acc))
+
+    for side, name in ((-1, "arm_L"), (1, "arm_R")):
+        def build_arm(bm, s=side):
+            add_clay_limb(bm, (0, 0, 0), (s * 0.17, -0.20, -0.24), 0.075, 0.048, mat_idx=0, segs=8, seed=20 + s)
+        def arm_acc(bm, s=side):
+            # Glowing Violet Energy Scythe-Blades!
+            add_clay_limb(bm, (s * 0.18, -0.22, -0.25), (s * 0.22, -0.56, -0.18), 0.058, 0.010, mat_idx=3, segs=6, lump=0)
+        parts.append(build_sculpted_part(name, (side * 0.27, 0, 0.72), mats, build_arm, remesh_voxel=0.015, target_tris=580, accent_fn=arm_acc))
+
+    def build_extra(bm):
+        for k in range(4):
+            a = k * math.tau / 4
+            add_clay_slab(bm, (math.cos(a) * 0.48, math.sin(a) * 0.48, 0.10), (0.065, 0.065, 0.14), kind="crystal", facet=0, lump=0, mat_idx=3 if k % 2 else 2)
+    parts.append(build_sculpted_part("extra", (0, 0, 0.64), mats, build_extra, remesh_voxel=0.0, target_tris=420))
+
+    return parts
+
+
+# =============================================================================
+# 12. O PRIMEIRO ARTESÃO (Abyss FINAL BOSS — Celestial Ivory-Gold Creator Deity + 6 Hands & Potter Wheel!)
+# =============================================================================
+def create_artesao():
+    mat_ivory = make_vivid_clay_material(
+        "ArtIvory", "ede4d8", dark_hex="574854", edge_hex="ffffff",
+        glow_cracks_hex="ffbe33", glow_cracks_hi="fff6ad", glow_cracks_strength=1.35,
+        rough=0.42, grain_scale=30.0, ao_dist=0.38
+    )
+    mat_hand = make_vivid_clay_material(
+        "ArtHand", "decab8", dark_hex="4a3846", edge_hex="fff3e6",
+        glow_cracks_hex="ffca42", glow_cracks_hi="fff5ad", glow_cracks_strength=1.1,
+        grain_scale=34.0
+    )
+    mat_gold = make_vivid_clay_material("ArtGold", "ffd859", emissive_hex="ffde6b", emissive_strength=1.5)
+    mat_purp = make_vivid_clay_material("ArtPurp", "c064ff", emissive_hex="cc78ff", emissive_strength=1.45)
+    mat_cosmos = make_vivid_clay_material("ArtCosmos", "221238", dark_hex="0a0414", edge_hex="7842b8", glow_cracks_hex="ffd454", glow_cracks_hi="fff2a0", glow_cracks_strength=1.15)
+    mats = [mat_ivory, mat_hand, mat_gold, mat_purp, mat_cosmos]
+    parts = []
+
+    def build_torso(bm):
+        # Divine Ivory-Marble Sculptor Deity Torso hovering above a Triple-Ringed Potter's Wheel of Creation!
+        add_clay_limb(bm, (0, 0, -0.36), (0, 0, 0.36), 0.17, 0.35, mat_idx=0, segs=16, lump=0.05, seed=1)
+        # Cosmic star-mantle drapery over shoulders
+        for sx in (-0.22, 0.22):
+            add_clay_slab(bm, (sx, 0.02, 0.28), (0.18, 0.16, 0.14), kind="rock", facet=0.18, lump=0.04, seed=3 + sx, mat_idx=4)
+        # Sculpted Golden Collar & Floating Potter's Wheel Pedestal
+        add_clay_slab(bm, (0, 0, 0.32), (0.34, 0.26, 0.07), kind="rock", facet=0.12, lump=0.03, seed=6, mat_idx=2)
+        add_clay_slab(bm, (0, 0, -0.44), (0.64, 0.64, 0.08), kind="rock", facet=0.10, lump=0.03, seed=7, mat_idx=4)
+
+    def torso_acc(bm):
+        add_clay_slab(bm, (0, 0, -0.40), (0.52, 0.52, 0.05), kind="sphere", facet=0.04, lump=0.02, mat_idx=2)
+        add_clay_slab(bm, (0, 0, -0.36), (0.34, 0.34, 0.05), kind="sphere", facet=0.04, lump=0.02, mat_idx=3)
+        add_clay_slab(bm, (0, -0.20, 0.12), (0.16, 0.09, 0.22), kind="crystal", facet=0, lump=0, mat_idx=2)
+
+    parts.append(build_sculpted_part("torso", (0, 0, 0.58), mats, build_torso, remesh_voxel=0.018, target_tris=1900, accent_fn=torso_acc))
+
+    def build_head(bm):
+        # Divine Split Sculptor Mask (Ivory Marble + Cosmic Obsidian) + Sunburst Creator Crown!
+        add_clay_slab(bm, (-0.04, 0, 0.06), (0.15, 0.16, 0.22), kind="rock", facet=0.14, lump=0.04, seed=10, mat_idx=0)
+        add_clay_slab(bm, (0.05, 0, 0.06), (0.14, 0.15, 0.21), kind="rock", facet=0.16, lump=0.04, seed=11, mat_idx=4)
+        # Radiant 9-Ray Golden Sun-Halo Arch rising behind the deity's head!
+        for r in range(-4, 5):
+            ra = r * 0.34
+            add_clay_limb(bm, (math.sin(ra) * 0.18, 0.12, 0.12 + math.cos(ra) * 0.12), (math.sin(ra) * 0.44, 0.14, 0.20 + math.cos(ra) * 0.42), 0.036, 0.008, mat_idx=2 if r % 2 == 0 else 3, segs=6, seed=14 + r)
+
+    def head_acc(bm):
+        add_clay_limb(bm, (-0.03, -0.16, 0.25), (0.03, -0.17, -0.08), 0.028, 0.024, mat_idx=2, segs=6, lump=0)
+        for sx in (-0.06, 0.06):
+            add_clay_slab(bm, (sx, -0.16, 0.08), (0.040, 0.022, 0.028), kind="sphere", facet=0, lump=0, mat_idx=2 if sx < 0 else 3)
+
+    parts.append(build_sculpted_part("head", (0, 0, 1.00), mats, build_head, remesh_voxel=0.015, target_tris=1300, accent_fn=head_acc))
+
+    for side, name in ((-1, "arm_L"), (1, "arm_R")):
+        def build_arm(bm, s=side):
+            add_sculpted_hand(bm, s * 0.15, -0.14, -0.06, scale=1.42, flip=s, mat_idx=1, glow_idx=2)
+            if s > 0:
+                # Golden Creator's Chisel-Spear held in the Right Giant Hand!
+                add_clay_limb(bm, (0.20, -0.20, -0.45), (0.20, -0.24, 0.62), 0.038, 0.012, mat_idx=2, segs=7, seed=25)
+        def arm_acc(bm, s=side):
+            if s < 0:
+                # Floating Cosmic Creation Sphere hovering in Left Palm!
+                add_clay_slab(bm, (-0.22, -0.26, 0.18), (0.14, 0.14, 0.14), kind="sphere", facet=0, lump=0, mat_idx=3)
+            else:
+                add_clay_slab(bm, (0.20, -0.25, 0.66), (0.08, 0.05, 0.18), kind="crystal", facet=0, lump=0, mat_idx=2)
+        parts.append(build_sculpted_part(name, (side * 0.48, -0.06, 0.76), mats, build_arm, remesh_voxel=0.017, target_tris=1350, accent_fn=arm_acc))
+
+    def build_extra(bm):
+        # 4 Towering Celestial Sculpted Hands arranged like a Divine Halo behind him!
+        add_sculpted_hand(bm, -0.58, 0.10, 0.24, scale=1.18, flip=-1, mat_idx=1, glow_idx=2)
+        add_sculpted_hand(bm, 0.58, 0.10, 0.24, scale=1.18, flip=1, mat_idx=1, glow_idx=2)
+        add_sculpted_hand(bm, -0.42, 0.14, -0.20, scale=0.98, flip=-1, mat_idx=1, glow_idx=3)
+        add_sculpted_hand(bm, 0.42, 0.14, -0.20, scale=0.98, flip=1, mat_idx=1, glow_idx=3)
+
+    def extra_acc(bm):
+        for k in range(8):
+            a = k * math.tau / 8
+            add_clay_slab(bm, (math.cos(a) * 0.78, 0.12, 0.12 + math.sin(a) * 0.42), (0.075, 0.075, 0.16), kind="crystal", facet=0, lump=0, mat_idx=2 if k % 2 else 3)
+
+    parts.append(build_sculpted_part("extra", (0, 0.16, 0.94), mats, build_extra, remesh_voxel=0.019, target_tris=2100, accent_fn=extra_acc))
 
     return parts
 
@@ -1112,18 +1326,18 @@ def export_articulated_glb(objs, filename):
 
 
 SPECS = {
-    "ourico":     (create_ourico,     768),
-    "matriarca":  (create_matriarca, 1024),
-    "xama":       (create_xama,       768),
-    "escriba":    (create_escriba,   1024),
-    "porcelana":  (create_porcelana,  768),
-    "gargula":    (create_gargula,    768),
-    "imperatriz": (create_imperatriz,1024),
-    "fundido":    (create_fundido,    768),
-    "brasa":      (create_brasa,      768),
-    "fornalha":   (create_fornalha,  1024),
-    "sombra":     (create_sombra,     768),
-    "artesao":    (create_artesao,   1024),
+    "ourico":     (create_ourico,     1024),
+    "matriarca":  (create_matriarca,  1024),
+    "xama":       (create_xama,       1024),
+    "escriba":    (create_escriba,    1024),
+    "porcelana":  (create_porcelana,  1024),
+    "gargula":    (create_gargula,    1024),
+    "imperatriz": (create_imperatriz, 1024),
+    "fundido":    (create_fundido,    1024),
+    "brasa":      (create_brasa,      1024),
+    "fornalha":   (create_fornalha,   1024),
+    "sombra":     (create_sombra,     1024),
+    "artesao":    (create_artesao,    1024),
 }
 
 

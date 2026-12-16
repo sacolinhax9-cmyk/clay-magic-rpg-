@@ -360,7 +360,7 @@ export function createOverworld(renderer, H, obstacles) {
 
   // 5. Outer Biome Scatter Props (skip roads, kilns, shelters, and boss arena interiors)
   const scatterBound = EXPLORE_LIMIT - 6;
-  for (let i = 0; i < 1500; i++) {
+  for (let i = 0; i < 960; i++) {
     const x = rng.rnd(-scatterBound, scatterBound);
     const z = rng.rnd(-scatterBound, scatterBound);
     const edge = Math.max(Math.abs(x), Math.abs(z));
@@ -425,13 +425,29 @@ export function createOverworld(renderer, H, obstacles) {
   const horizonMesh = renderer.mesh(horizon);
   const baked = [...chunks.values()].map(({ b, x, z }) => ({ mesh: renderer.mesh(b), x, z }));
 
+  let viewFx = 0;
+  let viewFz = 0;
+  let hasViewDir = false;
+
   return {
+    setViewDir(fx, fz) {
+      viewFx = fx;
+      viewFz = fz;
+      hasViewDir = true;
+    },
     draw(x, z) {
       if (Math.hypot(x, z + 27) < 36) renderer.draw(ringMesh, identity, {});
       // Distant landmarks always draw so the volcano, giant mushrooms, obelisks, peaks & abyss hands loom on the horizon
       if (horizonMesh.count) renderer.draw(horizonMesh, identity, {});
+      const maxR2 = 76 * 76;
       for (const c of baked) {
-        if (Math.hypot(x - c.x, z - c.z) < 96) renderer.draw(c.mesh, identity, {});
+        const dx = c.x - x;
+        const dz = c.z - z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > maxR2) continue;
+        // Frustum cull chunks well behind the camera (chunk half-diagonal ~20m)
+        if (hasViewDir && d2 > 26 * 26 && dx * viewFx + dz * viewFz < -24) continue;
+        renderer.draw(c.mesh, identity, {});
       }
     },
     chunkCount: baked.length,

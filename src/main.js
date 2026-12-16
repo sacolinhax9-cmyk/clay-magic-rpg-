@@ -1021,35 +1021,54 @@ async function boot() {
       gl.bindTexture(gl.TEXTURE_2D, assets.mageTex);
       gl.uniform1i(U.uTex, 0);
 
-      // Static forest terrain & props (classic massinha look)
-      world.overworld.draw(camX,camZ);
-      if(Math.max(Math.abs(camX),Math.abs(camZ))<48)renderer.draw(world.sceneMesh, identity, {});
+      // Camera forward vector on XZ plane for fast frustum culling of terrain chunks, enemies & VFX
+      let camFwdX = camX - eye[0];
+      let camFwdZ = camZ - eye[2];
+      const camFwdLen = Math.hypot(camFwdX, camFwdZ) || 1;
+      camFwdX /= camFwdLen;
+      camFwdZ /= camFwdLen;
+      const isVisibleXZ = (wx, wz, maxDist = 58, behindPad = 10) => {
+        const dx = wx - camX;
+        const dz = wz - camZ;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > maxDist * maxDist) return false;
+        if (d2 > 14 * 14 && dx * camFwdX + dz * camFwdZ < -behindPad) return false;
+        return true;
+      };
 
-      // Blender-sculpted Central Sculpting Table / Kiln Altar
-      const altarY = H(ALTAR_POS.x, ALTAR_POS.z);
-      renderer.draw(
-        assets.mesa,
-        mat(ALTAR_POS.x, altarY, ALTAR_POS.z, -0.45, 1.15, 1.15, 1.15),
-        { glow: 0.12 + Math.sin(time * 4.5) * 0.05, spec: 0.35 }
-      );
+      // Static forest terrain & props (classic massinha look, frustum-culled!)
+      world.overworld.setViewDir?.(camFwdX, camFwdZ);
+      world.overworld.draw(camX, camZ);
+      const nearCore = Math.max(Math.abs(camX), Math.abs(camZ)) < 52;
+      if (nearCore) {
+        renderer.draw(world.sceneMesh, identity, {});
 
-      // Blender-sculpted Elder NPC (Ancião Moldado)
-      const elderY = H(ELDER_POS.x, ELDER_POS.z);
-      const elderRot = Math.atan2(player.x - ELDER_POS.x, player.z - ELDER_POS.z);
-      gl.uniform1f(U.uAnim, Math.floor(time * 2.5 * 12) / 12);
-      gl.uniform1f(U.uMove, 0.08);
-      renderer.draw(
-        assets.anciao,
-        mat(ELDER_POS.x, elderY, ELDER_POS.z, elderRot, 1.54, 1.54, 1.54),
-        { player: 1, glow: 0.05, spec: 0.22 }
-      );
-      // Floating quest marker crystal above Elder when relevant
-      if (!progression.state.quest.talkedElder || progression.fragmentCount() === 8) {
+        // Blender-sculpted Central Sculpting Table / Kiln Altar
+        const altarY = H(ALTAR_POS.x, ALTAR_POS.z);
         renderer.draw(
-          combat.fxMesh,
-          mat(ELDER_POS.x, elderY + 1.98 + Math.sin(time * 3.2) * 0.1, ELDER_POS.z, time * 2, 0.12, 0.16, 0.12),
-          { tint: [1.0, 0.85, 0.35], tintAmt: 0.9, glow: 0.95 }
+          assets.mesa,
+          mat(ALTAR_POS.x, altarY, ALTAR_POS.z, -0.45, 1.15, 1.15, 1.15),
+          { glow: 0.12 + Math.sin(time * 4.5) * 0.05, spec: 0.35 }
         );
+
+        // Blender-sculpted Elder NPC (Ancião Moldado)
+        const elderY = H(ELDER_POS.x, ELDER_POS.z);
+        const elderRot = Math.atan2(player.x - ELDER_POS.x, player.z - ELDER_POS.z);
+        gl.uniform1f(U.uAnim, Math.floor(time * 2.5 * 12) / 12);
+        gl.uniform1f(U.uMove, 0.08);
+        renderer.draw(
+          assets.anciao,
+          mat(ELDER_POS.x, elderY, ELDER_POS.z, elderRot, 1.54, 1.54, 1.54),
+          { player: 1, glow: 0.05, spec: 0.22 }
+        );
+        // Floating quest marker crystal above Elder when relevant
+        if (!progression.state.quest.talkedElder || progression.fragmentCount() === 8) {
+          renderer.draw(
+            combat.fxMesh,
+            mat(ELDER_POS.x, elderY + 1.98 + Math.sin(time * 3.2) * 0.1, ELDER_POS.z, time * 2, 0.12, 0.16, 0.12),
+            { tint: [1.0, 0.85, 0.35], tintAmt: 0.9, glow: 0.95 }
+          );
+        }
       }
 
       // Northern Portal energy curtain (glows once 8/8 fragments collected)
@@ -1070,25 +1089,29 @@ async function boot() {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
-      renderer.draw(world.staticShadowsMesh, identity, { shadow: 1 });
+      if (nearCore) renderer.draw(world.staticShadowsMesh, identity, { shadow: 1 });
       renderer.draw(
         world.shadowMesh,
         mat(player.x, H(player.x, player.z) + 0.045, player.z, 0, 0.62 + player.jump * 0.1, 1, 0.45 + player.jump * 0.1),
         { shadow: 1 }
       );
       for (const f of world.fragments) {
-        if (!progression.state.fragments[f.id]) {
+        if (!progression.state.fragments[f.id] && isVisibleXZ(f.x, f.z, 54, 8)) {
           renderer.draw(world.shadowMesh, mat(f.x, f.y + 0.04, f.z, 0, 0.36, 1, 0.36), { shadow: 1 });
         }
       }
+      const visibleEnemies = [];
       for (const e of enemySys.enemies) {
         if (!e.alive && !e.dying) continue;
+        if (!isVisibleXZ(e.x, e.z, e.isBoss ? 72 : 52, e.isBoss ? 14 : 9)) continue;
+        visibleEnemies.push(e);
         const sr = (e.isBoss ? 1.58 : 0.65) * (e.dying ? 1 + (1 - e.deathTimer / 0.56) * 0.4 : 1);
-        renderer.draw(world.shadowMesh, mat(e.x, H(e.x, e.z) + 0.045, e.z, 0, sr, 1, sr), { shadow: 1 });
+        const ey = H(e.x, e.z);
+        renderer.draw(world.shadowMesh, mat(e.x, ey + 0.045, e.z, 0, sr, 1, sr), { shadow: 1 });
         // Lock-on ring around current auto-selected target
         if (e.alive && !(e.allyTime>0) && (e.id === active.targetId || (e.kind==='training'&&training.stage()==='skill'))) {
           const lr = e.radius * 1.45 + Math.sin(time * 6) * 0.06;
-          renderer.draw(world.groundRingMesh, mat(e.x, H(e.x, e.z) + 0.08, e.z, time, lr, 1, lr), {
+          renderer.draw(world.groundRingMesh, mat(e.x, ey + 0.08, e.z, time, lr, 1, lr), {
             glow: 0.95,
             tint: e.cracks > 0 ? [0.95, 0.55, 1.0] : [1.0, 0.9, 0.55],
             tintAmt: 0.78,
@@ -1126,10 +1149,10 @@ async function boot() {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
 
-      // Blender-sculpted Arcane Fragments
+      // Blender-sculpted Arcane Fragments (distance/frustum culled)
       for (let i = 0; i < world.fragments.length; i++) {
         const f = world.fragments[i];
-        if (progression.state.fragments[f.id]) continue;
+        if (progression.state.fragments[f.id] || !isVisibleXZ(f.x, f.z, 62, 8)) continue;
         renderer.draw(
           assets.fragmento,
           mat(f.x, f.y + 0.18 + Math.sin(time * 2.6 + i) * 0.1, f.z, time * 1.0 + i, 0.85, 0.85, 0.85),
@@ -1137,9 +1160,9 @@ async function boot() {
         );
       }
 
-      // Raw Clay Drops
+      // Raw Clay Drops (distance culled)
       for (const d of enemySys.clayDrops) {
-        if (!d.active) continue;
+        if (!d.active || !isVisibleXZ(d.x, d.z, 44, 8)) continue;
         renderer.draw(
           world.clayDropMesh,
           mat(d.x, d.y + Math.sin(time * 5 + d.x) * 0.05, d.z, time * 2.2, 1.12, 1.12, 1.12),
@@ -1150,7 +1173,7 @@ async function boot() {
       player.visualCombo=action?.combo??0;
       player.motionRecoil=player.hitFlash>0?recoilAt(.4-player.hitFlash):0;
       player.poseGround=world.groundHeight;
-      shrine(time);
+      if (nearCore) shrine(time);
       if (isNexus) {
         drawNexus(player,time,action?.id,action?.progress,vp,eye);
       } else if (mushroom) {
@@ -1159,9 +1182,8 @@ async function boot() {
         mageMotion(player,time,action?.id,action?.progress);
       }
 
-      // Enemies (Crisp Articulated Clay Figurines with full limb animations & death collapse!)
-      for (const e of enemySys.enemies) {
-        if (!e.alive && !e.dying) continue;
+      // Visible Enemies Only (Frustum & Distance Culled — huge FPS win!)
+      for (const e of visibleEnemies) {
         const rig = assets[e.meshKey] || assets.errante;
         if (e.farmGolem && arenaTitan) drawArenaTitan(renderer,arenaTitan,e,time);
         else drawArticulatedEnemy(renderer, rig, e, time);
@@ -1219,7 +1241,7 @@ async function boot() {
       if(!lensCount)nexus.renderFX(time);
       trails.render(vp,eye,focus,nexus.state.fields,graft.state.garden);
       darkBladesVFX.render(vp, darkBlades, time);
-      enemyVFX.render(vp, enemySys.enemies, camX, camZ, eye, time, H);
+      enemyVFX.render(vp, visibleEnemies, camX, camZ, eye, time, H);
       weatherVFX.render(vp, camX, lookY, camZ, eye, time, H);
 
       // Update HUD & floating 3D projections

@@ -189,7 +189,7 @@ export async function loadAllAssets(renderer, onStage) {
 
   const biomePromise = Promise.all(
     BIOME_ENEMY_GLBS.map((key) =>
-      loadArticulatedGLB(renderer, `./assets/biome_${key}.glb`, `./assets/biome_${key}.png`)
+      loadArticulatedGLB(renderer, `./assets/biome_${key}.glb?v=039`, `./assets/biome_${key}.png?v=039`)
         .then((rig) => [key, rig])
         .catch((err) => {
           console.warn(`Falha ao carregar skin esculpida biome_${key}:`, err);

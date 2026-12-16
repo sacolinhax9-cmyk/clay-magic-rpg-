@@ -230,9 +230,9 @@ export function createWeatherVFX(renderer) {
     const rx = -fz;
     const rz = fx;
 
-    const count = weather === 'pollen' ? 110 : 250;
-    const box = 46;
-    const heightSpan = 16;
+    const count = weather === 'pollen' ? 68 : 135;
+    const box = 42;
+    const heightSpan = 15;
     for (let i = 0; i < count; i++) {
       const s1 = hash(i * 3.1 + 1.7);
       const s2 = hash(i * 7.3 + 4.1);
@@ -321,7 +321,6 @@ export function createWeatherVFX(renderer) {
 
     if (cursor === 0) return;
 
-    const prevProg = gl.getParameter(gl.CURRENT_PROGRAM);
     gl.useProgram(program);
     gl.uniformMatrix4fv(uVP, false, vp);
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -340,7 +339,7 @@ export function createWeatherVFX(renderer) {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.disable(gl.BLEND);
 
-    if (prevProg) gl.useProgram(prevProg);
+    if (renderer.program) gl.useProgram(renderer.program);
   }
 
   return { render };

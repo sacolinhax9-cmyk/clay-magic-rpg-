@@ -780,7 +780,6 @@ export function createDarkBladesVFX(renderer) {
 
     if (cursor === 0) return;
 
-    const prevProg = gl.getParameter(gl.CURRENT_PROGRAM);
     gl.useProgram(program);
     gl.uniformMatrix4fv(uVP, false, vp);
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -798,7 +797,7 @@ export function createDarkBladesVFX(renderer) {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
 
-    if (prevProg) gl.useProgram(prevProg);
+    if (renderer.program) gl.useProgram(renderer.program);
   }
 
   return { render };

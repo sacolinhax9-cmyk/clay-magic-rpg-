@@ -442,8 +442,8 @@ export function createRenderer(canvas) {
   function resize() {
     const scale = Math.min(
       window.devicePixelRatio || 1,
-      1.35,
-      Math.sqrt(1450000 / Math.max(1, window.innerWidth * window.innerHeight))
+      1.2,
+      Math.sqrt(1080000 / Math.max(1, window.innerWidth * window.innerHeight))
     );
     const w = Math.max(1, Math.round(window.innerWidth * scale));
     const h = Math.max(1, Math.round(window.innerHeight * scale));

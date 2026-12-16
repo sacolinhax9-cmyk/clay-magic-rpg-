@@ -145,12 +145,11 @@ header {
 }
 
 .panel {
-  background: linear-gradient(160deg, rgba(28, 44, 36, 0.88), rgba(18, 28, 25, 0.9));
-  border: 1px solid rgba(255, 232, 174, 0.32);
+  background: linear-gradient(160deg, rgba(24, 38, 31, 0.92), rgba(15, 24, 21, 0.94));
+  border: 1px solid rgba(255, 232, 174, 0.34);
   border-radius: 18px;
   padding: 12px 14px;
-  backdrop-filter: blur(10px);
-  box-shadow: 0 8px 24px rgba(10, 18, 14, 0.4), inset 0 1px 0 rgba(255, 248, 224, 0.16);
+  box-shadow: 0 8px 22px rgba(10, 18, 14, 0.42), inset 0 1px 0 rgba(255, 248, 224, 0.16);
 }
 
 .player-panel {
