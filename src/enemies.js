@@ -1,3 +1,4 @@
+import { updateFamilyCast, tryFamilyCast } from './family-attacks.js';
 import { TAU, mix } from './math.js';
 import { H, PORTAL_POS, WORLD_LIMIT } from './world.js?v=029';
 import { REGIONS, getOuterBiomes } from './overworld.js?v=029';
@@ -345,6 +346,7 @@ export function createEnemySystem(world, progression, callbacks) {
   function interrupt(enemy, seconds) {
     const attacking = enemy.aiState === 'windup' || enemy.aiState === 'lunge';
     if (attacking) {
+      enemy.familyCast = null;
       enemy.aiState = 'chase';
       enemy.attackCD = Math.max(enemy.attackCD, seconds + 0.45);
       enemy.aiTimer = 0;
@@ -395,6 +397,7 @@ export function createEnemySystem(world, progression, callbacks) {
     if (enemy.hp <= 0) {
       enemy.alive = false;
       if(enemy.farmGolem)titan.clear(enemy);
+      enemy.familyCast = null;
       enemy.dying = true;
       enemy.deathTimer = 0.56;
       enemy.cracks = 0;
@@ -566,6 +569,8 @@ export function createEnemySystem(world, progression, callbacks) {
         if (e.respawnTime > 0) {
           e.respawnTimer -= dt;
           if (e.respawnTimer <= 0) {
+            e.familyCast = null;
+            e.familyTurn = 0;
             e.alive = true;
             e.hp = e.maxHp;
             e.x = e.homeX;
@@ -609,6 +614,7 @@ export function createEnemySystem(world, progression, callbacks) {
         continue;
       }
 
+      if (updateFamilyCast(e, dt, player, damagePlayer, world)) continue;
       if (e.stun > 0) {
         e.moving = mix(e.moving, 0, Math.min(1, dt * 8));
         e.hopY = mix(e.hopY, 0, Math.min(1, dt * 10));
@@ -777,6 +783,7 @@ export function createEnemySystem(world, progression, callbacks) {
         ).hitObstacle;
       }
 
+      if (tryFamilyCast(e, player, world)) continue;
       if (e.kind === 'errante') {
         if (!e.blocked && dist <= e.attackRange && e.attackCD <= 0) {
           e.aiState = 'windup';

@@ -6,8 +6,8 @@ import { createWorld } from '../src/world.js';
 test('scenery preserves placement and uploads visible chunks only once', () => {
   let uploads = 0;
   const world = createWorld({
-    mesh(data) {
-      uploads++;
+    mesh(data, indices) {
+      if (!indices) uploads++; // Indexed LOD models are shared outside terrain chunks.
       const count = data.p.length / 3;
       assert.equal(data.n.length, count * 3);
       assert.equal(data.uv.length, count * 2);

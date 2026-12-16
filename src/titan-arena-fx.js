@@ -1,8 +1,10 @@
+import { createEarthWave } from './earth-wave.js';
 import {blank, crystal, ellipsoid, tri} from './gl.js?v=035';
 import {clamp, color, mat, mix} from './math.js';
 
 // Arena VFX are built once; the simulation owns target positions and time.
 export function createTitanArenaFX(renderer, world, floor, gripAt) {
+  const wave = createEarthWave(renderer,world,floor);
   const boulder = blank();
   ellipsoid(boulder,0,0,0,.89,.42,.67,'95664d',.3,10,4,.23);
   ellipsoid(boulder,.17,.13,-.13,.67,.36,.54,'ad7858',1.4,9,4,.18);
@@ -57,8 +59,8 @@ export function createTitanArenaFX(renderer, world, floor, gripAt) {
       const vx=a.toX-a.fromX,vz=a.toZ-a.fromZ,d=Math.hypot(vx,vz);
       if(d<.03)continue;
       const angle=Math.atan2(vx,vz), w=a.width;
-      const fx=a.kind==='titan-fissure';
-      const tint=fx?[1,.52,.20]:[1,.27,.16];
+      if(a.kind==='titan-fissure'){wave.ground(a);continue;}
+      const tint=[1,.27,.16];
       const alpha=recovering?.52*(1-p):.68;
       // Subdivide the warning so hills do not bury it or leave it floating.
       const n=Math.min(14,Math.max(4,Math.ceil(d/.8)));
@@ -74,12 +76,7 @@ export function createTitanArenaFX(renderer, world, floor, gripAt) {
           renderer.draw(lane,mat(ex,floor(ex,ez)+.155,ez,angle,.055,1,scaleZ),
             {tint,tintAmt:1,glow:.69,alpha:alpha*.95});
         }
-        if(fx){
-          const gap=Math.sin(i*2.4)*w*.21;
-          const sx=x+Math.cos(angle)*gap,sz=z-Math.sin(angle)*gap;
-          renderer.draw(lane,mat(sx,y+.025,sz,angle+.26*Math.sin(i*1.8),lit?.13:.065,1,scaleZ*1.1),
-            {tint:[1,.87,.43],tintAmt:1,glow:lit?1.55:.66,alpha:alpha*.89});
-        }else if(i%2===0){
+        if(i%2===0){
           renderer.draw(lane,mat(x,y+.023,z,angle+.77,.055,1,.34),
             {tint:[1,.76,.40],tintAmt:1,glow:.75,alpha:alpha*.8});
           renderer.draw(lane,mat(x,y+.023,z,angle-.77,.055,1,.34),
@@ -90,6 +87,7 @@ export function createTitanArenaFX(renderer, world, floor, gripAt) {
   }
   function drawSolid(attacks, time=0) {
     for(const a of attacks) {
+      if(a.kind==='titan-fissure'){wave.solid(a);continue;}
       if(a.kind!=='titan-boulder')continue;
       const p=a.projectile;
       if(p){

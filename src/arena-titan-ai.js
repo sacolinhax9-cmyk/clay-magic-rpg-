@@ -79,11 +79,20 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
     const f=dd?Math.min(1,along/dd):0;
     const x=e.x+dx*f,z=e.z+dz*f;
     if(dist({x,z},arena)>TITAN_LEASH.boss-.06 ||
-       world.collide(x,z,kind==='titan-charge'?e.radius*.6:.14,H(x,z)))break;
+       world.collide(x,z,kind==='titan-charge'?e.radius*.6:a.width,H(x,z)))break;
     lastX=x;lastZ=z;
    }
    a.toX=lastX;a.toZ=lastZ;
    a.x=lastX;a.z=lastZ;
+   if(kind==='titan-fissure'){
+    // Project the midpoint of the grounded fists onto the clipped route.
+    const socket=callbacks.titanBoulderGrip?.({...e,rot:Math.atan2(dx,dz),hopY:0,
+      farmSlamImpact:.4,titanMove:{...a,t:a.windup}});
+    const length=Math.hypot(lastX-e.x,lastZ-e.z);
+    const advance=Math.min(length*.65,d, socket?dist(socket,e):1.34);
+    if(dd>0){a.fromX+=advance*dx/dd;a.fromZ+=advance*dz/dd;}
+    a.blocked=length<.09;
+   }
   }
   e.titanMove=a;attacks.push(a);
   e.attackCD=a.duration+(enraged?.28:.48);
@@ -101,6 +110,11 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
  function stepAttack(e,player,dt,damagePlayer){
   const a=e.titanMove,prev=a.t;
   a.t=Math.min(a.duration,a.t+dt);
+  if(a.kind==='titan-fissure'){
+   // Reuse the real two-fist contact pose without launching a second slam.
+   e.farmSlamRemaining=a.t<a.windup?a.windup-a.t:null;
+   if(prev<a.windup&&a.t>=a.windup)e.farmSlamImpact=.40;
+  }
   if(a.kind==='titan-boulder'&&!a.locked){
    a.toX=a.x=player.x;a.toZ=a.z=player.z;
    if(a.t>=a.windup-.23)a.locked=true;
@@ -143,7 +157,7 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
    if(a.kind==='titan-fissure'){
     a.x=mix(a.fromX,a.toX,q);a.z=mix(a.fromZ,a.toZ,q);
     if(crossedWindup)effect(a.fromX,a.fromZ,1.1,.18);
-    if(segmentDistance(player.x,player.z,mix(a.fromX,a.toX,old),mix(a.fromZ,a.toZ,old),a.x,a.z)<=a.width)hit(a,player,damagePlayer);
+    if(!a.blocked&&segmentDistance(player.x,player.z,mix(a.fromX,a.toX,old),mix(a.fromZ,a.toZ,old),a.x,a.z)<=a.width)hit(a,player,damagePlayer);
    } else{
     const bx=e.x,bz=e.z;
     const xx=mix(a.fromX,a.toX,q),zz=mix(a.fromZ,a.toZ,q);

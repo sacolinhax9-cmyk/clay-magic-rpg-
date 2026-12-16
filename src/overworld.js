@@ -1,3 +1,4 @@
+import { createNorth } from './north.js';
 import { branch, ellipsoid } from './scenery.js';
 import { blank, crystal, tri, triCols } from './gl.js';
 import { color, createRng, identity, mix, smooth, TAU } from './math.js';
@@ -132,6 +133,7 @@ export function outerHeight(x, z) {
 const grass = color('62a653');
 
 export function createOverworld(renderer, H, obstacles) {
+  const north = createNorth(renderer,H);
   const chunks = new Map();
   const horizon = blank();
   horizon.scenery = true;
@@ -292,11 +294,14 @@ export function createOverworld(renderer, H, obstacles) {
   function rock(x, z, k = 0.8, hex = '9c927b', block = false) {
     const b = chunk(x, z);
     const y = H(x, z);
-    ellipsoid(b, x, y + 0.32 * k, z, k, 0.55 * k, 0.66 * k, hex, rng.rnd(0, TAU), 8, 5);
+    const yaw = rng.rnd(0, TAU);
+    if (x !== -8 || z !== -31) ellipsoid(b, x, y + 0.32 * k, z, k, 0.55 * k, 0.66 * k, hex, yaw, 8, 5);
     if (block) obstacles.push([x, z, k * 0.74, 'outer-rock']);
   }
 
   function post(x, z, size, hex) {
+    obstacles.push([x, z, 0.33, 'outer-post']);
+    if (Math.abs(x) === 4.4 && z === -27.2) return;
     const y = H(x, z);
     const b = chunk(x, z);
     for (const t of [.12,.82]) {
@@ -305,7 +310,6 @@ export function createOverworld(renderer, H, obstacles) {
     branch(b, [x, y, z], [x, y + size, z], 0.35, 0.26, 'a49986', 8);
     ellipsoid(b, x, y + size, z, 0.45, 0.16, 0.45, 'c4b29b', 0, 8, 5);
     crystal(b, x, y + size + 0.09, z, 0.33, hex);
-    obstacles.push([x, z, 0.33, 'outer-post']);
   }
 
   // 3. Inner-ring props (preserved from Beta 0.36)
@@ -454,6 +458,7 @@ export function createOverworld(renderer, H, obstacles) {
       hasViewDir = true;
     },
     draw(x, z) {
+      north.draw(x,z);
       if (Math.hypot(x, z + 27) < 36) renderer.draw(ringMesh, identity, {});
       // Distant landmarks always draw so the volcano, giant mushrooms, obelisks, peaks & abyss hands loom on the horizon
       if (horizonMesh.count) renderer.draw(horizonMesh, identity, {});

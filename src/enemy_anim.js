@@ -259,6 +259,19 @@ export function computeEnemyPoses(e, time) {
     }
   }
 
+  // Gather inward, turn toward the locked pattern and open on first contact.
+  if (e.familyCast && !e.farmGolem) {
+    const { t, family, end } = e.familyCast;
+    const lift = smooth(0, family.wind * .7, t) * (1 - smooth(family.wind - .14, family.wind + .12, t));
+    const release = smooth(family.wind - .14, family.wind, t) * (1 - smooth(family.wind, end, t));
+    for (const [name, side] of [['arm_L', -1], ['arm_R', 1]]) {
+      const arm = poses[name];
+      if (!arm) continue;
+      arm.rz += side * (.38 * lift - .25 * release);
+      arm.rx -= .34 * lift;
+    }
+    if (poses.head) poses.head.ry += family.twist * lift;
+  }
   return poses;
 }
 

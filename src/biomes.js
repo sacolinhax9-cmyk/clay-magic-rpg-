@@ -1,3 +1,4 @@
+import { bell, peak, tuft, summitArch, kilnCrown, moldCuff } from './biome-decoration.js';
 import { branch, ellipsoid } from './scenery.js';
 import { crystal, tri } from './gl.js';
 import { TAU, clamp, color, mix, smooth } from './math.js';
@@ -39,6 +40,7 @@ function buildBiomeKiln(b, x, z, H, obstacles, accentHex, stoneHex = 'a58b73') {
   ellipsoid(b, x, y + 1.75, z, 0.78, 0.45, 0.78, stoneHex, 0, 12, 6);
   branch(b, [x, y + 2.02, z], [x, y + 2.8, z], 0.36, 0.27, '7b685a', 10);
   ellipsoid(b, x, y + 0.98, z + 0.74, 0.4, 0.44, 0.25, 'ff9234', 0, 8, 5);
+  kilnCrown(b,x,y+2.21,z,.52,accentHex);
   crystal(b, x, y + 2.85, z, 0.52, accentHex);
   obstacles.push([x, z, 1.15, 'kiln']);
 }
@@ -170,6 +172,7 @@ function buildGiantClayHand(b, x, z, H, scale, yaw, hex = '7c6d7e') {
   ];
   branch(b, local(0, -0.6, 0), local(0, 2.2, 0.2), 1.18 * scale, 0.96 * scale, hex, 10);
   ellipsoid(b, ...local(0, 2.55, 0.25), 1.35 * scale, 1.08 * scale, 0.58 * scale, hex, yaw, 10, 6);
+  moldCuff(b,x,y,z,scale);
   const fingers = [
     [-1.12, 2.55, 0.35, -1.78, 3.85, 0.82, 0.28],
     [-0.78, 3.35, 0.25, -0.95, 5.25, 0.78, 0.26],
@@ -201,15 +204,13 @@ function buildColossalMushroom(b, x, z, H, scale, capHex, glowHex, obstacles) {
     );
   }
   branch(b, [x, y, z], [x + 0.12 * scale, y + 3.2 * scale, z], 0.68 * scale, 0.48 * scale, 'd5c3a3', 10);
-  ellipsoid(b, x + 0.12 * scale, y + 3.05 * scale, z, 1.95 * scale, 0.35 * scale, 1.95 * scale, glowHex, 0, 12, 6);
-  ellipsoid(b, x + 0.12 * scale, y + 3.55 * scale, z, 2.35 * scale, 0.92 * scale, 2.35 * scale, capHex, 0, 14, 8);
-  ellipsoid(b, x + 0.12 * scale, y + 4.18 * scale, z, 1.42 * scale, 0.52 * scale, 1.42 * scale, capHex, 0.4, 10, 6);
+  bell(b,x,y,z,scale,capHex,glowHex);
   for (let s = 0; s < 6; s++) {
     const a = (s * TAU) / 6 + 0.25;
     ellipsoid(
       b,
       x + 0.12 * scale + Math.cos(a) * 1.32 * scale,
-      y + 3.92 * scale,
+      y + 4.17 * scale,
       z + Math.sin(a) * 1.32 * scale,
       0.28 * scale,
       0.13 * scale,
@@ -264,6 +265,7 @@ function buildKilnChimney(b, x, z, H, scale, obstacles) {
   ellipsoid(b, x, y + 4.45 * scale, z, 0.64 * scale, 0.22 * scale, 0.64 * scale, 'ff902a', 0, 10, 5);
   ellipsoid(b, x + 0.25 * scale, y + 5.35 * scale, z - 0.15 * scale, 0.65 * scale, 0.52 * scale, 0.62 * scale, '6e6260', 0, 8, 5);
   ellipsoid(b, x + 0.55 * scale, y + 6.35 * scale, z - 0.35 * scale, 0.85 * scale, 0.62 * scale, 0.78 * scale, '7f7573', 0.5, 8, 5);
+  kilnCrown(b,x,y+3.68*scale,z,.91*scale,'ffa132');
   if (obstacles) obstacles.push([x, z, 1.25 * scale, 'kiln-chimney']);
 }
 
@@ -280,8 +282,7 @@ function buildPorcelainArch(b, x, z, H, yaw, scale, obstacles) {
   }
   branch(b, pL, [pL[0], y + 4.4 * scale, pL[2]], 0.58 * scale, 0.44 * scale, 'e6eff7', 8);
   branch(b, pR, [pR[0], y + 4.4 * scale, pR[2]], 0.58 * scale, 0.44 * scale, 'e6eff7', 8);
-  branch(b, [pL[0], y + 4.2 * scale, pL[2]], [x, y + 5.4 * scale, z], 0.4 * scale, 0.46 * scale, 'd5e5f2', 8);
-  branch(b, [pR[0], y + 4.2 * scale, pR[2]], [x, y + 5.4 * scale, z], 0.4 * scale, 0.46 * scale, 'd5e5f2', 8);
+  summitArch(b,x,y,z,scale,yaw);
   crystal(b, x, y + 5.4 * scale, z, 0.6 * scale, '5ee9ff');
   if (obstacles) {
     obstacles.push([pL[0], pL[2], 0.64 * scale, 'porcelain-arch']);
@@ -294,6 +295,12 @@ function buildSwampHut(b, x, z, H, scale, obstacles) {
   branch(b, [x, y, z], [x, y + 2.2 * scale, z], 1.75 * scale, 1.55 * scale, '75614f', 10);
   ellipsoid(b, x, y + 2.4 * scale, z, 2.35 * scale, 1.05 * scale, 2.35 * scale, '5e805a', 0, 10, 6);
   ellipsoid(b, x, y + 0.9 * scale, z + 1.55 * scale, 0.52 * scale, 0.72 * scale, 0.25 * scale, 'ffca68', 0, 7, 5);
+  for(let j=0;j<9;j++){
+    const t=TAU*j/9;
+    const dx=scale*Math.cos(t), dz=scale*Math.sin(t);
+    branch(b,[x+1.72*dx,y-.2*scale,z+1.72*dz],[x+1.51*dx,y+2.1*scale,z+1.51*dz],.13*scale,.1*scale,'754138',6);
+    tuft(b,x+1.94*dx,y+2.42*scale,z+1.94*dz,.82*scale,'swamp');
+  }
   if (obstacles) obstacles.push([x, z, 1.85 * scale, 'swamp-hut']);
 }
 
@@ -455,6 +462,7 @@ export const BIOME_DEFS = [
       }
     },
     scatterProp({ b, x, z, y, k, i, obstacles }) {
+      if (i%3===1) tuft(b,x+.44*k,y,z-.16*k,k,this.id);
       if (i % 5 === 0) {
         // Clustered fairy-ring bioluminescent clay mushrooms
         ellipsoid(b, x, y + 0.52 * k, z, 0.25 * k, 0.6 * k, 0.25 * k, 'd9c5a2', 0, 8, 5);
@@ -592,11 +600,24 @@ export const BIOME_DEFS = [
         const b = chunk(ax, az);
         branch(b, [ax, ay, az], [ax, ay + 4.8, az], 0.7, 0.56, 'b87b53', 8);
         ellipsoid(b, ax, ay + 4.9, az, 0.88, 0.34, 0.88, 'd29a70', ang, 8, 5);
+        if (aIdx%3 !== 2) {
+          const nx=144+Math.cos(ang+.3)*16.8, nz=-16+Math.sin(ang+.3)*16.8;
+          const ny=H(nx,nz);
+          let last=[ax,ay+4.65,az];
+          for(let j=1;j<=8;j++){
+            const u=j/8;
+            const p=[mix(ax,nx,u),mix(ay,ny,u)+4.65+1.86*Math.sin(Math.PI*u),mix(az,nz,u)];
+            branch(b,last,p,.35,.35,j===4?'f7b74e':j%2?'b36548':'cb8055',8);
+            last=p;
+          }
+        }
+        tuft(b,ax+.43,ay,az,.92,'desert');
         if (aIdx % 2 === 0) crystal(b, ax, ay + 5.25, az, 0.48, 'c67eff');
         obstacles.push([ax, az, 0.8, 'ruin-pillar']);
       }
     },
     scatterProp({ b, x, z, y, k, i, obstacles }) {
+      if (i%3===1) tuft(b,x+.44*k,y,z-.16*k,k,this.id);
       if (i % 5 === 0) {
         // Fluted desert rune pillar with golden capital & floating violet shard
         ellipsoid(b, x, y + 0.18 * k, z, 0.72 * k, 0.2 * k, 0.72 * k, 'a66942', 0, 8, 4);
@@ -720,7 +741,7 @@ export const BIOME_DEFS = [
         [-142, -78, 14.0, 6.8],
       ]) {
         const py = H(px, pz);
-        branch(horizon, [px, py - 1.2, pz], [px, py + sy, pz], rad, 0.45, 'e7f1f8', 8);
+        peak(horizon,px,py,pz,rad,sy);
         crystal(horizon, px, py + sy - 0.6, pz, 2.3, '6be8ff');
       }
       // Ring of tall glowing cyan crystal clusters framing the Mirror Arena
@@ -735,6 +756,7 @@ export const BIOME_DEFS = [
       }
     },
     scatterProp({ b, x, z, y, k, i, obstacles }) {
+      if (i%3===1) tuft(b,x+.44*k,y,z-.16*k,k,this.id);
       if (i % 5 === 0) {
         // Faceted cyan ice crystal cluster with gold kintsugi pedestal
         ellipsoid(b, x, y + 0.16 * k, z, 0.64 * k, 0.18 * k, 0.64 * k, 'e6c873', 0, 8, 4);
@@ -863,12 +885,12 @@ export const BIOME_DEFS = [
       }
       // Double Smoking Clay Volcano Caldera (massive horizon landmark!)
       const vx = 22, vz = -182, vy = H(vx, vz);
-      branch(horizon, [vx, vy - 2, vz], [vx, vy + 28.0, vz], 20.0, 5.4, '3d312f', 12);
+      peak(horizon,vx,vy,vz,20,28,true);
       ellipsoid(horizon, vx, vy + 28.2, vz, 5.6, 1.4, 5.6, 'ff6c1e', 0, 12, 6);
       ellipsoid(horizon, vx + 2.0, vy + 32.5, vz - 0.8, 4.8, 3.4, 4.5, '695d5b', 0, 8, 5);
       // Secondary volcano spire
       const v2x = -24, v2z = -176, v2y = H(v2x, v2z);
-      branch(horizon, [v2x, v2y - 2, v2z], [v2x, v2y + 19.0, v2z], 13.5, 3.6, '443634', 10);
+      peak(horizon,v2x,v2y,v2z,13.5,19,true);
       ellipsoid(horizon, v2x, v2y + 19.2, v2z, 3.8, 1.0, 3.8, 'ff7b24', 0, 10, 5);
       // 8 industrial clay kiln chimneys flanking the volcanic crater & road
       for (const [kx, kz, sc] of [
@@ -885,6 +907,7 @@ export const BIOME_DEFS = [
       }
     },
     scatterProp({ b, x, z, y, k, i, obstacles }) {
+      if (i%3===1) tuft(b,x+.44*k,y,z-.16*k,k,this.id);
       if (i % 4 === 0) {
         // Obsidian volcanic spire with glowing lava core seam
         branch(b, [x, y, z], [x, y + 3.0 * k, z], 0.62 * k, 0.14 * k, '3a302e', 7);
@@ -1010,6 +1033,11 @@ export const BIOME_DEFS = [
           const b = chunk(side, lz);
           const ly = H(side, lz);
           branch(b, [side, ly, lz], [side, ly + 3.0, lz], 0.35, 0.25, '4b3e5e', 6);
+          for(const dir of [-1,1]){
+            const hinge=[side+.66*dir,ly+3.6,lz];
+            branch(b,[side,ly+2.85,lz],hinge,.13,.11,'896293',6);
+            branch(b,hinge,[side+.22*dir,ly+4.42,lz],.11,.04,'e6ae55',6);
+          }
           crystal(b, side, ly + 3.1, lz, 0.45, lp % 2 ? 'ffd46b' : 'd288ff');
           obstacles.push([side, lz, 0.48, 'abyss-lantern']);
         }
@@ -1035,6 +1063,7 @@ export const BIOME_DEFS = [
       }
     },
     scatterProp({ b, x, z, y, k, i, obstacles }) {
+      if (i%3===1) tuft(b,x+.44*k,y,z-.16*k,k,this.id);
       if (i % 4 === 0) {
         // Dual violet & gold creation crystal spire
         ellipsoid(b, x, y + 0.16 * k, z, 0.58 * k, 0.18 * k, 0.58 * k, '45375c', 0, 8, 4);

@@ -1,3 +1,4 @@
+import { createFamilyFX } from './family-attacks.js';
 import { createTitanArenaFX } from './titan-arena-fx.js?v=036';
 import { createGravityOptics } from './gravity-optics.js?v=029';
 import { createGardenBloom } from './garden-bloom.js?v=029';
@@ -65,6 +66,7 @@ async function boot() {
     const trails = createSpellVFX(renderer,mobileFx);
     const optics=createGravityOptics(renderer,mobileFx);
     const blooms=createGardenBloom(renderer,world,mobileFx);
+    const familyFX=createFamilyFX(renderer,world,H);
     const titanFX=createTitanArenaFX(renderer,world,H,titanBoulderGrip);
     function nexusMessage(message){
       $('nexus-status').textContent=message;
@@ -1145,6 +1147,7 @@ async function boot() {
           alpha: 0.85,
         });
       }
+      familyFX(enemySys.enemies);
       titanFX.drawGround(enemySys.titanAttacks??[],time);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
