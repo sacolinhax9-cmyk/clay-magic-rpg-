@@ -32,6 +32,7 @@ function shell(b,x,y,z,r,h,sections,steps,lobes,depth,finish=1) {
     emit(a);emit(d);emit(e);
     emit(a);emit(e);emit(f);
   }
+  return rows;
 }
 
 export function bell(b,x,y,z,s,cap,glow) {
@@ -43,7 +44,14 @@ export function bell(b,x,y,z,s,cap,glow) {
     const a=TAU*j/8+x;
     const point=(r,h)=>[x+s*(.12+r*Math.cos(a)),y+s*h,z+s*r*Math.sin(a)];
     branch(b,point(.32,2.74),point(1.85,2.9),.12*s,.055*s,'ffdb9d',5);
-    if(j%2) continue;
+    if(j%2) {
+      // Moss hangs in uneven braids below the cap, behind the glowing pods.
+      const bend=point(1.63,2.35+.16*Math.cos(a));
+      const end=point(1.74,1.63+.46*Math.sin(a));
+      branch(b,point(1.75,2.96),bend,.16*s,.115*s,'3f7958',5);
+      branch(b,bend,end,.115*s,.018*s,'84b455',5);
+      continue;
+    }
     const end=point(1.82,2.22+.32*Math.cos(a));
     branch(b,point(1.8,2.98),end,.045*s,.025*s,'819c69',5);
     ellipsoid(b,...end,.13*s,.21*s,.13*s,glow,a,6,4);
@@ -53,11 +61,22 @@ export function bell(b,x,y,z,s,cap,glow) {
 export function peak(b,x,y,z,r,h,hot=false) {
   const [base,mid,light,lip] = hot ? ['382636','653734','bd492c','ffad45'] :
     ['5576a2','91afd2','fff9e4','dbfaff'];
-  shell(b,x,y,z,r,h,[
+  const rows=shell(b,x,y,z,r,h,[
     [-.1,1,base],[.16,.87,mid],[.28,.72,base],[.32,.74,light],[.36,.69,mid],
     [.53,.54,mid],[.72,.46,light],[.83,.32,hot?base:light],
     [.96,hot ? .31:.13,hot?mid:lip],[1,hot ? .24:.03,lip]
   ],30,7,.25);
+  // Follow existing triangle edges so the inlaid veins stay on the ridges.
+  for(let start=1;start<30;start+=hot?5:10){
+    let j=start;
+    for(let i=1;i<rows.length;i++){
+      const k=(j+(i%3===1?1:0))%30;
+      const a=rows[i-1][j].p, end=rows[i][k].p;
+      const pigment=hot ? (i%3?'ff5b23':'ffb436') : (i%3?'335195':'608bd0');
+      branch(b,a,end,.018*r,.016*r,pigment,5);
+      j=k;
+    }
+  }
   if(hot) {
     for(let j=0;j<5;j++){
       const t=TAU*j/5;
@@ -112,9 +131,30 @@ export function kilnCrown(b,x,y,z,s,accent) {
 export function moldCuff(b,x,y,z,s) {
   shell(b,x,y,z,1.25*s,s,[[.18,1,'392955'],[.36,1.04,'e6ae55'],[.47,1,'513662'],
     [1.03,.93,'764690'],[1.1,1,'fcc867'],[1.27,.79,'594978']],16,5,.11);
+  const facing=x<0?0:Math.PI;
+  const sign=Math.cos(facing);
+  ellipsoid(b,x+sign*1.22*s,y+.72*s,z,.19*s,.51*s,.4*s,'ffbd56',0,8,5);
+  ellipsoid(b,x+sign*1.37*s,y+.72*s,z,.17*s,.39*s,.28*s,'ca7afd',0,8,5);
   for(let j=0;j<6;j++){
     const t=TAU*j/6;
+    if(Math.abs(t-facing)<.01) continue;
     ellipsoid(b,x+1.19*s*Math.cos(t),y+.72*s,z+1.19*s*Math.sin(t),.16*s,.27*s,.16*s,
       j%2?'ffc858':'ba7ae4',t,6,4);
+  }
+}
+
+
+// A turned ochre band around three suspended teeth, echoing the desert study.
+export function sunHalo(b,x,y,z,s) {
+  const center=y+6.54*s;
+  shell(b,x,center,z,3*s,s,[
+    [-.16,.93,'b96030'],[-.1,1,'ed9e39'],[.15,1,'ffd26a'],
+    [.23,.95,'ffdf91'],[.14,.87,'ffc055'],[-.1,.87,'be623e'],[-.16,.93,'b96030']
+  ],24,4,.035);
+  for(let j=0;j<3;j++){
+    const t=TAU*j/3+.43;
+    const px=x+2.79*s*Math.cos(t), pz=z+2.79*s*Math.sin(t);
+    branch(b,[px,center,pz],[px,center-1.42*s,pz],.17*s,.06*s,'d98031',6);
+    ellipsoid(b,px,center-1.49*s,pz,.12*s,.23*s,.12*s,'ffd476',t,6,4);
   }
 }

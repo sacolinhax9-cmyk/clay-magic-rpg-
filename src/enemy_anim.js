@@ -1,3 +1,4 @@
+import { drawOrnament } from './creature-ornaments.js';
 import { clamp, matTRS, mul, smooth, mix } from './math.js';
 import { H } from './world.js?v=029';
 
@@ -276,6 +277,10 @@ export function computeEnemyPoses(e, time) {
 }
 
 export function drawArticulatedEnemy(renderer, rig, e, time) {
+  function drawPart(part, matrix, options) {
+    renderer.draw(part.mesh, matrix, options);
+    drawOrnament(renderer, e, part, matrix, options);
+  }
   const baseY = H(e.x, e.z);
   const useTex = rig.texture ? 1 : 0;
   if (rig.texture) {
@@ -307,7 +312,7 @@ export function drawArticulatedEnemy(renderer, rig, e, time) {
         part.name === 'arm_L' ? buckle*.92+recoil*.20 : part.name === 'arm_R' ? -buckle*.84-recoil*.23 : 0,
         1, 1, 1
       );
-      renderer.draw(part.mesh, mul(rootMat, localMat), {
+      drawPart(part, mul(rootMat, localMat), {
         player: 0,
         textured: useTex,
         tint: [1.0, 0.72, 0.38],
@@ -356,7 +361,7 @@ export function drawArticulatedEnemy(renderer, rig, e, time) {
       'ourico', 'matriarca', 'xama', 'escriba', 'porcelana', 'gargula',
       'imperatriz', 'fundido', 'brasa', 'fornalha', 'sombra', 'artesao',
     ].includes(e.meshKey);
-    renderer.draw(part.mesh, mul(rootMat, localMat), {
+    drawPart(part, mul(rootMat, localMat), {
       player: 0,
       textured: useTex,
       clayBoss: e.biomeBoss && !e.hitFlash && ['matriarca','escriba','imperatriz','fornalha','artesao'].includes(e.meshKey),

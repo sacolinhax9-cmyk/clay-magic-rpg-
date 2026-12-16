@@ -1039,11 +1039,16 @@ async function boot() {
       };
 
       // Static forest terrain & props (classic massinha look, frustum-culled!)
+      renderer.beginScenery(vp,eye,curFog,curSky);
       world.overworld.setViewDir?.(camFwdX, camFwdZ);
       world.overworld.draw(camX, camZ);
       const nearCore = Math.max(Math.abs(camX), Math.abs(camZ)) < 52;
       if (nearCore) {
         renderer.draw(world.sceneMesh, identity, {});
+        world.grove.draw(camX,camZ);
+      }
+      renderer.endScenery();
+      if (nearCore) {
 
         // Blender-sculpted Central Sculpting Table / Kiln Altar
         const altarY = H(ALTAR_POS.x, ALTAR_POS.z);

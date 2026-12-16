@@ -1,3 +1,4 @@
+import { createGrove } from './grove.js';
 import { branch, ellipsoid } from './scenery.js';
 import { PI, TAU, clamp, color, createRng, mix } from './math.js';
 import { blank, crystal, discRing, ellipsoid as sphere, triCols, vertex } from './gl.js';
@@ -34,6 +35,7 @@ export function createWorld(renderer) {
   const obstacles = [];
   const shadows = [];
   const platforms = [];
+  const grove = createGrove(renderer);
   const world = blank();
   world.scenery = true;
 
@@ -68,6 +70,11 @@ export function createWorld(renderer) {
     // Sculpted clay stepping pillar
     branch(world, [x, baseY - 0.1, z], [x, topY - 0.12, z], r * 1.06, r * 0.96, hex, 14);
     ellipsoid(world, x, topY - 0.08, z, r * 1.03, 0.14, r * 1.03, 'c4b393', 0, 14, 6, 0.02);
+    for(let j=0;j<3;j++) {
+      const a=j*2.4+x;
+      ellipsoid(world,x+.86*r*Math.cos(a),topY-.16,z+.86*r*Math.sin(a),
+        .22*r,.1+.04*j,.16*r,j===1?'42775e':'82a753',a,8,5);
+    }
     shadows.push([x, z, r * 1.25]);
     platforms.push({ x, z, r, topY });
   }
@@ -92,6 +99,9 @@ export function createWorld(renderer) {
     const py = H(px, pz);
     branch(world, [px, py, pz], [px, py + 2.35, pz], 0.56, 0.44, '968478', 10);
     ellipsoid(world, px, py + 2.4, pz, 0.54, 0.22, 0.54, 'b6987e', 0, 10, 6, 0.03);
+    for(const [height,radius,paint] of [[.24,.6,'735164'],[1.94,.51,'725671'],[2.11,.53,'dfa957']]) {
+      ellipsoid(world,px,py+height,pz,radius,.13,radius,paint,0,12,5);
+    }
     crystal(world, px, py + 2.55, pz, 0.16, 'd89262');
     obstacles.push([px, pz, 0.56, 'pillar']);
     shadows.push([px, pz, 0.95]);
@@ -123,32 +133,10 @@ export function createWorld(renderer) {
     const y = H(x, z);
     obstacles.push([x, z, k * 0.43, 'tree']);
     shadows.push([x, z, k * 1.2]);
-    const lean = rnd(-0.35, 0.35) * k;
-    branch(world, [x, y, z], [x + lean, y + 2.15 * k, z], 0.36 * k, 0.2 * k, '754138');
-    ellipsoid(world, x, y + 0.17 * k, z, 0.53 * k, 0.28 * k, 0.5 * k, '886347');
-    for (let j=0;j<4;j++) {
-      const t=j*TAU/4+lean;
-      branch(world,[x,y+.64*k,z],[x+.68*k*Math.cos(t),y-.05*k,z+.68*k*Math.sin(t)],.17*k,.045*k,'754138',6);
-    }
-    const cols = ['256853', '408653', '79a744', 'bad65f'];
-    for (let j = 0; j < 5; j++) {
-      const ang = (j * TAU) / 5;
-      const cx = x + Math.cos(ang) * 0.58 * k + lean;
-      const cz = z + Math.sin(ang) * 0.58 * k;
-      ellipsoid(world, cx, y + 2.15 * k + rnd(-0.15, 0.25) * k, cz, 0.86 * k, 0.72 * k, 0.83 * k, cols[j % 4], ang);
-    }
-    ellipsoid(world, x + lean, y + 2.85 * k, z, 0.92 * k, 0.85 * k, 0.89 * k, '96c84e');
-    for (let j = 0; j < 3; j++) {
-      const a = (j * TAU) / 3;
-      branch(
-        world,
-        [x, y + 1.0 * k, z],
-        [x + Math.cos(a) * 0.72 * k, y + 1.97 * k, z + Math.sin(a) * 0.72 * k],
-        0.15 * k,
-        0.065 * k,
-        '754138'
-      );
-    }
+    // Keep the six placement draws from the original tree generator.
+    const lean = rnd(-.35,.35);
+    for(let j=0;j<5;j++) rnd(-.15,.25);
+    grove.add('tree',x,y,z,k,lean<-.12 ? 1 : lean>.12 ? 2 : 0);
   }
 
   function mushroom(x, z, k, hex) {
@@ -206,14 +194,25 @@ export function createWorld(renderer) {
     const y = H(x, z);
     if (i % 4 === 0) {
       const k = rnd(0.26, 0.65);
-      ellipsoid(world, x, y + k * 0.31, z, k, k * 0.55, k * 0.7, '969b82', rnd(0, TAU));
+      grove.add('rock',x,y,z,k,rnd(0,TAU)>PI ? 1 : 0);
       if (k > 0.48) obstacles.push([x, z, k * 0.75, 'rock']);
     } else {
+      if (i%3===1) grove.add('fern',x,y,z,.75+.16*Math.sin(i),0);
       const h = ['8db66a', '68944c', '9fba76'][i % 3];
       for (let j = 0; j < 3; j++) {
         ellipsoid(world, x + (j - 1) * 0.11, y + 0.12, z, 0.085, rnd(0.18, 0.34), 0.065, h, j, 7, 5);
       }
     }
+  }
+
+  // Broken rows of pressed pavers, flush with the original winding trail.
+  for(let i=0;i<27;i++){
+    const z=-18+i*1.4;
+    if(Math.abs(z)<3.6 || Math.abs(z+13)<1.7) continue;
+    const x=1.3*Math.sin(z*.22)+.35*Math.cos(i*3);
+    ellipsoid(world,x,H(x,z)-.034,z,.49+.08*Math.sin(i),.075,.31,
+      i%3===0?'d79c61':'f6c785',.28*Math.sin(z),10,5);
+    grove.add('fern',x+1.7*(i%2?1:-1),H(x+1.7*(i%2?1:-1),z),z,.7+.16*Math.sin(i),0);
   }
 
   // Entrance rolled clay stones around spawn
@@ -231,6 +230,7 @@ export function createWorld(renderer) {
     const a = (j * PI) / 12;
     const x = Math.cos(a) * 1.75;
     const y = 0.5 + Math.sin(a) * 1.95;
+    if(j%2===0) ellipsoid(world,x,y,pz+.47,.12,.14,.085,j===6?'ffc863':'77cab0',a,9,6);
     ellipsoid(world, x, y, pz, 0.38, 0.36, 0.52, ['9186a3', 'aa9ab3', '807b95'][j % 3], 0, 12, 8);
   }
   for (const side of [-1, 1]) {
@@ -379,6 +379,7 @@ export function createWorld(renderer) {
   }
 
   return {
+    grove,
     sceneMesh,
     overworld,
     staticShadowsMesh,

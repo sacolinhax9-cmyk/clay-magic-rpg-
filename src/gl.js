@@ -1,4 +1,5 @@
-import { PI, TAU, color, cross, norm, sub } from './math.js';
+import { landscapeShader } from './landscape-shader.js';
+import { identity, PI, TAU, color, cross, norm, sub } from './math.js';
 
 import { waistShader } from './locomotion.js';
 
@@ -404,9 +405,69 @@ export function createRenderer(canvas) {
     return m;
   }
 
+  // All grove instances use translation and uniform scale. WebGL1 without
+  // ANGLE draws the same shared mesh with ordinary model matrices.
+  const instancing = gl.getExtension('ANGLE_instanced_arrays');
+  let instanceBuffer, packed;
+  function instances(mesh, matrices) {
+    if (!instancing || matrices.length === 1) {
+      for (const matrix of matrices) draw(mesh,matrix);
+      return;
+    }
+    const slot=landscape.instance;
+    instanceBuffer ??= gl.createBuffer();
+    if(!packed || packed.length<matrices.length*4) packed=new Float32Array(4*matrices.length);
+    matrices.forEach((m,i)=>{
+      packed[i*4]=m[12]; packed[i*4+1]=m[13]; packed[i*4+2]=m[14]; packed[i*4+3]=m[0];
+    });
+    gl.uniformMatrix4fv(landscape.model,false,identity);
+    gl.bindBuffer(gl.ARRAY_BUFFER,instanceBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER,packed.subarray(0,matrices.length*4),gl.STREAM_DRAW);
+    gl.enableVertexAttribArray(slot);
+    gl.vertexAttribPointer(slot,4,gl.FLOAT,false,0,0);
+    instancing.vertexAttribDivisorANGLE(slot,1);
+    submit(mesh,matrices.length);
+    instancing.vertexAttribDivisorANGLE(slot,0);
+    gl.disableVertexAttribArray(slot);
+    gl.vertexAttrib4f(slot,0,0,0,1);
+  }
+
+  let landscape, drawingScenery = false;
+  let skyBox;
+  function beginScenery(vp, eye, curFog, sky=curFog) {
+    landscape ??= landscapeShader(gl, compile, A);
+    gl.useProgram(landscape.program);
+    gl.disableVertexAttribArray(landscape.instance);
+    gl.vertexAttrib4f(landscape.instance,0,0,0,1);
+    gl.uniformMatrix4fv(landscape.vp, false, vp);
+    gl.uniform3fv(landscape.eye, eye);
+    gl.uniform3fv(landscape.fog, curFog);
+    gl.uniform3fv(landscape.sky, sky);
+    drawingScenery = true;
+  }
+  function endScenery() {
+    if (!skyBox) {
+      const b=blank();
+      for (let axis=0;axis<3;axis++) for (const sign of [-1,1]) {
+        for (const corner of [0,1,2,2,1,3]) {
+          const pos=[sign,corner&1?1:-1,corner&2?1:-1];
+          vertex(b,pos.slice(axis).concat(pos.slice(0,axis)),[0,1,0],[1,1,1],[-1,0]);
+        }
+      }
+      skyBox=mesh(b);
+    }
+    draw(skyBox,identity);
+    drawingScenery = false;
+    gl.useProgram(prog);
+  }
+
   let lastFinish = 0;
   let lastMageLegClip = null, lastTitanSkin=false;
   function draw(m, matrix, opts = {}) {
+    if (drawingScenery) {
+      gl.uniformMatrix4fv(landscape.model, false, matrix);
+      return submit(m);
+    }
     const finish = m.scenery ? 1 : opts.clayBoss ? 2 : 0;
     if (lastFinish !== finish) {
       gl.uniform1f(U.uFinish, finish);
@@ -447,6 +508,10 @@ export function createRenderer(canvas) {
       gl.uniform3f(U.uTint, 1, 1, 1);
     }
 
+    submit(m);
+  }
+
+  function submit(m, count = 0) {
     gl.bindBuffer(gl.ARRAY_BUFFER, m.p);
     gl.enableVertexAttribArray(A.aPos);
     gl.vertexAttribPointer(A.aPos, 3, gl.FLOAT, false, 0, 0);
@@ -463,7 +528,9 @@ export function createRenderer(canvas) {
     gl.enableVertexAttribArray(A.aUV);
     gl.vertexAttribPointer(A.aUV, 2, gl.FLOAT, false, 0, 0);
 
-    if (m.i) {
+    if (count) {
+      instancing.drawArraysInstancedANGLE(gl.TRIANGLES,0,m.count,count);
+    } else if (m.i) {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i);
       gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
     } else {
@@ -486,7 +553,7 @@ export function createRenderer(canvas) {
     }
   }
 
-  return { gl, U, mesh, draw, resize, program: prog };
+  return { gl, U, mesh, draw, instances, resize, beginScenery, endScenery, program: prog };
 }
 
 export const blank = () => ({ p: [], n: [], c: [], uv: [] });

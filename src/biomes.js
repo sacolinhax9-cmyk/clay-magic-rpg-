@@ -1,4 +1,4 @@
-import { bell, peak, tuft, summitArch, kilnCrown, moldCuff } from './biome-decoration.js';
+import { bell, peak, tuft, summitArch, kilnCrown, moldCuff, sunHalo } from './biome-decoration.js';
 import { branch, ellipsoid } from './scenery.js';
 import { crystal, tri } from './gl.js';
 import { TAU, clamp, color, mix, smooth } from './math.js';
@@ -186,6 +186,9 @@ function buildGiantClayHand(b, x, z, H, scale, yaw, hex = '7c6d7e') {
     const mz = mix(bz, tz, 0.44) - 0.15;
     branch(b, local(bx, by, bz), local(mx, my, mz), rad * scale, rad * 0.84 * scale, hex, 7);
     branch(b, local(mx, my, mz), local(tx, ty, tz), rad * 0.82 * scale, rad * 0.55 * scale, hex, 7);
+    const width=rad*scale;
+    ellipsoid(b,...local(mx,my,mz),width*.87,width*.96,width*.87,hex,yaw,8,5);
+    ellipsoid(b,...local(tx,ty,tz),width*.59,width*.68,width*.59,hex,yaw,8,5);
   }
 }
 
@@ -236,6 +239,7 @@ function buildFloatingObelisk(b, x, z, H, scale, obstacles) {
   branch(b, [x, y + 3.7 * scale, z], [x, y + 5.7 * scale, z], 0.54 * scale, 0.4 * scale, 'c98d63', 6);
   crystal(b, x, y + 5.8 * scale, z, 0.52 * scale, 'd7a4ff');
   branch(b, [x, y + 6.4 * scale, z], [x, y + 8.1 * scale, z], 0.38 * scale, 0.05 * scale, 'cf9871', 6);
+  if (scale>=1.55) sunHalo(b,x,y,z,scale);
   if (obstacles) obstacles.push([x, z, 0.95 * scale, 'obelisk']);
 }
 

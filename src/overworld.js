@@ -1,3 +1,5 @@
+import { trailMargins } from './trail-art.js';
+import { decoratePost } from './inner-monuments.js';
 import { createNorth } from './north.js';
 import { branch, ellipsoid } from './scenery.js';
 import { blank, crystal, tri, triCols } from './gl.js';
@@ -135,8 +137,7 @@ const grass = color('62a653');
 export function createOverworld(renderer, H, obstacles) {
   const north = createNorth(renderer,H);
   const chunks = new Map();
-  const horizon = blank();
-  horizon.scenery = true;
+  const horizons = [];
   const rng = createRng(29913);
   const CHUNK_SIZE = 28;
   const outerStep = 2.0;
@@ -304,6 +305,7 @@ export function createOverworld(renderer, H, obstacles) {
     if (Math.abs(x) === 4.4 && z === -27.2) return;
     const y = H(x, z);
     const b = chunk(x, z);
+    if (decoratePost(b,x,y,z,size,hex)) return;
     for (const t of [.12,.82]) {
       ellipsoid(b,x,y+t*size,z,.39,.1,.39,t<.5?'746173':hex,0,8,4);
     }
@@ -367,10 +369,12 @@ export function createOverworld(renderer, H, obstacles) {
   }
 
   // 4. Outer Biome Landmarks, Fast-Travel Kilns & Boss Arena Rings (declarative per biome!)
-  const landmarkCtx = { chunk, horizon, H, obstacles, rng };
+  const landmarkCtx = { chunk, H, obstacles, rng };
   for (const biome of BIOME_DEFS) {
     if (typeof biome.buildLandmarks === 'function') {
-      biome.buildLandmarks(landmarkCtx);
+      const horizon = {...blank(), scenery:true};
+      biome.buildLandmarks({...landmarkCtx,horizon});
+      if(horizon.p.length) horizons.push({b:horizon,x:biome.x,z:biome.z,landmark:true});
     }
   }
 
@@ -419,6 +423,8 @@ export function createOverworld(renderer, H, obstacles) {
     });
   }
 
+  trailMargins(getAllTrails(),chunk,H,regionAt,REGIONS);
+
   // 6. Original engraved Arena do Golem ring (Beta 0.36)
   const ring = blank();
   ring.scenery = true;
@@ -439,11 +445,11 @@ export function createOverworld(renderer, H, obstacles) {
     tri(ring, q, s, r, c);
   }
   const ringMesh = renderer.mesh(ring);
-  const horizonMesh = renderer.mesh(horizon);
+
   // Keep remote chunks packed on CPU until the existing view test admits them.
-  const baked = [...chunks.values()].map(({ b, x, z }) => {
+  const baked = [...chunks.values(), ...horizons].map(({ b, x, z, landmark }) => {
     for (const key of ['p', 'n', 'c', 'uv']) b[key] = new Float32Array(b[key]);
-    return { data: b, count: b.p.length / 3, mesh: null, x, z };
+    return { data: b, count: b.p.length / 3, mesh: null, x, z, landmark };
   });
   chunks.clear();
 
@@ -460,16 +466,16 @@ export function createOverworld(renderer, H, obstacles) {
     draw(x, z) {
       north.draw(x,z);
       if (Math.hypot(x, z + 27) < 36) renderer.draw(ringMesh, identity, {});
-      // Distant landmarks always draw so the volcano, giant mushrooms, obelisks, peaks & abyss hands loom on the horizon
-      if (horizonMesh.count) renderer.draw(horizonMesh, identity, {});
+      // Each skyline spans a whole region. Only skip it when completely
+      // behind the viewer. Nearby terrain retains its original range.
       const maxR2 = 76 * 76;
       for (const c of baked) {
         const dx = c.x - x;
         const dz = c.z - z;
         const d2 = dx * dx + dz * dz;
-        if (d2 > maxR2) continue;
+        if (!c.landmark && d2 > maxR2) continue;
         // Frustum cull chunks well behind the camera (chunk half-diagonal ~20m)
-        if (hasViewDir && d2 > 26 * 26 && dx * viewFx + dz * viewFz < -24) continue;
+        if (hasViewDir && d2 > 26 * 26 && dx * viewFx + dz * viewFz < (c.landmark ? -105 : -24)) continue;
         if (!c.mesh) {
           c.mesh = renderer.mesh(c.data);
           c.data = null;
@@ -479,6 +485,6 @@ export function createOverworld(renderer, H, obstacles) {
     },
     chunkCount: baked.length,
     vertexCount:
-      baked.reduce((sum, c) => sum + c.count, (ringMesh.count || 0) + (horizonMesh.count || 0)),
+      baked.reduce((sum, c) => sum + c.count, (ringMesh.count || 0)),
   };
 }

@@ -34,3 +34,43 @@ test('scenery preserves placement and uploads visible chunks only once', () => {
   }
   assert.equal(uploads - start, overworld.chunkCount);
 });
+
+test('grove LOD shares meshes, keeps transforms and supports non-instanced WebGL', async () => {
+  const {createGrove} = await import('../src/grove.js');
+  const meshes = [], draws = [];
+  const renderer = {
+    mesh(data) {
+      for (const key of ['p','n','uv','c']) assert.ok(data[key].every(Number.isFinite));
+      const count = data.p.length / 3;
+      assert.equal(data.n.length, count * 3);
+      assert.equal(data.uv.length, count * 2);
+      const mesh = { count };
+      meshes.push(mesh);
+      return mesh;
+    },
+    instances(mesh, matrices) {
+      draws.push([mesh, matrices.map(m=>Array.from(m))]);
+    },
+    draw(mesh,matrix) { draws.push([mesh,[Array.from(matrix)]]); },
+  };
+  for (const [type,n] of [['tree',3],['rock',2],['fern',1]]) {
+    for (let variant=0;variant<n;variant++) {
+      const grove=createGrove(renderer);
+      grove.add(type,0,1,0,1,variant);
+      grove.add(type,0,1,1,1.5,variant);
+      const start=meshes.length;
+      for(const x of [0,9,12,22,0]) grove.draw(x,0);
+      const [near,medium,far]=meshes.slice(start);
+      assert.equal(meshes.length-start,3);
+      assert.ok(near.count>=medium.count && medium.count>=far.count);
+      const [mesh,transforms]=draws.at(-1);
+      assert.equal(mesh,near);
+      assert.equal(transforms.length,2);
+      const instanced=renderer.instances;
+      renderer.instances=null;
+      grove.draw(0,0);
+      assert.deepEqual(draws.slice(-2).map(d=>d[1][0]),transforms);
+      renderer.instances=instanced;
+    }
+  }
+});
