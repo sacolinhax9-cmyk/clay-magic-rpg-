@@ -1,4 +1,5 @@
-import { branch, crystal, ellipsoid, tri } from './gl.js';
+import { branch, ellipsoid } from './scenery.js';
+import { crystal, tri } from './gl.js';
 import { TAU, clamp, color, mix, smooth } from './math.js';
 
 /**
@@ -143,6 +144,11 @@ function buildArenaRing(b, cx, cz, radius, H, primaryHex, accentHex, segments = 
       const pz = cz + Math.cos(ang) * r;
       return [px, H(px, pz) + 0.055, pz];
     };
+    if (i%8===0) {
+      const [x,y,z]=pt(a0,radius+.5);
+      ellipsoid(b,x,y,z,.32,.12,.32,primaryHex,a0,7,4);
+      ellipsoid(b,x,y+.1,z,.16,.06,.16,accentHex,a0,6,3);
+    }
     const col = i % 4 === 0 ? cAcc : cMain;
     const p = pt(a0, radius - 0.35);
     const q = pt(a0, radius + 0.18);
@@ -221,6 +227,10 @@ function buildFloatingObelisk(b, x, z, H, scale, obstacles) {
   const y = H(x, z);
   ellipsoid(b, x, y + 0.28 * scale, z, 1.15 * scale, 0.35 * scale, 1.15 * scale, '9b745a', 0, 8, 5);
   branch(b, [x, y + 0.35 * scale, z], [x, y + 2.6 * scale, z], 0.72 * scale, 0.58 * scale, 'c48559', 6);
+  for (const t of [.55,2.5,3.9,5.6]) {
+    const r=(.82-.06*t)*scale;
+    ellipsoid(b,x,y+t*scale,z,r,.14*scale,r,'f3bd69',0,8,4);
+  }
   crystal(b, x, y + 2.75 * scale, z, 0.65 * scale, 'c878ff');
   branch(b, [x, y + 3.7 * scale, z], [x, y + 5.7 * scale, z], 0.54 * scale, 0.4 * scale, 'c98d63', 6);
   crystal(b, x, y + 5.8 * scale, z, 0.52 * scale, 'd7a4ff');
@@ -263,6 +273,11 @@ function buildPorcelainArch(b, x, z, H, yaw, scale, obstacles) {
   const s = Math.sin(yaw);
   const pL = [x - c * 3.3 * scale, y, z - s * 3.3 * scale];
   const pR = [x + c * 3.3 * scale, y, z + s * 3.3 * scale];
+  for (const [px,,pz] of [pL,pR]) {
+    for (const h of [.35,3.9,4.4]) {
+      ellipsoid(b,px,y+h*scale,pz,.64*scale,.21*scale,.64*scale,h===3.9?'edba59':'648bb9',yaw,8,4);
+    }
+  }
   branch(b, pL, [pL[0], y + 4.4 * scale, pL[2]], 0.58 * scale, 0.44 * scale, 'e6eff7', 8);
   branch(b, pR, [pR[0], y + 4.4 * scale, pR[2]], 0.58 * scale, 0.44 * scale, 'e6eff7', 8);
   branch(b, [pL[0], y + 4.2 * scale, pL[2]], [x, y + 5.4 * scale, z], 0.4 * scale, 0.46 * scale, 'd5e5f2', 8);
@@ -367,9 +382,9 @@ export const BIOME_DEFS = [
     color: '#5ec9b8',
     kiln: { x: -96, z: 16 },
     palette: {
-      ground: '4c796b',
-      groundAlt: '3a6157',
-      trail: '918164',
+      ground: '276c66',
+      groundAlt: '174651',
+      trail: 'cca364',
       accent: '52d6c4',
     },
     atmosphere: {
@@ -503,9 +518,9 @@ export const BIOME_DEFS = [
     color: '#e59a5c',
     kiln: { x: 96, z: -12 },
     palette: {
-      ground: 'ca8652',
-      groundAlt: 'b06c41',
-      trail: 'e3bc86',
+      ground: 'd17b48',
+      groundAlt: 'a14a3d',
+      trail: 'f7ca87',
       accent: 'c67eff',
     },
     atmosphere: {
@@ -642,9 +657,9 @@ export const BIOME_DEFS = [
     color: '#7ed8ff',
     kiln: { x: -78, z: -78 },
     palette: {
-      ground: 'dce7f0',
-      groundAlt: 'bbd0e3',
-      trail: 'ebe0c6',
+      ground: 'd4eaf4',
+      groundAlt: '92aed6',
+      trail: 'd5a669',
       accent: '52e2ff',
     },
     atmosphere: {
@@ -783,9 +798,9 @@ export const BIOME_DEFS = [
     color: '#ff7338',
     kiln: { x: 8, z: -106 },
     palette: {
-      ground: '4a3f3d',
-      groundAlt: '342c2b',
-      trail: '6c5b54',
+      ground: '533439',
+      groundAlt: '272338',
+      trail: 'a96044',
       accent: 'ff7a24',
     },
     atmosphere: {
@@ -924,9 +939,9 @@ export const BIOME_DEFS = [
     color: '#c78cff',
     kiln: { x: 2, z: 102 },
     palette: {
-      ground: '4f4263',
-      groundAlt: '322645',
-      trail: '9473b8',
+      ground: '47346b',
+      groundAlt: '261d42',
+      trail: 'bb87c9',
       accent: 'd68cff',
     },
     atmosphere: {

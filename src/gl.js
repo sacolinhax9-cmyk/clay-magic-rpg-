@@ -232,7 +232,7 @@ precision mediump float;
 varying mediump vec3 vN, vW, vColor, vLocal;
 varying mediump vec2 vUV;
 uniform sampler2D uTex;
-uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha, uJelly;
+uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha, uJelly, uFinish;
 uniform vec3 uEye, uTint, uFogColor;
 uniform vec2 uMageLegClip;
 
@@ -276,6 +276,31 @@ void main() {
 
   vec3 lit = base * (amb + difK * diffuse + fill + clay) + vec3(0.08, 0.065, 0.04) * rim;
   vec3 col = mix(lit, base * 1.32, emitPop * 0.78) + base * uGlow;
+  // Matte clay. The five biome bosses use local coordinates so marks follow
+  // the animated pieces. Preserve emissive details and damage feedback.
+  if (uFinish > .5) {
+    vec3 p = uFinish > 1.5 ? vLocal * 2.0 : vW;
+    float material = uFinish > 1.5 ? 1.0 : vUV.x;
+    float nearFade = 1.0 - smoothstep(3.0, 13.0, distance(vW,uEye));
+    float warmth = .045*n.y;
+    vec3 wash = vec3(warmth,.012,-warmth);
+    if (material < .5) {
+      wash += .037*sin(p.x*1.6+p.z*.85)*sin(p.z*2.15-p.x*.65);
+    } else if (material > 2.5) {
+      wash -= vec3(.15,.19,.22)*smoothstep(.35,1.,sin((p.x+p.z)*32.+sin(p.y*5.)));
+    } else if (material > 1.5) {
+      wash += vec3(.08,.045,-.035)*n.y;
+    } else {
+      wash += .038*sin(p.y*14.+p.x*2.+p.z*1.5);
+    }
+    if (nearFade > .01) {
+      vec2 uv = vec2(p.x+.57*p.y,p.z+.87*p.y)*1.65;
+      vec2 stamp = fract(uv+.15*sin(uv.yx*1.7))-.5;
+      float radius = length(stamp*vec2(1.25,.86));
+      wash += nearFade*.023*(1.-smoothstep(.18,.42,radius))*sin(radius*86.);
+    }
+    col += base*wash*(1.-emitPop);
+  }
   if (uJelly > .5) {
     vec3 V=normalize(uEye-vW);
     vec3 h=normalize(V+normalize(vec3(-.55,1.,.45)));
@@ -345,7 +370,7 @@ export function createRenderer(canvas) {
   for (const k of [
     'uVP', 'uModel', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
     'uTex', 'uTextured', 'uShadow', 'uGlow',
-    'uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uMageLegClip', 'uTitanSkin', 'uTitanBones[0]',
+    'uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uFinish', 'uMageLegClip', 'uTitanSkin', 'uTitanBones[0]',
   ]) {
     U[k] = gl.getUniformLocation(prog, k);
   }
@@ -361,6 +386,7 @@ export function createRenderer(canvas) {
 
   function mesh(data, indices) {
     const m = {
+      scenery: !!data.scenery,
       p: makeBuffer(data.p),
       n: makeBuffer(data.n),
       c: makeBuffer(data.c),
@@ -378,8 +404,14 @@ export function createRenderer(canvas) {
     return m;
   }
 
+  let lastFinish = 0;
   let lastMageLegClip = null, lastTitanSkin=false;
   function draw(m, matrix, opts = {}) {
+    const finish = m.scenery ? 1 : opts.clayBoss ? 2 : 0;
+    if (lastFinish !== finish) {
+      gl.uniform1f(U.uFinish, finish);
+      lastFinish = finish;
+    }
     const clip = opts.mageLegClip ?? null;
     if (clip !== lastMageLegClip) {
       gl.uniform2f(U.uMageLegClip, clip ?? 0, clip === null ? 0 : 1);

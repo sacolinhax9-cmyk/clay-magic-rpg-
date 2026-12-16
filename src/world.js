@@ -1,5 +1,6 @@
+import { branch, ellipsoid } from './scenery.js';
 import { PI, TAU, clamp, color, createRng, mix } from './math.js';
-import { blank, branch, crystal, discRing, ellipsoid, tri, vertex } from './gl.js';
+import { blank, crystal, discRing, ellipsoid as sphere, triCols, vertex } from './gl.js';
 
 import { createOverworld, EXPLORE_LIMIT, outerHeight, outerTrail } from './overworld.js?v=029';
 
@@ -34,10 +35,17 @@ export function createWorld(renderer) {
   const shadows = [];
   const platforms = [];
   const world = blank();
+  world.scenery = true;
 
   // 1. Terrain mesh (54x54 rolling clay tiles)
-  const dirtCol = color('c4a473');
-  const grassCol = color('729b59');
+  const dirtCol = color('e6ad70');
+  const grassCol = color('62a653');
+  function meadow([x,,z]) {
+    const edge = Math.min(pathDist(x,z)-1, Math.hypot(x,z+10.6)-3.3, Math.hypot(x,z-.5)-2.6);
+    const a = clamp(edge + .12*Math.sin(3*x+z),0,1);
+    const shade = .97+.04*Math.sin(x*1.7+z*.84)-.1*Math.sin(a*PI);
+    return grassCol.map((v,i)=>mix(dirtCol[i],v,a)*shade);
+  }
   for (let i = -27; i < 27; i++) {
     for (let j = -27; j < 27; j++) {
       const x = i * 0.75;
@@ -46,21 +54,11 @@ export function createWorld(renderer) {
       const q = [x + 0.75, H(x + 0.75, z), z];
       const r = [x + 0.75, H(x + 0.75, z + 0.75), z + 0.75];
       const s = [x, H(x, z + 0.75), z + 0.75];
-      const t = pathDist(x + 0.375, z + 0.375);
-      // Warm clay clearing around central altar & boss arena
-      const arenaDist = Math.hypot(x + 0.375, z + 10.6);
-      const centerDist = Math.hypot(x + 0.375, z - 0.5);
-      let a = clamp((t - 1.05) / 0.65, 0, 1);
-      if (arenaDist < 4.3) a = Math.min(a, clamp((arenaDist - 3.3) / 1.0, 0, 1));
-      if (centerDist < 3.6) a = Math.min(a, clamp((centerDist - 2.6) / 1.0, 0, 1));
-      const variation = rnd(0.96, 1.04);
-      const base = [
-        mix(dirtCol[0], grassCol[0], a) * variation,
-        mix(dirtCol[1], grassCol[1], a) * variation,
-        mix(dirtCol[2], grassCol[2], a) * variation,
-      ];
-      tri(world, p, s, q, base, [0, 1, 0], [0, 1, 0], [0, 1, 0]);
-      tri(world, q, s, r, base, [0, 1, 0], [0, 1, 0], [0, 1, 0]);
+      rnd(0.96, 1.04); // Keep the original placement sequence.
+      const up = [0,1,0];
+      const cp = meadow(p), cq = meadow(q), cr = meadow(r), cs = meadow(s);
+      triCols(world,p,s,q,cp,cs,cq,up,up,up);
+      triCols(world,q,s,r,cq,cs,cr,up,up,up);
     }
   }
 
@@ -126,16 +124,20 @@ export function createWorld(renderer) {
     obstacles.push([x, z, k * 0.43, 'tree']);
     shadows.push([x, z, k * 1.2]);
     const lean = rnd(-0.35, 0.35) * k;
-    branch(world, [x, y, z], [x + lean, y + 2.15 * k, z], 0.36 * k, 0.2 * k, '896143');
+    branch(world, [x, y, z], [x + lean, y + 2.15 * k, z], 0.36 * k, 0.2 * k, '754138');
     ellipsoid(world, x, y + 0.17 * k, z, 0.53 * k, 0.28 * k, 0.5 * k, '886347');
-    const cols = ['497d53', '5b935b', '77a660', '93b76a'];
+    for (let j=0;j<4;j++) {
+      const t=j*TAU/4+lean;
+      branch(world,[x,y+.64*k,z],[x+.68*k*Math.cos(t),y-.05*k,z+.68*k*Math.sin(t)],.17*k,.045*k,'754138',6);
+    }
+    const cols = ['256853', '408653', '79a744', 'bad65f'];
     for (let j = 0; j < 5; j++) {
       const ang = (j * TAU) / 5;
       const cx = x + Math.cos(ang) * 0.58 * k + lean;
       const cz = z + Math.sin(ang) * 0.58 * k;
       ellipsoid(world, cx, y + 2.15 * k + rnd(-0.15, 0.25) * k, cz, 0.86 * k, 0.72 * k, 0.83 * k, cols[j % 4], ang);
     }
-    ellipsoid(world, x + lean, y + 2.85 * k, z, 0.92 * k, 0.85 * k, 0.89 * k, '7ba761');
+    ellipsoid(world, x + lean, y + 2.85 * k, z, 0.92 * k, 0.85 * k, 0.89 * k, '96c84e');
     for (let j = 0; j < 3; j++) {
       const a = (j * TAU) / 3;
       branch(
@@ -144,7 +146,7 @@ export function createWorld(renderer) {
         [x + Math.cos(a) * 0.72 * k, y + 1.97 * k, z + Math.sin(a) * 0.72 * k],
         0.15 * k,
         0.065 * k,
-        '896143'
+        '754138'
       );
     }
   }
@@ -159,10 +161,10 @@ export function createWorld(renderer) {
       ellipsoid(
         world,
         x + Math.cos(a) * rr,
-        y + 1.04 * k,
+        y + 1.055 * k,
         z + Math.sin(a) * rr,
         0.085 * k,
-        0.038 * k,
+        0.053 * k,
         0.08 * k,
         'ffe3b6',
         a,
@@ -295,7 +297,7 @@ export function createWorld(renderer) {
 
   // Portal energy disc
   const portalData = blank();
-  ellipsoid(portalData, 0, 0, 0, 1, 1, 1, 'a57bdc', 0, 24, 14, 0.02);
+  sphere(portalData, 0, 0, 0, 1, 1, 1, 'a57bdc', 0, 24, 14, 0.02);
   const portalMesh = renderer.mesh(portalData);
 
   // Ground telegraph / lock-on / shockwave rings
@@ -309,7 +311,7 @@ export function createWorld(renderer) {
 
   // Raw clay drop nugget mesh
   const clayDropData = blank();
-  ellipsoid(clayDropData, 0, 0, 0, 0.18, 0.14, 0.18, 'e59a5c', 0, 10, 7, 0.08);
+  sphere(clayDropData, 0, 0, 0, 0.18, 0.14, 0.18, 'e59a5c', 0, 10, 7, 0.08);
   const clayDropMesh = renderer.mesh(clayDropData);
 
   // Compute exact world positions of the 8 Arcane Fragments

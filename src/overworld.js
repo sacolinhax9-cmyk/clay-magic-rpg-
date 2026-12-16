@@ -1,4 +1,5 @@
-import { blank, branch, crystal, ellipsoid, tri, triCols } from './gl.js';
+import { branch, ellipsoid } from './scenery.js';
+import { blank, crystal, tri, triCols } from './gl.js';
 import { color, createRng, identity, mix, smooth, TAU } from './math.js';
 import {
   BIOME_DEFS,
@@ -128,14 +129,15 @@ export function outerHeight(x, z) {
   return inner * (1 - weight) + biomeH;
 }
 
-const grass = color('729b59');
+const grass = color('62a653');
 
 export function createOverworld(renderer, H, obstacles) {
   const chunks = new Map();
   const horizon = blank();
+  horizon.scenery = true;
   const rng = createRng(29913);
   const CHUNK_SIZE = 28;
-  const outerStep = 4.0;
+  const outerStep = 2.0;
   const worldSpan = Math.ceil((EXPLORE_LIMIT + 16) / outerStep) * outerStep;
 
   const chunk = (x, z) => {
@@ -144,7 +146,7 @@ export function createOverworld(renderer, H, obstacles) {
     const key = i + ':' + j;
     if (!chunks.has(key)) {
       chunks.set(key, {
-        b: blank(),
+        b: { ...blank(), scenery: true },
         x: (i + 0.5) * CHUNK_SIZE - worldSpan,
         z: (j + 0.5) * CHUNK_SIZE - worldSpan,
       });
@@ -154,20 +156,20 @@ export function createOverworld(renderer, H, obstacles) {
 
   const innerPalettes = {
     arena: color('9a9676'),
-    ruins: color('9b8aa4'),
-    woods: color('719b65'),
-    ridge: color('a3a762'),
-    core: color('729b59'),
+    ruins: color('806ca0'),
+    woods: color('44915e'),
+    ridge: color('c1ad54'),
+    core: color('62a653'),
   };
   const biomeColors = new Map();
   for (const b of BIOME_DEFS) {
     biomeColors.set(b.id, {
       ground: color(b.palette.ground),
       groundAlt: color(b.palette.groundAlt || b.palette.ground),
-      trail: color(b.palette.trail || 'cfaa76'),
+      trail: color(b.palette.trail || 'e6ad70'),
     });
   }
-  const clayRoad = color('cfaa76');
+  const clayRoad = color('e6ad70');
   const creekCol = color('779d9b');
 
   function sampleTerrainColor(mx, mz, jitter = 1) {
@@ -223,14 +225,19 @@ export function createOverworld(renderer, H, obstacles) {
       const ar = b.r || 8.5;
       arenaClear = Math.max(arenaClear, 1 - smooth(ar - 1.2, ar + 1.0, ad));
     }
-    const road = Math.max(1 - smooth(0.95, 2.5, d), arenaClear * 0.62);
+    const road = Math.max(1 - smooth(0.95, 2.5, d), arenaClear * 0.43);
     return [0, 1, 2].map((k) => v * mix(soil[k], trailCol[k], road));
   }
 
   // Deterministic subtle clay grain variation per vertex coordinate (seamless across adjacent quads)
+  const colors = new Map();
   const vertexCol = (vx, vz) => {
+    const key = vx + ':' + vz;
+    if (colors.has(key)) return colors.get(key);
     const grain = 0.97 + 0.06 * (0.5 + 0.5 * Math.sin(vx * 1.7 + vz * 2.3));
-    return sampleTerrainColor(vx, vz, grain);
+    const paint = sampleTerrainColor(vx, vz, grain);
+    colors.set(key, paint);
+    return paint;
   };
 
   // 1. Inner-ring high-res clay terrain ([-36, +36] @ 1.5m step, skipping core [-20.25, +20.25])
@@ -257,7 +264,7 @@ export function createOverworld(renderer, H, obstacles) {
     }
   }
 
-  // 2. Outer multi-biome terrain ([-worldSpan, +worldSpan] @ 3.0m step, smooth per-vertex clay gradients)
+  // 2. Outer multi-biome terrain ([-worldSpan, +worldSpan] @ 2.0m step, smooth per-vertex clay gradients)
   const outerCount = Math.round((worldSpan * 2) / outerStep);
   for (let i = 0; i < outerCount; i++) {
     for (let j = 0; j < outerCount; j++) {
@@ -280,6 +287,8 @@ export function createOverworld(renderer, H, obstacles) {
     }
   }
 
+  colors.clear();
+
   function rock(x, z, k = 0.8, hex = '9c927b', block = false) {
     const b = chunk(x, z);
     const y = H(x, z);
@@ -290,6 +299,9 @@ export function createOverworld(renderer, H, obstacles) {
   function post(x, z, size, hex) {
     const y = H(x, z);
     const b = chunk(x, z);
+    for (const t of [.12,.82]) {
+      ellipsoid(b,x,y+t*size,z,.39,.1,.39,t<.5?'746173':hex,0,8,4);
+    }
     branch(b, [x, y, z], [x, y + size, z], 0.35, 0.26, 'a49986', 8);
     ellipsoid(b, x, y + size, z, 0.45, 0.16, 0.45, 'c4b29b', 0, 8, 5);
     crystal(b, x, y + size + 0.09, z, 0.33, hex);
@@ -318,7 +330,7 @@ export function createOverworld(renderer, H, obstacles) {
           0.94 * k,
           0.83 * k,
           0.94 * k,
-          ['53835d', '6b9e64', '8bae70'][l],
+          ['317766', '599e59', '9cc85a'][l],
           a,
           9,
           6
@@ -405,6 +417,7 @@ export function createOverworld(renderer, H, obstacles) {
 
   // 6. Original engraved Arena do Golem ring (Beta 0.36)
   const ring = blank();
+  ring.scenery = true;
   for (let i = 0; i < 60; i++) {
     const a = (i * TAU) / 60;
     const b = ((i + 1) * TAU) / 60;
@@ -413,7 +426,7 @@ export function createOverworld(renderer, H, obstacles) {
       const pz = -27 + Math.cos(t) * r;
       return [px, H(px, pz) + 0.035, pz];
     };
-    const c = color(i % 5 ? 'b79062' : 'e4c59b');
+    const c = color(i % 5 ? '905537' : 'ffda86');
     const p = at(a, 4.67);
     const q = at(a, 4.87);
     const r = at(b, 4.87);
@@ -423,7 +436,12 @@ export function createOverworld(renderer, H, obstacles) {
   }
   const ringMesh = renderer.mesh(ring);
   const horizonMesh = renderer.mesh(horizon);
-  const baked = [...chunks.values()].map(({ b, x, z }) => ({ mesh: renderer.mesh(b), x, z }));
+  // Keep remote chunks packed on CPU until the existing view test admits them.
+  const baked = [...chunks.values()].map(({ b, x, z }) => {
+    for (const key of ['p', 'n', 'c', 'uv']) b[key] = new Float32Array(b[key]);
+    return { data: b, count: b.p.length / 3, mesh: null, x, z };
+  });
+  chunks.clear();
 
   let viewFx = 0;
   let viewFz = 0;
@@ -447,11 +465,15 @@ export function createOverworld(renderer, H, obstacles) {
         if (d2 > maxR2) continue;
         // Frustum cull chunks well behind the camera (chunk half-diagonal ~20m)
         if (hasViewDir && d2 > 26 * 26 && dx * viewFx + dz * viewFz < -24) continue;
+        if (!c.mesh) {
+          c.mesh = renderer.mesh(c.data);
+          c.data = null;
+        }
         renderer.draw(c.mesh, identity, {});
       }
     },
     chunkCount: baked.length,
     vertexCount:
-      baked.reduce((sum, c) => sum + (c.mesh.count || 0), (ringMesh.count || 0) + (horizonMesh.count || 0)),
+      baked.reduce((sum, c) => sum + c.count, (ringMesh.count || 0) + (horizonMesh.count || 0)),
   };
 }

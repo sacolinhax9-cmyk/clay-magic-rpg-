@@ -1,0 +1,36 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createWorld } from '../src/world.js';
+
+test('scenery preserves placement and uploads visible chunks only once', () => {
+  let uploads = 0;
+  const world = createWorld({
+    mesh(data) {
+      uploads++;
+      const count = data.p.length / 3;
+      assert.equal(data.n.length, count * 3);
+      assert.equal(data.uv.length, count * 2);
+      assert.equal(data.c.length, count * 3);
+      for (const values of [data.p, data.n, data.c, data.uv]) {
+        assert.ok(values.every(Number.isFinite));
+      }
+      return { count };
+    },
+    draw() {},
+  });
+  const { obstacles, platforms, fragments, overworld } = world;
+  // Geometry-independent placement snapshot from main 4f15824.
+  assert.equal(createHash('sha256').update(JSON.stringify({ obstacles, platforms, fragments })).digest('hex'),
+    'bf4142a35def8b0a320ca593c6a2a7e3d07316445028a511efb0516b81213081');
+  const start = uploads;
+  overworld.draw(0, 0);
+  assert.ok(uploads > start && uploads - start < overworld.chunkCount);
+  const first = uploads;
+  overworld.draw(0, 0);
+  assert.equal(uploads, first);
+  for (let x = -216; x <= 216; x += 72) {
+    for (let z = -216; z <= 216; z += 72) overworld.draw(x, z);
+  }
+  assert.equal(uploads - start, overworld.chunkCount);
+});

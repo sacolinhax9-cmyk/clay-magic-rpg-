@@ -346,6 +346,7 @@ export function drawArticulatedEnemy(renderer, rig, e, time) {
     renderer.draw(part.mesh, mul(rootMat, localMat), {
       player: 0,
       textured: useTex,
+      clayBoss: e.biomeBoss && !e.hitFlash && ['matriarca','escriba','imperatriz','fornalha','artesao'].includes(e.meshKey),
       tint:
         e.hitFlash > 0
           ? [1.0, 0.92, 0.8]
