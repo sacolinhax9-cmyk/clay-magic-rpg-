@@ -1,3 +1,4 @@
+import {atlasGLSL} from './atlas.js';
 import { TAU } from './math.js';
 import { getAllShelters } from './overworld.js?v=029';
 
@@ -171,13 +172,14 @@ export function createEnemyAuraVFX(renderer) {
   const gl = renderer.gl;
 
   const VS = `
+  ${atlasGLSL}
   attribute vec3 aPos;
   attribute vec4 aCol;
   uniform mat4 uVP;
   varying mediump vec4 vCol;
   void main() {
     vCol = aCol;
-    gl_Position = uVP * vec4(aPos, 1.0);
+    gl_Position = uVP * vec4(atlas(aPos), 1.0);
   }`;
 
   const FS = `

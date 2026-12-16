@@ -92,6 +92,9 @@ function staffAt(progress,release,fire,end){
 // Preserve player physics. releaseAt is action progress, not seconds.
 export function applyHeroStaffClip(p,time,id,progress,hero,releaseAt){
  if(!heroes.has(hero))return p;
+ // Keep the locomotion underlay. The Nexus renderer supplies each spell's
+ // own arm and torso curves instead of stacking a generic release on them.
+ if(hero==='nexus'&&skills.has(id))id=null;
  if(id==='melee'||skills.has(id)){
   const clip=id==='melee'?'strike':'cast',[end,fire]=timing[hero][clip];
   const t=staffAt(progress,releaseAt??(id==='melee'?MELEE_CONTACT:0),fire,end);

@@ -1,3 +1,4 @@
+import {atlasHeight} from './atlas.js';
 import { createCuttablePillars } from './cuttable-pillars.js?v=terra12';
 import { createBushes } from './bushes.js?v=terra11';
 import { branch, ellipsoid } from './scenery.js';
@@ -24,7 +25,7 @@ export const FRAGMENT_DEFS = [
 ];
 
 export function H(x, z) {
-  return 0.10 * Math.sin(x * 0.42) * Math.sin(z * 0.38) + 0.04 * Math.cos(z * 0.68 + x * 0.22) + outerHeight(x,z);
+  return atlasHeight(x,z) ?? (0.10 * Math.sin(x * 0.42) * Math.sin(z * 0.38) + 0.04 * Math.cos(z * 0.68 + x * 0.22) + outerHeight(x,z));
 }
 
 export function pathDist(x, z) {
@@ -47,6 +48,7 @@ export function createWorld(renderer) {
   const world = blank();
   world.scenery = true;
 
+  const useAtlas=atlasHeight(0,0)!==undefined;
   // 1. Terrain mesh (54x54 rolling clay tiles)
   const dirtCol = color('e6ad70');
   const grassCol = color('62a653');
@@ -60,6 +62,7 @@ export function createWorld(renderer) {
     for (let j = -27; j < 27; j++) {
       const x = i * 0.75;
       const z = j * 0.75;
+      if(useAtlas){rnd(.96,1.04);continue;}
       const p = [x, H(x, z), z];
       const q = [x + 0.75, H(x + 0.75, z), z];
       const r = [x + 0.75, H(x + 0.75, z + 0.75), z + 0.75];

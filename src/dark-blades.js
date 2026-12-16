@@ -1,3 +1,4 @@
+import {atlasGLSL} from './atlas.js';
 import { PI, TAU, clamp, mix, smooth } from './math.js';
 import { H } from './world.js?v=029';
 import { sfx } from './audio.js';
@@ -458,7 +459,7 @@ export function createDarkBladesVFX(renderer) {
   const program = gl.createProgram();
   const vs = compile(
     gl.VERTEX_SHADER,
-    'attribute vec3 xyz; attribute vec4 rgba; uniform mat4 vp; varying mediump vec4 c; void main(){ c = rgba; gl_Position = vp * vec4(xyz, 1.0); }'
+    atlasGLSL+'attribute vec3 xyz; attribute vec4 rgba; uniform mat4 vp; varying mediump vec4 c; void main(){ c = rgba; gl_Position = vp * vec4(atlas(xyz), 1.0); }'
   );
   const fs = compile(
     gl.FRAGMENT_SHADER,

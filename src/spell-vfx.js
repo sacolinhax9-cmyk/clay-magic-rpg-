@@ -1,3 +1,4 @@
+import {atlasGLSL} from './atlas.js';
 import { clamp, mix, smooth, TAU } from './math.js';
 import { H } from './world.js?v=029';
 
@@ -18,7 +19,7 @@ export function createSpellVFX(renderer, lowQuality=false){
     return sh;
   }
   const v=shader(gl.VERTEX_SHADER,
-    'attribute vec3 xyz; attribute vec4 rgba; uniform mat4 vp; varying mediump vec4 c; void main(){c=rgba; gl_Position=vp*vec4(xyz,1.);}');
+    atlasGLSL+'attribute vec3 xyz; attribute vec4 rgba; uniform mat4 vp; varying mediump vec4 c; void main(){c=rgba; gl_Position=vp*vec4(atlas(xyz),1.);}');
   const f=shader(gl.FRAGMENT_SHADER,
     'precision mediump float;varying mediump vec4 c; void main(){gl_FragColor=vec4(c.rgb,c.a); }');
   const program=gl.createProgram();gl.attachShader(program,v);gl.attachShader(program,f);gl.linkProgram(program);

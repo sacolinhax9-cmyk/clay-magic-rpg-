@@ -1,3 +1,4 @@
+import {atlasHeight} from './atlas.js';
 import { createNorth } from './north.js?v=terra12';
 import { branch, ellipsoid } from './scenery.js';
 import { blank, crystal, tri, triCols } from './gl.js';
@@ -244,7 +245,8 @@ export function createOverworld(renderer, H, obstacles, addBush, cuttablePillars
 
   // 1. Inner-ring high-res clay terrain ([-36, +36] @ 1.5m step, skipping core [-20.25, +20.25])
   const INNER_SPAN = 36.0;
-  const innerCount = Math.round((INNER_SPAN * 2) / 1.5);
+  const useAtlas=atlasHeight(0,0)!==undefined;
+  const innerCount = useAtlas?0:Math.round((INNER_SPAN * 2) / 1.5);
   for (let i = 0; i < innerCount; i++) {
     for (let j = 0; j < innerCount; j++) {
       const x = -INNER_SPAN + i * 1.5;
@@ -274,7 +276,7 @@ export function createOverworld(renderer, H, obstacles, addBush, cuttablePillars
       const z = -worldSpan + j * outerStep;
       const mx = x + outerStep * 0.5;
       const mz = z + outerStep * 0.5;
-      if (Math.max(Math.abs(mx), Math.abs(mz)) < INNER_SPAN) continue;
+      if (Math.max(Math.abs(mx), Math.abs(mz)) < (useAtlas?216:INNER_SPAN)) continue;
       const cp = vertexCol(x, z);
       const cq = vertexCol(x + outerStep, z);
       const cr = vertexCol(x + outerStep, z + outerStep);

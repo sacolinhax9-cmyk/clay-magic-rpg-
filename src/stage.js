@@ -146,6 +146,8 @@ export function createStage(renderer, assets, cogumela, world, drawNexus, mageMo
     gl.clearColor(0.75, 0.87, 0.79, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
+    gl.uniform3f(U.uChart,0,0,0);
+    gl.uniform4f(U.uAtlasMist,0,0,0,0);
     gl.uniformMatrix4fv(U.uVP, false, vp);
     gl.uniform3fv(U.uEye, eye);
     gl.activeTexture(gl.TEXTURE0);

@@ -1,4 +1,4 @@
-import {HORIZON_CENTER_HEIGHT} from './gravity-optics.js?v=terra05';
+import {HORIZON_CENTER_HEIGHT,horizonStage} from './gravity-optics.js?v=terra05';
 import { METEOR_IMPACT_AT, METEOR_LIFE, METEOR_CORE, METEOR_WAVE_MAX, METEOR_WAVE_SECONDS, meteorWaveRadius } from './nexus-meteor.js';
 import { blank, ellipsoid } from './gl.js';
 import { clamp, mat, smooth, TAU } from './math.js';
@@ -19,9 +19,9 @@ export function createNexusEffectModel(renderer) {
   const core=renderer.mesh(geometry);
   return {
     drawField(f,time) {
-      const y=H(f.x,f.z), k=clamp(f.t/.35,0,1);
+      const y=H(f.x,f.z), k=f.id==='ultimate'?horizonStage(f).span*horizonStage(f).build/4.58:clamp(f.t/.35,0,1);
       const height=f.id==='ultimate'?3.55:f.id==='exile'?1.6:.80;
-      const r=(f.id==='ultimate'?.73:f.id==='spell'?.35:.18)*k;
+      const r=(f.id==='ultimate'?1.25:f.id==='spell'?.35:.18)*k;
       renderer.draw(core,mat(f.x,y+height,f.z,time,r),{unlit:1});
     },
   };
@@ -129,7 +129,7 @@ export function createNexus(world, enemies, progression, model, notify, onImpact
       if(world.collide(p.x+(x-p.x)*t,p.z+(z-p.z)*t,.035,p.y+1+(y-p.y-1)*t))return false;
     }
     f.captured.push({x:pr.x,z:pr.z,y:pr.y,color:pr.color,r:radius,damage:pr.damage,kind:pr.kind,
-      rotation:pr.rotation??0});
+      caughtAt:f.age,rotation:pr.rotation??0});
     pr.active=false;sfx.tone(175,420,.11,'sine',.1);return true;
   }
   function cast(id,p,dir,preferred){

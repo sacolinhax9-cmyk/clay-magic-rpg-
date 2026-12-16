@@ -71,6 +71,10 @@ export function createNexusKitFX(renderer,H,world) {
     if (t < impactAt) {
       const p = clamp(t/Math.max(.001,impactAt),0,1), flight = 1-p*p;
       const bx=x,bz=z,by=Math.max(y+2.16,(f.headY??y+1.6)+.32)+flight*12.8;
+      for(let i=0;i<4;i++){
+        const a=i*TAU/4+p*2.4,d=core*(1.5-.5*p);
+        light(ember,x+Math.cos(a)*d,y+.22,z+Math.sin(a)*d,.12,yellow,.5+.47*p,2.2);
+      }
       ring(x,y+.10,z,r,copper,.43+.22*p,.72);
       ring(x,y+.119,z,core*(.6+.4*p),yellow,.56+.34*p,.94);
       renderer.draw(body,matTRS(bx,by,bz,.92*Math.sin(TAU*p),.55+p*TAU*1.6,-.67*Math.cos(TAU*p),scale,scale,scale),{glow:.10});
@@ -91,6 +95,8 @@ export function createNexusKitFX(renderer,H,world) {
     const age=t-impactAt, wave=clamp(age/METEOR_WAVE_SECONDS,0,1);
     const radius=meteorWaveRadius(t,r,impactAt,core);
     const fade=1-smooth(.12,METEOR_WAVE_SECONDS+.12,age);
+    const flash=1-smooth(0,.22,age);
+    ring(x,y+.21,z,core*(1+.13*wave),[1,.94,.73],flash,1.4);
     ring(x,y+.14,z,radius,yellow,.94*fade,.95);
     ring(x,y+.19,z,radius*.94,copper,.9*fade,.88);
     ring(x,y+.1,z,radius*.76,AMBER,.38*fade,.6);
@@ -118,10 +124,17 @@ export function createNexusKitFX(renderer,H,world) {
   }
   function gravityDebris(f) {
     const enter=smooth(.04,.43,f.t), tail=1-smooth(f.life-.28,f.life,f.t);
-    if(enter*tail<.025)return;
-    const grains=compact?13:24;
+
+    const grains=compact?11:19;
+    // Condense a seed before release and again just before the damage event.
+    const seed=(1-smooth(.41,.55,f.t))*smooth(0,.4,f.t)+smooth(f.life-.32,f.life,f.t);
+    if(seed>.01){
+      light(bolt,f.x,H(f.x,f.z)+3.55,f.z,.23*seed,[1,.79,.49],seed);
+      ring(f.x,H(f.x,f.z)+3.55,f.z,.12+.64*(1-seed),LILAC,.85*seed,1,f.t*4,.62);
+    }
     // These are loose pieces of argila and plant fragments, never colliders
     // or quest objects; their animation unwinds without changing the map.
+    if(enter*tail<.025)return;
     for(let i=0;i<grains;i++){
       const seed=i*.61803398875, cycle=(f.t*(.39+(i%4)*.065)+seed)%1;
       const a=seed*TAU+cycle*(7.9+i%3)+f.t*3.6;
@@ -147,12 +160,12 @@ export function createNexusKitFX(renderer,H,world) {
     ring(x,y,z,.26+edge,[1,.77,.47],fade*.88,1.05,k*1.3);
     ring(x,y+.13,z,.12+edge*.82,LILAC,fade*.67,.96,1.2,k*.35);
     ring(x,ground+.19,z,.34+edge*.97,VIOLET,fade*.74,1.05);
-    const count=compact?38:68;
+    const count=compact?32:60;
     for(let i=0;i<count;i++){
       // Equal-area latitude and golden-angle azimuth cover the entire sphere;
       // several speed bands avoid all debris appearing as one hollow shell.
       const j=(i+.5)/count, h=1-2*j, cross=Math.sqrt(Math.max(0,1-h*h));
-      const a=2.39996323*i, c=Math.cos(a), s=Math.sin(a);
+      const a=2.39996323*i+.46*(1-rapid), c=Math.cos(a), s=Math.sin(a);
       const speed=.53+.45*((i*0.61803399)%1), run=(.22+edge*.90*speed);
       const px=x+c*cross*run,pz=z+s*cross*run;
       const py=Math.max(H(px,pz)+.09,y+h*run*.85-k*k*1.28);
@@ -165,6 +178,19 @@ export function createNexusKitFX(renderer,H,world) {
     if(!state) return;
     for(const burst of state.bursts??[])horizonBurst(burst);
     for(const field of state.fields ?? []) { if(field.id==='spell') meteor(field); else if(field.id==='ultimate') gravityDebris(field); }
+    // One traversal exists both on entry and after the portal has closed.
+    const trip=state.lastTraversal;
+    if(trip){
+      const t=clamp(trip.t/.35,0,1);
+      for(let i=0;i<7;i++){
+        const u=clamp(t*1.55-i*.09,0,1),s=Math.sin(Math.PI*u);
+        const x=trip.startX+(trip.endX-trip.startX)*u,z=trip.startZ+(trip.endZ-trip.startZ)*u;
+        light(ember,x,H(x,z)+.8+.31*s,z,.115*s,i%2?TEAL:LILAC,.85*s,2.1);
+      }
+      for(const [x,z,c] of [[trip.startX,trip.startZ,VIOLET],[trip.endX,trip.endZ,TEAL]]){
+        ring(x,H(x,z)+.91,z,1.1-.56*t,c,1-t,1,Math.atan2(trip.endX-trip.startX,trip.endZ-trip.startZ),Math.PI/2);
+      }
+    }
     const portal=state.portal;
     if(portal?.remaining>0) {
       portalAt(portal.inX,portal.inZ,time,portal.remaining,VIOLET,LILAC,1);
@@ -181,6 +207,12 @@ export function createNexusKitFX(renderer,H,world) {
       for(let i=0;i<captured.length;i++){
         const b=captured[i];
         if(Number.isFinite(b.x) && Number.isFinite(b.z)){
+          const age=fold.age-(b.caughtAt??0);
+          if(i<6&&age<.42){
+            const u=age/.42;
+            ring(b.x,b.y,b.z,(b.kind==='titan-boulder'?1.15:.40)+.28*u,TEAL,1-u,.92,time,.76);
+            light(ember,b.x,b.y+.22,b.z,.13*(1-u),TEAL,.93,2.3);
+          }
           if(b.kind==='titan-boulder')payload(b,time);
           else light(bolt,b.x,b.y ?? H(b.x,b.z)+.7,b.z,Math.max(.115,b.r*.78)+p*.025,b.color??LILAC,.94);
         }
@@ -194,6 +226,8 @@ export function createNexusKitFX(renderer,H,world) {
         if(b.kind==='titan-boulder')payload(b,time);
         else light(bolt,b.x,y,b.z,Math.max(.17,b.r*.8),b.color??TEAL,.96);
         light(ember,b.x,y,b.z,.081,LILAC,1,1.7);
+        if(i<6)for(let j=1;j<=3;j++)
+          light(bolt,b.x-b.ax*.24*j,y,b.z-b.az*.24*j,.135-.03*j,TEAL,.84-.16*j);
       }
     }
   }

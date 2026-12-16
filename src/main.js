@@ -1,3 +1,5 @@
+import {expand,original as unmap,loadAtlas,safeStart} from './atlas.js';
+import {ambientLayer} from './atlas-air.js';
 import {screenCut,launchCut,advanceCut,cutSection,propCutWindow,planeNear,CUT_SECONDS,LINE_CUT_COOLDOWN,LINE_CUT_BOSS_DAMAGE} from './ninja-line-cut.js?v=terra12';
 import {applyHeroStaffClip} from './hero-staff-transfer.js';
 import {loadNinjaHero} from './ninja-hero.js?v=terra12';
@@ -58,7 +60,14 @@ async function boot() {
     const { gl, U } = renderer;
 
     setStage('Construindo a Floresta dos Moldados…');
+    const terrain=await loadAtlas(renderer);
     const world = createWorld(renderer);
+    const ambient=ambientLayer(renderer,H,$('ambient-toggle'));
+    const chart=(x,z)=>{
+      const [u,v]=expand(x,z);
+      gl.uniform3f(U.uChart,u-x,v-z,0);
+    };
+    const scenery=()=>gl.uniform3f(U.uChart,0,0,1);
     const progression = createProgression();
     if(previewParams.get('ninja')==='1')progression.state.character='ninja';
     else if(previewParams.get('nexus')==='1')progression.state.character='nexus';
@@ -245,8 +254,9 @@ async function boot() {
     });
     let meleePointer = null;
 
-    const startX = ruinsPreview ? REGIONS.ruins.x - 1.35 : arenaPreview ? REGIONS.arena.x : 0;
-    const startZ = ruinsPreview ? REGIONS.ruins.z + 4 : arenaPreview ? REGIONS.arena.z + 4.12 : 1.5;
+    const spawn=safeStart(world,previewParams.get('area'));
+    const startX = spawn?spawn[0]:ruinsPreview ? REGIONS.ruins.x - 1.35 : arenaPreview ? REGIONS.arena.x : 0;
+    const startZ = spawn?spawn[1]:ruinsPreview ? REGIONS.ruins.z + 4 : arenaPreview ? REGIONS.arena.z + 4.12 : 1.5;
     const player = {
       x: startX,
       z: startZ,
@@ -753,13 +763,14 @@ async function boot() {
         Math.hypot(exercise.x-player.x,exercise.z-player.z)<9.6?exercise:null;
       const target=preferred||enemySys.enemies.find(e=>e.alive&&!(e.allyTime>0)&&e.id===targetId);
       const customSkill = getCustomSkillForSlot(progression.state.equippedSkills, id, hero);
+      const returning=hero==='nexus'&&((id==='dash'&&nexus.state.portal)||(id==='exile'&&nexus.state.fold));
       const ok = customSkill?.id === 'mil_laminas'
         ? darkBlades.cast(player, target)
         : hero==='cogumela' ? graft.cast(id, player, dir) : hero==='nexus' ? nexus.cast(id, player, dir, preferred) : mageSkills[id](player, dir, preferred);
       if (ok) {
         if(!contact){
           if(hero==='nexus')nexusCombo.reset();
-          action = { id, progress: 0 };
+          action = { id, progress: 0, returning:!!returning };
         }
         else meleeImpacts++;
         const f=hero==='nexus'?nexus.state.fields.findLast(e=>e.id===id):null;
@@ -1258,19 +1269,30 @@ async function boot() {
       const facingMeteor=meteorCue?((-Math.sin(yaw)*(meteorCue.x-camX)-Math.cos(yaw)*(meteorCue.z-camZ))/Math.max(1,Math.hypot(meteorCue.x-camX,meteorCue.z-camZ))):0;
       const wantMeteor=meteorCue?smooth(0,.23,meteorCue.t)*(1-smooth(1.4,2.03,meteorCue.t))*smooth(.18,.70,facingMeteor):0;
       meteorFraming=mix(meteorFraming,wantMeteor,1-Math.exp(-dt*9));
-      const shotDist=dist+2.3*titanFraming+(canvas.width<canvas.height?3.05:2.2)*meteorFraming;
-      camY = mix(camY, player.y + 1.18 + 1.25 * titanFraming + 1.32*meteorFraming + (nearBigBoss ? 0.45 : 0), 1 - Math.exp(-dt * 11));
+      const opening=nexus.state.fields.find(f=>f.id==='ultimate');
+      const horizonFrame=opening?smooth(0,.49,opening.t)*(1-smooth(4.03,4.5,opening.t)):0;
+      const shotDist=dist+1.6*horizonFrame+2.3*titanFraming+(canvas.width<canvas.height?3.05:2.2)*meteorFraming;
+      camY = mix(camY, player.y + 1.18 + 1.14*horizonFrame + 1.25 * titanFraming + 1.32*meteorFraming + (nearBigBoss ? 0.45 : 0), 1 - Math.exp(-dt * 11));
       const lookY = camY;
       const rawEyeX = camX + Math.sin(yaw) * Math.cos(pitch) * shotDist + sx;
       const rawEyeZ = camZ + Math.cos(yaw) * Math.cos(pitch) * shotDist;
-      const minEyeY = H(rawEyeX, rawEyeZ) + 0.95;
+      const [cx,cz]=expand(camX,camZ),ox=cx-camX,oz=cz-camZ;
+      const minEyeY = H(...unmap(rawEyeX+ox,rawEyeZ+oz)) + .95;
       const eye = [
         rawEyeX,
         Math.max(minEyeY, lookY + Math.sin(pitch) * shotDist + sy),
         rawEyeZ,
       ];
-      const vp = mul(perspective(PI / 3, canvas.width / canvas.height, 0.1, 315), look(eye, [camX, lookY, camZ]));
-      cutCamera={vp,time,eye};
+      const projection=perspective(PI/3,canvas.width/canvas.height,.1,350);
+      const vp=mul(projection,look([eye[0]+ox,eye[1],eye[2]+oz],[cx,lookY,cz]));
+      // The input ray and split planes live in logical coordinates.
+      const chartX=expand(camX+.001,camZ),chartZ=expand(camX,camZ+.001);
+      const xx=(chartX[0]-cx)*1000,xz=(chartX[1]-cz)*1000;
+      const zx=(chartZ[0]-cx)*1000,zz=(chartZ[1]-cz)*1000;
+      const localChart=[xx,0,xz,0, 0,1,0,0, zx,0,zz,0,
+        cx-xx*camX-zx*camZ,0,cz-xz*camX-zz*camZ,1];
+      const [cutX,cutZ]=unmap(eye[0]+ox,eye[2]+oz);
+      cutCamera={vp:mul(vp,localChart),time,eye:[cutX,eye[1],cutZ]};
 
       // Smooth per-biome sky & fog atmosphere blending
       const targetAtmo = atmosphereAt(camX, camZ);
@@ -1287,6 +1309,9 @@ async function boot() {
       gl.uniformMatrix4fv(U.uVP, false, vp);
       gl.uniform3fv(U.uEye, eye);
       gl.uniform3fv(U.uFogColor, curFog);
+      const zone=regionAt(player.x,player.z).id;
+      const mist=zone==='swamp'?[.22,.67,.56,.54]:zone==='furnace'?[.95,.30,.075,.48]:[...targetAtmo.fog,.23];
+      gl.uniform4fv(U.uAtlasMist,ambient.enabled?mist:[0,0,0,0]);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, assets.mageTex);
       gl.uniform1i(U.uTex, 0);
@@ -1308,6 +1333,8 @@ async function boot() {
 
       // Only a confirmed physical split removes scenery. An uncut mesh
       // never displays a fake slit while the spell passes through its bounds.
+      scenery();
+      terrain(camX,camZ);
       world.overworld.setViewDir?.(camFwdX, camFwdZ);
       world.overworld.draw(camX, camZ);
       world.cuttablePillars?.draw(time,isVisibleXZ,'originals');
@@ -1354,7 +1381,7 @@ async function boot() {
         const bossAlive = enemySys.enemies.some((e) => e.isBoss && !e.farmGolem && !e.biomeBoss && e.alive);
         renderer.draw(
           world.portalMesh,
-          mat(PORTAL_POS.x, 1.08, PORTAL_POS.z, 0, 1.3, 1.18, 0.14),
+          mat(PORTAL_POS.x, H(PORTAL_POS.x,PORTAL_POS.z)+1.08, PORTAL_POS.z, 0, 1.3, 1.18, 0.14),
           {
             glow: 0.72 + Math.sin(time * 3) * 0.16,
             tint: bossAlive ? [1.0, 0.42, 0.22] : [0.68, 0.52, 1.0],
@@ -1363,6 +1390,8 @@ async function boot() {
         );
       }
 
+      const airCount=ambient.draw(zone,player.x,player.z,time);
+      gl.uniform4f(U.uAtlasMist,0,0,0,0);
       // Ground shadows & telegraph / lock-on rings
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -1453,20 +1482,24 @@ async function boot() {
       player.motionRecoil=player.hitFlash>0?recoilAt(.4-player.hitFlash):0;
       player.poseGround=world.groundHeight;
       if (nearCore) shrine(time);
+      chart(player.x,player.z);
       const staffAction=action?.id;
       const renderedPlayer=isNinja?player:applyHeroStaffClip(player,time,staffAction,action?.progress,progression.state.character);
       if (isNinja) {
         drawNinja(player,time,action?.id,action?.progress);
       } else if (isNexus) {
-        drawNexus(renderedPlayer,time,action?.id,action?.progress,vp,eye);
+        const [nx,nz]=expand(renderedPlayer.x,renderedPlayer.z);
+        drawNexus({...renderedPlayer,x:nx,z:nz,returning:action?.returning},time,action?.id,action?.progress,vp,[eye[0]+ox,eye[1],eye[2]+oz]);
       } else if (mushroom) {
         cogumela.draw(renderedPlayer, time, action?.id, action?.progress);
       } else {
         mageMotion(renderedPlayer,time,action?.id,action?.progress);
       }
 
+      scenery();
       // Visible Enemies Only (Frustum & Distance Culled — huge FPS win!)
       for (const e of visibleEnemies) {
+        chart(e.x,e.z);
         const rig = assets[e.meshKey] || assets.errante;
         const pose=e.gravityLift>0?{...e,hopY:(e.hopY||0)+e.gravityLift}:e;
         if (e.farmGolem && arenaTitan) drawArenaTitan(renderer,arenaTitan,pose,time);
@@ -1481,6 +1514,7 @@ async function boot() {
             }
           }else drawArticulatedEnemy(renderer,rig,pose,time);
         }
+        scenery();
         if (e.dying) continue;
 
         // Dizzy golden stars orbiting stunned enemy head
@@ -1552,14 +1586,14 @@ async function boot() {
       const singularities=nexus.state.fields.filter(f=>f.id==='ultimate');
       const lensCount=optics.render(vp,eye,focus,singularities,time);
       if(!lensCount)nexus.renderFX(time);
-      if(nexus.state.portal||nexus.state.fold||nexus.state.fields.length||nexus.state.reflected.length||nexus.state.bursts?.length){
+      if(nexus.state.lastTraversal||nexus.state.portal||nexus.state.fold||nexus.state.fields.length||nexus.state.reflected.length||nexus.state.bursts?.length){
         gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
         nexusKitFX(nexus.state,player,time);gl.disable(gl.BLEND);
       }
       trails.render(vp,eye,focus,singularities,graft.state.garden);
       darkBladesVFX.render(vp, darkBlades, time);
       enemyVFX.render(vp, visibleEnemies, camX, camZ, eye, time, H);
-      weatherVFX.render(vp, camX, lookY, camZ, eye, time, H);
+      if(ambient.enabled)weatherVFX.render(vp, camX, lookY, camZ, eye, time, H);
 
       // Update HUD & floating 3D projections
       ui.setInteractPrompt(getInteractionContext());
@@ -1599,7 +1633,7 @@ async function boot() {
         titanAttacks:(enemySys.titanAttacks??[]).map(a=>({kind:a.kind,phase:a.phase,x:a.x,z:a.z,locked:!!a.locked,projectile:!!a.projectile,rockState:a.boulderStopped??null,cue:a.kind==='titan-boulder'?(a.phase!=='windup'?a.phase:a.progress<.36?'reach':a.progress<.46?'grip':a.progress<.80?'lift':'throw'):a.phase,origin:a.launch??null})),
         danger:enemySys.telegraphs.map(t=>[t.x,t.z,t.r,t.t,t.duration,!!t.training]),
         pivotAge:player.pivot?.age??null, pivotSupport:player.pivot?.side??null, facing:player.rot,
-        gravityLenses:lensCount, gravityPixels:optics.copiedPixels,
+        atlas:{position:expand(player.x,player.z),airCount},gravityLenses:lensCount, gravityPixels:optics.copiedPixels,
         nexusFields:nexus.state.fields.map(f=>[f.id,Number(f.t.toFixed(2))]),
         gardenBlooms:blooms.count,gardenCaptures:blooms.groups,
         spellVfxVertices: trails.vertices,

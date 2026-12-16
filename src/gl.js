@@ -1,3 +1,4 @@
+import {atlasGLSL} from './atlas.js';
 import { PI, TAU, color, cross, norm, sub } from './math.js';
 
 import { waistShader } from './locomotion.js';
@@ -6,6 +7,8 @@ const VERT_SRC = `
 attribute vec3 aPos, aNorm, aColor;
 attribute vec2 aUV;
 uniform mat4 uVP, uModel;
+uniform vec3 uChart;
+${atlasGLSL}
 uniform vec4 uHeroBody, uMageHem;
 uniform vec3 uNinjaArmL,uNinjaArmR;
 uniform vec4 uHeroWalkBody;
@@ -232,6 +235,10 @@ void main() {
   vColor = uTitanSkin>.5?vec3(1.0):aColor;
   vUV = aUV;
   vLocal = aPos;
+  // Menus use zero. Static geometry and collision volumes share the same
+  // chart. Articulated actors are translated rigidly around their root.
+  if(uChart.z>.5)world.xyz=atlas(world.xyz);
+  else world.xz+=uChart.xy;
   gl_Position = uVP * world;
 }
 `;
@@ -244,6 +251,8 @@ varying mediump vec2 vUV;
 uniform sampler2D uTex;
 uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha, uJelly, uFinish;
 uniform vec3 uEye, uTint, uFogColor;
+uniform vec4 uAtlasMist;
+uniform float uCloud;
 uniform vec2 uMageLegClip;
 uniform highp vec4 uClayCut;
 uniform highp vec3 uClayCutOffset;
@@ -282,6 +291,13 @@ void main() {
     }
   }
 
+  if(uCloud>.5){
+    // Fade puff silhouettes in local space, independent of the clay lighting.
+    vec3 v=normalize(uEye-vW);
+    float facing=clamp(dot(normalize(vLocal),v),0.,1.);
+    gl_FragColor=vec4(uTint,uAlpha*facing*facing);
+    return;
+  }
   vec3 n = normalize(vN);
   vec3 base = vColor;
   if (uTextured > 0.5) {
@@ -355,6 +371,9 @@ void main() {
 
   float fog = smoothstep(42.0, 140.0, distance(uEye, vW));
   col = mix(col, uFogColor, fog * 0.85);
+  // Aerial perspective is kept off the near field and HUD.
+  float air=smoothstep(8.,29.,distance(uEye,vW))*uAtlasMist.w;
+  col=mix(col,uAtlasMist.rgb,air);
   float cutEdge = step(.5, dot(uClayCut.xyz,uClayCut.xyz)) * (1. - smoothstep(0.,.065,float(cutDistance)));
   col = mix(col, mix(vec3(.65,.30,.16),vec3(1.,.88,.56),smoothstep(.12,.9,uSceneryCut.z)), sceneryRim*.92);
   gl_FragColor = vec4(mix(col,vec3(.75,.91,1.),cutEdge*.88), uAlpha);
@@ -403,9 +422,9 @@ export function createRenderer(canvas) {
   }
   const U = {};
   for (const k of [
-    'uVP', 'uModel', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder','uStaffPose','uNinjaArmL','uNinjaArmR', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
+    'uVP', 'uChart', 'uModel', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder','uStaffPose','uNinjaArmL','uNinjaArmR', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
     'uTex', 'uTextured', 'uShadow', 'uGlow',
-    'uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uFinish', 'uMageLegClip', 'uClayCut', 'uClayCutOffset', 'uTitanSkin', 'uTitanBones[0]',
+    'uEye', 'uTint', 'uFogColor', 'uAtlasMist','uCloud', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uFinish', 'uMageLegClip', 'uClayCut', 'uClayCutOffset', 'uTitanSkin', 'uTitanBones[0]',
     'uScenerySlice', 'uSceneryDepth', 'uScenerySideA', 'uScenerySideB', 'uSceneryCut',
   ]) {
     U[k] = gl.getUniformLocation(prog, k);
@@ -494,6 +513,7 @@ export function createRenderer(canvas) {
     gl.uniform1f(U.uJelly, opts.jelly || 0);
     gl.uniform1f(U.uTintAmt, opts.tintAmt || 0);
     gl.uniform1f(U.uCrack, opts.crack || 0);
+    gl.uniform1f(U.uCloud,opts.cloud?1:0);
     gl.uniform1f(U.uAlpha, opts.alpha !== undefined ? opts.alpha : 1.0);
     if (opts.tint) {
       gl.uniform3fv(U.uTint, opts.tint);

@@ -1,5 +1,10 @@
 import { PLAYER_STATS } from './player-xp.js?v=034';
-import { projectToScreen } from './math.js';
+import { projectToScreen as project } from './math.js';
+import {expand} from './atlas.js';
+function projectToScreen(x,y,z,...args){
+ const [u,v]=expand(x,z);
+ return project(u,y,v,...args);
+}
 import { MODIFIER_DEFS, STAT_DEFS } from './progression.js?v=terra08';
 import { FRAGMENT_DEFS, H } from './world.js?v=029';
 import { getElderDialogue, getQuestStatus } from './story.js?v=029';

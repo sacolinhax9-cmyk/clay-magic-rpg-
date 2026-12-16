@@ -1,3 +1,5 @@
+import {expand} from './atlas.js';
+import { HORIZON_RELEASE } from './nexus-pose.js';
 import { clamp, smooth } from './math.js';
 import { H } from './world.js?v=029';
 
@@ -34,7 +36,9 @@ float diskFlow(float rr,float aa,float reach){
   float streak=sin(x*91.+curls*2.2+sin(drift*5.-x*28.));
   float grain=sin(x*176.+drift*16.+curls*3.);
   float filament=pow(.5+.5*streak,3.)*.38+pow(.5+.5*grain,2.)*.11;
-  float gas=.49+.24*curls+filament;
+  // A few bright knots shear into longer lanes towards the inner rim.
+  float knot=max(0.,cos(4.*drift+x*14.+curls));
+  float gas=.19+.13*curls+1.45*filament+.38*knot*knot*knot;
   float fillet=smoothstep(.255,.345,rr)*(1.-smoothstep(reach-.16,reach,rr));
   return max(0.,gas)*fillet;
 }
@@ -44,10 +48,10 @@ vec3 plasma(float heat){
 }
 vec4 horizonPixel(vec2 q,float r){
   float edge=1.-smoothstep(.87,1.,r);
-  float h=mix(.275,.174,collapse);
+  float h=mix(.305,.211,collapse);
   vec2 radial=q/max(r,.016);
   vec2 tangent=vec2(-radial.y,radial.x);
-  float lens=power*edge*.18*exp(-max(r-h,0.)*2.4)/(r+.17);
+  float lens=power*edge*.090*exp(-max(r-h,0.)*2.4)/(r+.17);
   vec2 warp=radial*lens+tangent*(lens*.062*sin(r*9.-t*1.5));
   vec3 back=sampleScene(gl_FragCoord.xy+warp*extentPx);
   float shadow=1.-smoothstep(h-.006,h+.006,r);
@@ -55,34 +59,38 @@ vec4 horizonPixel(vec2 q,float r){
   float angle=tilt;
   vec2 d=vec2(q.x*cos(angle)-q.y*sin(angle),q.x*sin(angle)+q.y*cos(angle));
   // Thin direct image, foreshortened like a flat spinning disk.
-  float flatness=.215+.035*sin(tilt*2.);
+  float flatness=.153+.024*sin(tilt*2.);
   vec2 direct=vec2(d.x,(d.y+.026)/flatness);
   float dr=length(direct), da=atan(direct.y,direct.x);
   float nearSide=smoothstep(-.015,.024,-d.y-.026);
-  float approach=clamp(.50+.50*d.x/.76,0.,1.);
-  float boost=.36+1.46*pow(approach,1.7);
-  float outer=mix(.87,.70,collapse);
+  float approach=clamp(.50-.50*d.x/.66,0.,1.);
+  float boost=.27+1.95*pow(approach,1.7);
+  float outer=mix(.94,.57,collapse);
   float directGas=diskFlow(dr,da,outer)*mix(1.-shadow,1.,nearSide);
   // More compressed, curved images of the same disk on the far side.
   float az=atan(d.y,d.x);
-  float around=abs(sin(az)), frontX=.5+.5*cos(az);
-  float arcBright=.32+1.00*pow(frontX,1.42);
+  float around=abs(sin(az)), frontX=.5-.5*cos(az);
+  float arcBright=.28+1.48*pow(frontX,1.42);
   float upper=smoothstep(.03,.26,d.y), lower=smoothstep(.015,.28,-d.y);
-  float bendR=h+.044+.095*pow(around,1.45);
+  float bendR=h+.039+.102*pow(around,1.45);
   float bent=(r-bendR)/( .082+.024*around );
   float mirroredR=.35+bent*.29;
   float gasBent = diskFlow(mirroredR,az+1.55,outer)*upper*.97*arcBright*soft(bent-.22,.78);
   float lowerR=h+.036+.043*pow(around,1.6);
   float under=(r-lowerR)/.047;
-  float gasUnder=diskFlow(.36+under*.15,-az+.30,outer)*lower*.49*arcBright*soft(under-.28,.72);
-  float heat=clamp(1.06-(dr-.29)*1.53+.12*approach,0.,1.);
+  float gasUnder=diskFlow(.36+under*.15,-az+.30,outer)*lower*.72*arcBright*soft(under-.28,.72);
+  float heat=clamp(.89-(dr-.29)*1.36+.12*approach,0.,1.);
   vec3 directLight=plasma(heat)*directGas*boost*1.73;
-  vec3 folded=(plasma(.80)*gasBent+plasma(.71)*gasUnder)*1.58;
+  vec3 folded=(plasma(.64-.22*bent)*gasBent+plasma(.51-.18*under)*gasUnder)*1.58;
   // Keep the photon ring thin and asymmetric, rather than a neon outline.
   float photon=soft(r-h-.010,.0065)*(.19+.68*approach)*(.61+.39*around);
   vec3 haze=vec3(.59,.22,.045)*soft(r-h-.22,.22)*(.05+.034*approach)*(1.-shadow);
   vec3 emission=directLight+folded+plasma(.97)*photon*.73+haze;
-  vec3 dst=back+(1.-exp(-emission*(.99+.50*collapse)));
+  // Absorb bright scenery behind dense gas so the disk reads in daylight.
+  float corona=(upper*soft(bent,.95)+lower*soft(under,.82))*(1.-shadow);
+  float density=directGas+gasBent+gasUnder+1.26*corona;
+  emission+=vec3(.58,.13,.018)*corona*(.52+.52*arcBright);
+  vec3 dst=back*exp(-density*1.9)+(1.-exp(-emission*(1.19+2.4*collapse)));
   float opacity=edge*clamp(power*1.64,0.,1.)*mix(.90,1.,shadow);
   return vec4(dst,opacity);
 }
@@ -140,13 +148,18 @@ function point(m,x,y,z){
 }
 export const HORIZON_CENTER_HEIGHT=3.55;
 const configs={
-  ultimate:[HORIZON_CENTER_HEIGHT,3.22,1],
+  ultimate:[HORIZON_CENTER_HEIGHT,4.58,1],
   spell:[.80,1.46,0],
   dash:[.95,.79,2],
   exile:[1.35,1.29,3]
 };
-const stage=f=>{
+export const horizonStage=f=>{
   const [height,span,kind]=configs[f.id];
+  if(f.id==='ultimate'){
+    const build=smooth(HORIZON_RELEASE,HORIZON_RELEASE+.30,f.t);
+    const collapse=smooth(f.life-.52,f.life,f.t);
+    return {height,kind,build,collapse,span:span*(.16+.84*build)*(1-.86*collapse*collapse)};
+  }
   const build=smooth(0,f.id==='dash'?.076:.40,f.t);
   const collapse=smooth(f.life-(f.id==='dash'?.11:.36),f.life,f.t);
   return {height,span:span*(.45+.55*build)*(1+.13*collapse),kind,build,collapse};
@@ -184,10 +197,11 @@ export function createGravityOptics(renderer,mobile){
     const visible=[];
     for(const f of selected){
       if(visible.length>=(mobile?2:3)||!configs[f.id])break;
-      const s=stage(f), y=H(f.x,f.z)+s.height;
-      const center=point(vp,f.x,y,f.z), side=point(vp,f.x+right[0]*s.span,y,f.z+right[1]*s.span);
+      const s=horizonStage(f), y=H(f.x,f.z)+s.height;
+      const [x,z]=expand(f.x,f.z);
+      const center=point(vp,x,y,z), side=point(vp,x+right[0]*s.span,y,z+right[1]*s.span);
       if(!center||!side||Math.abs(center[2])>1.03||s.build<.04)continue;
-      const maxExtent=(mobile?.39:.46)+(mobile?.064:.026)*s.collapse;
+      const maxExtent=s.kind===1?(mobile?.46:.49)*(1-.80*s.collapse*s.collapse):.39;
       const pixels=clamp(Math.abs(side[0]-center[0])*w*.5,12,Math.min(w,h)*maxExtent);
       const px=(center[0]*.5+.5)*w,py=(center[1]*.5+.5)*h;
       const ey=pixels*(f.id==='exile'?1.36:1);
@@ -229,7 +243,7 @@ export function createGravityOptics(renderer,mobile){
     for(const l of visible){
       gl.uniform3fv(U.center,l.center);gl.uniform2f(U.extent,l.r*2/w,l.ey*2/h);
       gl.uniform2f(U.extentPx,l.r,l.ey);
-      gl.uniform1f(U.t,time%400);
+      gl.uniform1f(U.t,l.f.t);
       gl.uniform1f(U.kind,l.s.kind);
       gl.uniform1f(U.power,l.s.build*(l.f.boost>1?1.05:.88));
       gl.uniform1f(U.collapse,l.s.collapse);

@@ -28,7 +28,7 @@ async function loadOriginalNexus(blob, profile='original'){
   if(!gl.getExtension('OES_element_index_uint'))throw Error('Este WebGL não aceita índices de 32 bits');
   if(gl.getParameter(gl.MAX_TEXTURE_SIZE)<textureSize)throw Error('A GPU não suporta texturas de '+textureSize+' px.');
   const derivatives=!!gl.getExtension('OES_standard_derivatives');
-  const v=`attribute vec3 pos,norm;attribute vec2 uv;uniform mat4 vp,model;uniform vec4 feet,body,walkBody;uniform vec2 footSide,toes,cape;uniform vec3 staff,freeArm;varying highp vec3 world,n;varying highp vec2 st;
+  const v=`attribute vec3 pos,norm;attribute vec2 uv;uniform mat4 vp,model;uniform vec4 feet,body,walkBody;uniform vec2 footSide,toes,cape;uniform vec3 staff,freeArm;uniform float castWeight;varying highp vec3 world,n;varying highp vec2 st;
     ${waistShader}
     void main(){vec3 posed=pos;
     // Calibrated in the unrigged model's bind space. Its right boot crosses
@@ -39,6 +39,8 @@ async function loadOriginalNexus(blob, profile='original'){
     float shaft=1.-smoothstep(.79,1.28,shaftProfile);
     float finial=smoothstep(.222,.280,pos.x)*smoothstep(.58,.68,y)*smoothstep(-.044,.029,pos.z);
     float prop=max(shaft,finial);
+    float crown=smoothstep(.198,.242,pos.x)*smoothstep(.52,.61,y)*smoothstep(-.06,-.012,pos.z);
+    prop=max(prop,castWeight*crown);
     float bootSide=smoothstep(-.084,-.041,pos.x);
     float leftBoot=smoothstep(-.255,-.203,pos.x)*(1.-smoothstep(-.074,-.050,pos.x));
     float rightBoot=smoothstep(-.078,-.030,pos.x)*(1.-smoothstep(.107,.151,pos.x));
@@ -59,7 +61,7 @@ async function loadOriginalNexus(blob, profile='original'){
     vec3 upper=waistPose(posed,body,hips);
     vec3 pn=waistRotate(norm,body.xyz*hips+vec3(toe,0.,0.));
     if (abs(staff.x)+abs(staff.y)+abs(staff.z)>.001 && pos.x>.11) {
-      float hold=max(prop,smoothstep(.15,.35,pos.x)*smoothstep(.14,.31,pos.y));
+      float hold=max(prop,smoothstep(.15,.35,pos.x)*smoothstep(.14,.31,pos.y)*(1.-castWeight*smoothstep(.45,.59,y)));
       vec3 hinge=waistPose(vec3(.226,.401,.132),body,.83);
       upper=waistRotate(upper-hinge,staff*hold)+hinge;
       pn=waistRotate(pn,staff*hold);
@@ -101,7 +103,7 @@ async function loadOriginalNexus(blob, profile='original'){
     vec4 w=model*vec4(upper,1.);world=w.xyz;n=normalize(mat3(model)*pn);st=uv;gl_Position=vp*w;}`;
   const f=(derivatives?'#extension GL_OES_standard_derivatives : enable\n':'')+`precision highp float;varying highp vec3 world,n;varying highp vec2 st;uniform sampler2D baseMap,rmMap,normalMap;uniform vec3 eye;uniform float glow;void main(){vec3 N=normalize(n);`+(derivatives?`vec3 q1=dFdx(world),q2=dFdy(world);vec2 s1=dFdx(st),s2=dFdy(st);float det=s1.x*s2.y-s1.y*s2.x;if(abs(det)>1.e-10){vec3 T=normalize((q1*s2.y-q2*s1.y)*sign(det));T=normalize(T-N*dot(N,T));vec3 B=normalize(cross(N,T))*sign(det);vec3 nm=texture2D(normalMap,st).xyz*2.-1.;N=normalize(mat3(T,B,N)*nm);}`:'')+`vec3 base=texture2D(baseMap,st).rgb;vec3 rm=texture2D(rmMap,st).rgb;float rough=clamp(rm.g,.08,1.),metal=rm.b;vec3 L=normalize(vec3(-.55,1.,.45)),V=normalize(eye-world),H=normalize(L+V);float diff=max(dot(N,L),0.),spec=pow(max(dot(N,H),0.),mix(100.,7.,rough));vec3 c=base*(.66+.46*diff)*(1.-metal*.12)+mix(vec3(.045),base,metal)*spec*(1.-rough*.65)+base*glow;float fog=smoothstep(22.,53.,distance(eye,world));gl_FragColor=vec4(mix(c,vec3(.72,.81,.69),fog*.88),1.);}`;
   program=gl.createProgram();let vs=shader(gl.VERTEX_SHADER,v),fs=shader(gl.FRAGMENT_SHADER,f);gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
-  const attrs={},un={};for(const k of ['pos','norm','uv'])attrs[k]=gl.getAttribLocation(program,k);for(const k of ['vp','model','eye','baseMap','rmMap','normalMap','glow','feet','body','walkBody','footSide','toes','cape','staff','freeArm'])un[k]=gl.getUniformLocation(program,k);
+  const attrs={},un={};for(const k of ['pos','norm','uv'])attrs[k]=gl.getAttribLocation(program,k);for(const k of ['vp','model','eye','baseMap','rmMap','normalMap','glow','feet','body','walkBody','footSide','toes','cape','staff','freeArm','castWeight'])un[k]=gl.getUniformLocation(program,k);
   const sizes={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
   async function uploadAccessor(i,target){let a=j.accessors[i],b=j.bufferViews[a.bufferView];if(b.byteStride||a.sparse)throw Error('Formato de atributo inesperado');let start=off+(b.byteOffset||0)+(a.byteOffset||0),size=a.count*sizes[a.type]*({5125:4,5126:4}[a.componentType]);let arr=await blob.slice(start,start+size).arrayBuffer();if(arr.byteLength!==size)throw Error('GLB incompleto');let buf=gl.createBuffer();resources.push(buf);gl.bindBuffer(target,buf);gl.bufferData(target,arr,gl.STATIC_DRAW);let e=gl.getError();if(e!==gl.NO_ERROR)throw Error('Memória de GPU insuficiente ('+e+')');return buf;}
   nexusInfo('Geometria original…');const pos=await uploadAccessor(primitive.attributes.POSITION,gl.ARRAY_BUFFER),norm=await uploadAccessor(primitive.attributes.NORMAL,gl.ARRAY_BUFFER),uv=await uploadAccessor(primitive.attributes.TEXCOORD_0,gl.ARRAY_BUFFER),index=await uploadAccessor(primitive.indices,gl.ELEMENT_ARRAY_BUFFER);
@@ -115,7 +117,7 @@ async function loadOriginalNexus(blob, profile='original'){
  function draw(p,time,action,progress,vp,eye){
   const n=nexusOriginal;if(!n)return false;
   const m=p.ninja?.motion??nexusMotion(p,time);
-  const cast=nexusCastPose(action,progress), strike=nexusComboPose(action,progress,p.visualCombo), recoil=nexusRecoil(p);
+  const cast=nexusCastPose(action,progress,p.returning), strike=nexusComboPose(action,progress,p.visualCombo), recoil=nexusRecoil(p);
   const l=nexusSupportFoot(m.left,-1,cast,strike,m.air), r=nexusSupportFoot(m.right,1,cast,strike,m.air);
   const locomote=1-Math.max(strike.weight,cast.duet);
   const walk=p.ninja?null:action?null:walkTorso(p,time);
@@ -127,15 +129,17 @@ async function loadOriginalNexus(blob, profile='original'){
   const clearance=action ? .38 : .47;
   const model=matTRS(p.x,p.y,p.z,0,p.rot,0,1.62,1.62,1.62);
   gl.useProgram(n.program);
+  gl.uniform1f(n.un.castWeight,cast.plant);
+  const blend=1-cast.plant;
   gl.uniform3f(n.un.staff,
-    (p.ninja?.arms[1].pitch??0)*(p.ninja?.isStaff?.66:.74)+strike.staffPitch+.55*cast.staffPitch+.18*cast.staffElbow+.15*recoil,
-    (p.ninja?.arms[1].yaw??0)*(p.ninja?.isStaff?.64:.74)+strike.staffYaw+.62*cast.staffYaw,
-    (p.ninja?.arms[1].roll??0)*(p.ninja?.isStaff?.81:.74)+strike.staffRoll+.34*cast.staffLateral);
-  gl.uniform3f(n.un.freeArm,.37*cast.offPitch+.15*cast.offElbow+.18*recoil+freeSwing,p.ninja?.arms[0].yaw??0,(p.ninja?.arms[0].roll??0)-.38*cast.offLateral-.11*airEase);
+    (p.ninja?.arms[1].pitch??0)*blend*(p.ninja?.isStaff?.66:.74)+strike.staffPitch+.55*cast.staffPitch+.18*cast.staffElbow+.15*recoil,
+    (p.ninja?.arms[1].yaw??0)*blend*(p.ninja?.isStaff?.64:.74)+strike.staffYaw+.62*cast.staffYaw,
+    (p.ninja?.arms[1].roll??0)*blend*(p.ninja?.isStaff?.81:.74)+strike.staffRoll+.34*cast.staffLateral);
+  gl.uniform3f(n.un.freeArm,.37*cast.offPitch+.15*cast.offElbow+.18*recoil+blend*freeSwing,blend*(p.ninja?.arms[0].yaw??0),blend*(p.ninja?.arms[0].roll??0)-.38*cast.offLateral-.11*airEase);
   gl.uniform2f(n.un.footSide,l.lateral*.34,r.lateral*.34);
   gl.uniform2f(n.un.toes,l.toe*.78,r.toe*.78);
   gl.uniform2f(n.un.cape,.57*cast.capePitch+.22*(m.cape+.21)+(.20*m.run+.025)*m.ground*locomote-.16*strike.follow-.18*recoil-.052*Math.sin(p.phase-1.18)*run,.53*cast.capeRoll+.046*runner);
-  const limit=(v,M)=>p.ninja?.isStaff?Math.max(-M,Math.min(M,v)):v;
+  const limit=(v,M)=>cast.plant||p.ninja?.isStaff?Math.max(-M,Math.min(M,v)):v;
   gl.uniform4f(n.un.body,limit(m.pitch*locomote+cast.pitch+strike.bodyPitch-.24*recoil,.27),
     limit(m.yaw*locomote+strike.turn+cast.yaw,.40),limit(m.roll*locomote+strike.bodyRoll+cast.roll-.10*recoil,.21),
     (m.bob*locomote+cast.bob+strike.bodyBob-.045*recoil)/1.62);
