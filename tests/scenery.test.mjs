@@ -92,3 +92,26 @@ test('grove LOD shares meshes, keeps transforms and supports non-instanced WebGL
     }
   }
 });
+
+test('cutting one shared grove model removes only that instance until the registry is cleared',async()=>{
+  const {createGrove}=await import('../src/grove.js');
+  const {createCuttablePillars}=await import('../src/cuttable-pillars.js');
+  const seen=[];
+  const renderer={
+    mesh:data=>({count:data.p.length/3}),
+    instances:(_mesh,matrices)=>seen.push(...matrices.map(m=>m[12]))
+  };
+  const registry=createCuttablePillars(renderer,()=>0);
+  const grove=createGrove(renderer);
+  for(const x of [2,5]) grove.add('tree',x,0,-3,1,1,registry,.43,3.82);
+  function trees() {
+    seen.length=0;
+    grove.draw(0,0);
+    return [...seen];
+  }
+  assert.deepEqual(trees(),[2,5]);
+  assert.equal(registry.cut(0,{point:[2,.5,-3],normal:[0,1,0]},0),true);
+  assert.deepEqual(trees(),[5]);
+  registry.clear();
+  assert.deepEqual(trees(),[2,5]);
+});
