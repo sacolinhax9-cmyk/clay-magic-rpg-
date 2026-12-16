@@ -1,5 +1,5 @@
 import { clamp, mix, smooth, TAU } from './math.js';
-import { H } from './world.js?v=029';
+import { H } from './world.js?v=vale10';
 
 const themes={
   mage: {mid:[.21,.59,1], edge:[.77,.95,1], hot:[1,.75,.30]},

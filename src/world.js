@@ -1,16 +1,21 @@
+import {valeHome} from './vale-layout.js?v=vale10';
 import { createCuttablePillars } from './cuttable-pillars.js?v=terra12';
 import { createBushes } from './bushes.js?v=terra11';
 import { branch, ellipsoid } from './scenery.js';
 import { PI, TAU, clamp, color, createRng, mix } from './math.js';
 import { blank, crystal, discRing, ellipsoid as sphere, triCols, vertex } from './gl.js';
 
-import { createOverworld, EXPLORE_LIMIT, outerHeight, outerTrail } from './overworld.js?v=terra12';
+import { makeValeHeight } from './vale-terrain.js';
+import { valeGround, VALE_WORLD_LIMIT } from './vale-game-world.js?v=vale10';
+import { createOverworld, EXPLORE_LIMIT, getAllShelters, getOuterBiomes, outerHeight, outerTrail } from './overworld.js?v=vale10';
 
-export const WORLD_LIMIT = EXPLORE_LIMIT;
+export const isValeMap = typeof location !== 'undefined';
+export const WORLD_LIMIT = isValeMap ? VALE_WORLD_LIMIT : EXPLORE_LIMIT;
 
-export const ALTAR_POS = { x: 3.1, z: 1.7, radius: 1.05, interactDist: 2.9 };
-export const ELDER_POS = { x: -2.4, z: 2.4, radius: 0.55, interactDist: 3.0 };
-export const PORTAL_POS = { x: 0, z: -13.0, radius: 1.65 };
+const home=(x,z)=>isValeMap?valeHome(x,z):{x,z};
+export const ALTAR_POS = { ...home(3.1,1.7), radius: 1.05, interactDist: 2.9 };
+export const ELDER_POS = { ...home(-2.4,2.4), radius: 0.55, interactDist: 3.0 };
+export const PORTAL_POS = { ...home(0,-13), radius: 1.65 };
 
 export const FRAGMENT_DEFS = [
   { id: 0, name: 'Clareira do Treino',  x: 0.0,   z: 4.8,  bonusType: 'hp',  bonusValue: 15,   bonusLabel: '+15 PV Máx' },
@@ -23,9 +28,13 @@ export const FRAGMENT_DEFS = [
   { id: 7, name: 'Santuário Sul',       x: -5.6,  z: 7.6,  bonusType: 'hp',  bonusValue: 20,   bonusLabel: '+20 PV Máx' },
 ];
 
-export function H(x, z) {
+export function originalHeight(x, z) {
   return 0.10 * Math.sin(x * 0.42) * Math.sin(z * 0.38) + 0.04 * Math.cos(z * 0.68 + x * 0.22) + outerHeight(x,z);
 }
+
+
+const valeHeight = makeValeHeight(originalHeight,getOuterBiomes(),getAllShelters());
+export const H = isValeMap ? valeGround : valeHeight;
 
 export function pathDist(x, z) {
   return Math.min(Math.abs(x - 1.3 * Math.sin(z * 0.22)), Math.abs(Math.hypot(x, z) - 9.2));

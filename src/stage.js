@@ -1,7 +1,8 @@
+import {valeHome} from './vale-layout.js?v=vale10';
 import {applyHeroStaffClip} from './hero-staff-transfer.js';
 import { registerCutGLB } from './glb.js?v=terra12';
 import { previewFrame } from './animation-preview.js?v=026';
-import { H } from './world.js?v=029';
+import { H } from './world.js?v=vale10';
 import { blank, branch, crystal, discRing, ellipsoid, vertex } from './gl.js';
 import { color, createRng, identity, look, mat, mul, perspective, TAU } from './math.js';
 
@@ -180,7 +181,7 @@ export function createStage(renderer, assets, cogumela, world, drawNexus, mageMo
   };
 }
 
-export const SHRINE = {x:0,z:-2.7,radius:2.05};
+export const SHRINE = {...(typeof location==='undefined'?{x:0,z:-2.7}:valeHome(0,-2.7)),radius:2.05};
 export function makeShrine(renderer,cutRegistry){
   const b=blank(), c=blank();
   discRing(b,1.06,1.14,'bb91db',36);

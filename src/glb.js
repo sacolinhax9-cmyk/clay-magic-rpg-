@@ -5,7 +5,7 @@
  */
 
 export async function parseGLB(url) {
-  const res = await fetch(url);
+  const res = await fetch(url,{signal:AbortSignal.timeout(22000)});
   if (!res.ok) {
     throw new Error(`Falha ao carregar modelo 3D: ${url} (${res.status})`);
   }
@@ -125,7 +125,10 @@ export function loadImageTexture(gl, url) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
+    const timeout=setTimeout(()=>reject(new Error('Tempo excedido ao carregar textura: '+url)),20000);
     img.onload = () => {
+      clearTimeout(timeout);
+      try {
       const tex = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
@@ -134,8 +137,9 @@ export function loadImageTexture(gl, url) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       resolve(tex);
+      } catch(error){reject(error);}
     };
-    img.onerror = () => reject(new Error(`Falha ao carregar textura PNG: ${url}`));
+    img.onerror = () => {clearTimeout(timeout); reject(new Error(`Falha ao carregar textura: ${url}`));};
     img.src = url;
   });
 }
@@ -162,7 +166,7 @@ export async function loadArticulatedGLB(renderer, url, textureUrl = null) {
 }
 
 export async function loadRGB565Texture(gl, url, width = 512, height = 512) {
-  const res = await fetch(url);
+  const res = await fetch(url,{signal:AbortSignal.timeout(22000)});
   if (!res.ok) {
     throw new Error(`Falha ao carregar textura: ${url} (${res.status})`);
   }
@@ -203,7 +207,7 @@ export const BIOME_ENEMY_GLBS = [
   'artesao',
 ];
 
-export async function loadAllAssets(renderer, onStage) {
+export async function loadAllAssets(renderer, onStage, {streamBiomes=false}={}) {
   onStage?.('Carregando modelos esculpidos de massinha e peles Cycles…');
   const corePromise = Promise.all([
     loadGLB(renderer, './assets/mage.glb'),
@@ -212,12 +216,12 @@ export async function loadAllAssets(renderer, onStage) {
     loadArticulatedGLB(renderer, './assets/mago_rachado.glb', './assets/mago_rachado.png'),
     loadArticulatedGLB(renderer, './assets/mago_treino.glb', './assets/mago_treino.png'),
     loadArticulatedGLB(renderer, './assets/golem_terracota.glb', './assets/golem_terracota.png'),
-    loadGLB(renderer, './assets/anciao_moldado.glb'),
-    loadGLB(renderer, './assets/mesa_escultura.glb', true),
+    streamBiomes ? null : loadGLB(renderer, './assets/anciao_moldado.glb'),
+    streamBiomes ? null : loadGLB(renderer, './assets/mesa_escultura.glb', true),
     loadGLB(renderer, './assets/fragmento_arcano.glb'),
   ]);
 
-  const biomePromise = Promise.all(
+  const loadBiomes = () => Promise.all(
     BIOME_ENEMY_GLBS.map((key) =>
       loadArticulatedGLB(renderer, `./assets/biome_${key}.glb?v=039`, `./assets/biome_${key}.png?v=039`)
         .then((rig) => [key, rig])
@@ -231,7 +235,7 @@ export async function loadAllAssets(renderer, onStage) {
   const [
     [mage, mageTex, errante, magoRachado, magoTreino, golem, anciao, mesa, fragmento],
     biomeEntries,
-  ] = await Promise.all([corePromise, biomePromise]);
+  ] = await Promise.all([corePromise, streamBiomes ? [] : loadBiomes()]);
 
   const assets = {
     mage,
@@ -247,5 +251,11 @@ export async function loadAllAssets(renderer, onStage) {
   for (const [key, rig] of biomeEntries) {
     if (rig) assets[key] = rig;
   }
+  if(streamBiomes) assets.streamBiomes=async()=>{
+    await Promise.all(BIOME_ENEMY_GLBS.map(async key=>{
+      try{assets[key]=await loadArticulatedGLB(renderer, `./assets/biome_${key}.glb?v=039`, `./assets/biome_${key}.png?v=039`);}
+      catch(error){console.warn('Skin do bioma indisponível:',key,error);}
+    }));
+  };
   return assets;
 }

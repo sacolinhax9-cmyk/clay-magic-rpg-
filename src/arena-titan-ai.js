@@ -1,6 +1,6 @@
 // Arena boss only. Story Golem stays on its original behavior.
-import { H } from './world.js?v=029';
-import { REGIONS } from './overworld.js?v=029';
+import { H } from './world.js?v=vale10';
+import { REGIONS } from './overworld.js?v=vale10';
 import { mix } from './math.js';
 import { sfx } from './audio.js';
 

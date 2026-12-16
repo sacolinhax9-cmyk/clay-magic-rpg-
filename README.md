@@ -168,3 +168,13 @@ O Repasse agora dispara um fungo: quem for atingido vira aliado por 6 s e luta c
 ## Beta 0.29 — Floresta aberta
 
 Área jogável cerca de três vezes maior, com trilhas conectadas e um mapa que abre pelo botão **Mapa** (B). Os Magos Rachados ficam nas Ruínas a leste; os Moldados Errantes habitam o Bosque a oeste; o Mirante dos Esporos fica ao sul. Ao entrar no círculo da **Arena do Golem** ao norte, o combate começa. Cada vitória rende 100 XP de Arena, gravados no save. Saia do círculo e volte para repetir. Esse XP é separado: não altera os atributos nem avança a missão. O Golem da história, o Portal Norte, a clareira inicial e os oito fragmentos continuam no jogo.
+
+### Prévia do Vale de Argila
+
+Esta branch é independente do beta principal. O mapa jogável usa a Clareira e o bosque como ponto de partida, biomas grandes nas bordas, trilhas de ligação e uma arena plana para a Imperatriz no pico nevado. Cada família de inimigos permanece no próprio bioma.
+
+Para testar: sirva a raiz deste checkout por HTTP estático (por exemplo, `python3 -m http.server 8080`) e abra a página no navegador. Testes automatizados: `node --test tests/*.test.mjs`.
+
+Créditos dos recursos do Vale:
+- Relevo adaptado de [Terrain 002, ambientCG](https://ambientcg.com/view?id=Terrain002), CC0 1.0.
+- Vegetação e objetos adaptados do Stylized Nature MegaKit Standard, de [Quaternius](https://quaternius.com/), CC0 1.0 (conforme licença distribuída no pacote).

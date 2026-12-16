@@ -1,6 +1,6 @@
 import { blank, ellipsoid, discRing } from './gl.js';
 import { clamp, mat, matTRS, mix, smooth, TAU } from './math.js';
-import { H, WORLD_LIMIT } from './world.js?v=029';
+import { H, WORLD_LIMIT } from './world.js?v=vale10';
 
 const RISE=.96, EXIT=.58, MAX_GROUPS=6;
 const q=(n)=>{const x=Math.sin(n*137.67+19.31)*431.87;return x-Math.floor(x);};

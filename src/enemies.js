@@ -1,9 +1,11 @@
+import {valeEncounterLimit,valeEncounterSpawn} from './vale-encounters.js?v=vale10';
+import {valeHome} from './vale-layout.js?v=vale10';
 import { updateFamilyCast, tryFamilyCast } from './family-attacks.js';
 import { TAU, mix } from './math.js';
-import { H, PORTAL_POS, WORLD_LIMIT } from './world.js?v=029';
-import { REGIONS, getOuterBiomes } from './overworld.js?v=029';
+import { H, PORTAL_POS, WORLD_LIMIT } from './world.js?v=vale10';
+import { REGIONS, getOuterBiomes } from './overworld.js?v=vale10';
 import { sfx } from './audio.js';
-import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=terra08';
+import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=vale10';
 
 const PROJ_POOL_SIZE = 64;
 const DROP_POOL_SIZE = 42;
@@ -108,8 +110,10 @@ export function createEnemySystem(world, progression, callbacks) {
   const telegraphs = [];
   const titan = createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks});
 
-  function spawnEnemy(kind, x, z, patrolRadius = 3.2) {
+  function spawnEnemy(kind, x, z, patrolRadius = 3.2, zone = null) {
     const tpl = ENEMY_TEMPLATES[kind];
+    if(world.isVale&&zone?.territoryRadius)({x,z}=valeEncounterSpawn(world,x,z,zone,tpl.isBoss));
+    else if(world.findSpawn)({x,z}=world.findSpawn(x,z,tpl.isBoss?2.2:.72));
     const e = {
       id: nextId++,
       kind: tpl.kind,
@@ -172,35 +176,41 @@ export function createEnemySystem(world, progression, callbacks) {
     return e;
   }
 
+  const home=(x,z)=>world.isVale?valeHome(x,z):{x,z};
+  const trainingSpot=home(0,-4.6);
+  const storyBossSpot={x:PORTAL_POS.x,z:PORTAL_POS.z+2.6};
   function populateForest() {
     enemies.length = 0;
     telegraphs.length = 0;
     for (const pr of projectiles) pr.active = false;
     for (const d of clayDrops) d.active = false;
     if (!progression.state.quest.trainingDefeated) {
-      spawnEnemy('training', 0, -4.6, 1.4);
+      spawnEnemy('training', trainingSpot.x, trainingSpot.z, 1.4);
     }
-    const regional=(kind,x,z,zone)=>{
-      const e=spawnEnemy(kind,x,z,1.05);e.zone=zone;return e;
-    };
-    const woods=REGIONS.woods,ruins=REGIONS.ruins;
-    regional('errante',-27.8,3.5,woods);
-    regional('errante',-28.6,6.4,woods);
-    const runner=regional('errante',-25.8,7.2,woods);
-    runner.rusher=true;runner.name='Moldado Investidor';runner.speed=3.12;
-    runner.attackRange=4.25;runner.aggroRange=9.4;runner.tint=[.91,.55,.29];runner.tintAmt=.34;
-    regional('errante',-24.4,4.0,woods);
-    const flank=regional('errante',-27.8,8.8,woods);
-    flank.name='Sentinela do Bosque';flank.flank=1;
-    regional('rachado',27,-6.3,ruins);
-    regional('rachado',28.3,-2.5,ruins);
-    regional('rachado',24.1,-4.5,ruins);
+    const ruins=REGIONS.ruins;
+    if(!world.isVale){
+      const woods=REGIONS.woods;
+      const regional=(kind,x,z,zone)=>{
+        const e=spawnEnemy(kind,x,z,1.05);e.zone=zone;return e;
+      };
+      regional('errante',-27.8,3.5,woods);
+      regional('errante',-28.6,6.4,woods);
+      const runner=regional('errante',-25.8,7.2,woods);
+      runner.rusher=true;runner.name='Moldado Investidor';runner.speed=3.12;
+      runner.attackRange=4.25;runner.aggroRange=9.4;runner.tint=[.91,.55,.29];runner.tintAmt=.34;
+      regional('errante',-24.4,4.0,woods);
+      const flank=regional('errante',-27.8,8.8,woods);
+      flank.name='Sentinela do Bosque';flank.flank=1;
+      regional('rachado',27,-6.3,ruins);
+      regional('rachado',28.3,-2.5,ruins);
+      regional('rachado',24.1,-4.5,ruins);
+    }
 
-    // Declarative outer-biome encounters (automatically scales as new biomes are registered)
-    for (const biome of getOuterBiomes()) {
+    // Every active family spawns from its own district, including the Mage Ruins.
+    for (const biome of (world.isVale ? [ruins,...getOuterBiomes()] : getOuterBiomes())) {
       if (!Array.isArray(biome.encounters)) continue;
       for (const enc of biome.encounters) {
-        const e = spawnEnemy(enc.kind, enc.x, enc.z, enc.isBiomeBoss ? 3.4 : 4.6);
+        const e = spawnEnemy(enc.kind, enc.x, enc.z, enc.patrolRadius ?? (enc.isBiomeBoss ? 3.4 : 4.6), biome);
         e.zone = biome;
         if (enc.meshKey) e.meshKey = enc.meshKey;
         if (enc.name) e.name = enc.name;
@@ -215,8 +225,8 @@ export function createEnemySystem(world, progression, callbacks) {
         if (enc.scale) e.scale = enc.scale;
         if (enc.flank) e.flank = enc.flank;
         if (enc.multiShot) e.multiShot = enc.multiShot;
-        e.aggroRange = enc.isBiomeBoss ? 22.0 : 17.5;
-        if (enc.kind === 'rachado') e.attackRange = 12.2;
+        e.aggroRange = enc.aggroRange ?? (enc.isBiomeBoss ? 22.0 : 17.5);
+        if (enc.kind === 'rachado') e.attackRange = enc.attackRange ?? 12.2;
         if (enc.rusher) {
           e.rusher = true;
           e.attackRange = 4.9;
@@ -257,8 +267,7 @@ export function createEnemySystem(world, progression, callbacks) {
     const old = enemies.find((e) => e.isBoss && !e.farmGolem && !e.biomeBoss);
     if (old) {
       Object.assign(old, {
-        x: 0,
-        z: PORTAL_POS.z + 2.6,
+        ...storyBossSpot,
         hp: old.maxHp,
         alive: true,
         dying: false,
@@ -276,19 +285,19 @@ export function createEnemySystem(world, progression, callbacks) {
       });
       return old;
     }
-    return spawnEnemy('golem', 0, PORTAL_POS.z + 2.6, 2.0);
+    return spawnEnemy('golem', storyBossSpot.x, storyBossSpot.z, 2.0);
   }
 
   function spawnTrainingDummy() {
     const existing = enemies.find((e) => e.kind === 'training');
     if (existing) {
       Object.assign(existing, {
-        x: 0, z: -4.6, hp: existing.maxHp, alive: true, dying: false, deathTimer: 0,
+        ...trainingSpot, hp: existing.maxHp, alive: true, dying: false, deathTimer: 0,
         stun: 0, cracks: 0, hitFlash: 0, aiState: 'patrol', attackCD: 1.5,
       });
       return existing;
     }
-    return spawnEnemy('training', 0, -4.6, 1.4);
+    return spawnEnemy('training', trainingSpot.x, trainingSpot.z, 1.4);
   }
 
   function fireProjectile(x, y, z, dx, dz, speed, damage, color, radius = 0.25, owner = null) {
@@ -414,9 +423,13 @@ export function createEnemySystem(world, progression, callbacks) {
     const z = e.z + dz;
     if (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) return false;
     if(e.zone){
-      const limit=e.farmGolem?TITAN_LEASH.boss:(e.zone.tier==='outer'&&!e.biomeBoss?(e.zone.domainRadius||32)-2:e.zone.r-.15);
+      const limit=e.farmGolem?TITAN_LEASH.boss:world.isVale&&e.zone.territoryRadius
+        ? valeEncounterLimit(e.zone,e.biomeBoss)
+        : (e.zone.tier==='outer'&&!e.biomeBoss?(e.zone.domainRadius||32)-2:e.zone.r-.15);
       const d=Math.hypot(x-e.zone.x,z-e.zone.z);
-      if(d>limit && (!e.farmGolem||!e.titanReturning||d>=Math.hypot(e.x-e.zone.x,e.z-e.zone.z)))return false;
+      // Let an enemy displaced by a power take only inward steps until home.
+      const willReturn=(world.isVale&&e.zone.territoryRadius)||(e.farmGolem&&e.titanReturning);
+      if(d>limit && (!willReturn||d>=Math.hypot(e.x-e.zone.x,e.z-e.zone.z)))return false;
     }
     const obstacle = world.collide(x, z, e.radius * (e.isBoss ? 0.6 : 0.75),e.zone?H(x,z):0);
     if (obstacle) {
@@ -753,7 +766,9 @@ export function createEnemySystem(world, progression, callbacks) {
       const homeDist = Math.hypot(e.x - e.homeX, e.z - e.homeZ);
       const outerMob = e.zone?.tier === 'outer' && !e.biomeBoss;
       const zoneAggroLimit = e.zone
-        ? outerMob
+        ? world.isVale && e.zone.territoryRadius
+          ? (e.biomeBoss ? e.zone.r + 4.5 : e.zone.territoryRadius)
+          : outerMob
           ? (e.zone.domainRadius || 48)
           : e.zone.r + (e.biomeBoss ? 4.5 : 0.5)
         : Infinity;

@@ -1,3 +1,4 @@
+import {VALE_ROADS,VALE_LAKE,VALE_CAMP} from './vale-layout.js?v=vale10';
 import {
   EXPLORE_LIMIT,
   REGIONS,
@@ -5,8 +6,8 @@ import {
   getAllTrails,
   getOuterBiomes,
   regionAt,
-} from './overworld.js?v=029';
-import { ALTAR_POS, PORTAL_POS } from './world.js?v=029';
+} from './overworld.js?v=vale10';
+import { ALTAR_POS, PORTAL_POS } from './world.js?v=vale10';
 
 const fmt = new Intl.NumberFormat('pt-BR');
 
@@ -17,18 +18,21 @@ export function createExplorerMap(player, progression, clearInput, callbacks = {
   const status = document.getElementById('region-entry');
   const travelBar = document.getElementById('map-fast-travel');
 
-  const scale = 148 / EXPLORE_LIMIT;
+  const limit=callbacks.vale?250:EXPLORE_LIMIT;
+  const scale = 148 / limit;
   const projection = (x, z) => [180 + x * scale, 180 + z * scale];
   const path = (points) => points.map(([x, z], i) => (i ? 'L' : 'M') + projection(x, z).join(' ')).join(' ');
   const pt = (x, z) => projection(x, z).join(' ');
 
   function renderMapGraphic() {
-    const cx = 180 - EXPLORE_LIMIT * scale;
-    const width = EXPLORE_LIMIT * scale * 2;
+    const cx = 180 - limit * scale;
+    const width = limit * scale * 2;
     const outerBiomes = getOuterBiomes();
-    const trails = getAllTrails();
+    const trails = callbacks.vale?VALE_ROADS:getAllTrails();
     const kilns = getAllKilns();
     const innerR = 20.25 * scale;
+    const [lakeX,lakeZ]=projection(VALE_LAKE.x,VALE_LAKE.z);
+    const [campX,campZ]=projection(VALE_CAMP.x,VALE_CAMP.z);
 
     svg.innerHTML = `<defs>
       <pattern id="explorer-grid" width="20" height="20" patternUnits="userSpaceOnUse">
@@ -37,22 +41,23 @@ export function createExplorerMap(player, progression, clearInput, callbacks = {
     </defs>
     <rect x="${cx}" y="${cx}" width="${width}" height="${width}" rx="18" fill="#465645" stroke="#e2c899" stroke-width="2"/>
     <rect x="${cx}" y="${cx}" width="${width}" height="${width}" rx="18" fill="url(#explorer-grid)"/>
-    ${outerBiomes
+    ${callbacks.vale ? `<image href="./assets/vale/atlas.svg?v=vale10" x="${cx}" y="${cx}" width="${width}" height="${width}"/>` : ''}
+    ${(callbacks.vale ? [] : outerBiomes)
       .map((b) => {
         const [bx, bz] = projection(b.x, b.z);
         const domR = (b.domainRadius || 32) * scale * 1.05;
         return `<circle cx="${bx}" cy="${bz}" r="${domR.toFixed(1)}" fill="${b.color}" fill-opacity=".22"/>`;
       })
       .join('')}
-    <circle cx="180" cy="180" r="${(innerR * 1.45).toFixed(1)}" fill="#8fb36b" fill-opacity=".35" stroke="#c8d8a2" stroke-opacity=".35" stroke-width="1"/>
-    <circle cx="180" cy="180" r="${innerR.toFixed(1)}" fill="#9bb873" fill-opacity=".48"/>
+    ${callbacks.vale ? '' : `<circle cx="180" cy="180" r="${(innerR * 1.45).toFixed(1)}" fill="#8fb36b" fill-opacity=".35" stroke="#c8d8a2" stroke-opacity=".35" stroke-width="1"/>
+    <circle cx="180" cy="180" r="${innerR.toFixed(1)}" fill="#9bb873" fill-opacity=".48"/>`}
     ${trails
       .map(
-        (t) =>
-          `<path d="${path(t)}" fill="none" stroke="#e3be88" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity=".84"/>`
+        (t, idx) =>
+          `<path d="${path(t)}" fill="none" stroke="${callbacks.vale && idx===1 ? '#9deaff' : '#e3be88'}" stroke-width="${callbacks.vale && idx===1 ? 3.6 : idx>=8 ? 1.65 : 2.4}" stroke-linecap="round" stroke-linejoin="round" opacity=".84"/>`
       )
       .join('')}
-    <path d="${path([[0, -23], [0, -13], [0, 0], [0, 18]])}" fill="none" stroke="#e3be88" stroke-width="1.8" opacity=".82"/>
+    ${callbacks.vale ? '' : `<path d="${path([[0, -23], [0, -13], [0, 0], [0, 18]])}" fill="none" stroke="#e3be88" stroke-width="1.8" opacity=".82"/>`}
     ${Object.values(REGIONS)
       .filter((r) => r.tier === 'inner')
       .map((r) => {
@@ -62,6 +67,7 @@ export function createExplorerMap(player, progression, clearInput, callbacks = {
         <g transform="translate(${x} ${z})">
           <circle r="5.5" fill="#2d292d" stroke="${r.color}" stroke-width="1.4"/>
           <text y="2.3" text-anchor="middle" fill="#fff5de" font-size="5.6" font-weight="900">${r.badge || '?'}</text>
+          ${callbacks.vale&&r.id==='arena'?'<text y="-9" text-anchor="middle" class="map-label">Titã</text>':''}
         </g>`;
       })
       .join('')}
@@ -96,6 +102,8 @@ export function createExplorerMap(player, progression, clearInput, callbacks = {
       <text class="map-label" x="0" y="13" text-anchor="middle">Clareira</text>
     </g>
     <g transform="translate(321 44)" fill="#fff6d5"><text y="-5" x="0" text-anchor="middle" font-weight="900" font-size="10">N</text><path d="M0 0L4.5 12 0 9.5 -4.5 12Z"/></g>
+    ${callbacks.vale? `<ellipse cx="${lakeX}" cy="${lakeZ}" rx="${VALE_LAKE.rx*scale}" ry="${VALE_LAKE.rz*scale}" fill="#5cbdbe" stroke="#b0d9ce" stroke-width=".95"/>
+    <path d="M${campX-2.5} ${campZ+1.8}l2.5 -4.4 2.5 4.4z" fill="#ffe4a6" stroke="#674933" stroke-width=".9"/>` : ''}
     <g id="map-you"><circle r="7.5" fill="#473622" opacity=".85"/><path d="M0 -6L4.5 4.5 0 2.5 -4.5 4.5Z" fill="#fff09c" stroke="#3b2b28" stroke-width="0.9"/></g>`;
 
     for (const pin of svg.querySelectorAll('[data-kiln]')) {

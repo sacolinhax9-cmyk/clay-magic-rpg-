@@ -241,7 +241,8 @@ precision mediump float;
 varying mediump vec3 vN, vColor, vLocal;
 varying highp vec3 vW;
 varying mediump vec2 vUV;
-uniform sampler2D uTex;
+uniform sampler2D uTex, uValeClay, uValeCrown;
+uniform float uValeSurface, uValeCrownOn, uValeAlpha;
 uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha, uJelly, uFinish;
 uniform vec3 uEye, uTint, uFogColor;
 uniform vec2 uMageLegClip;
@@ -285,7 +286,23 @@ void main() {
   vec3 n = normalize(vN);
   vec3 base = vColor;
   if (uTextured > 0.5) {
-    base = texture2D(uTex, vUV).rgb;
+    vec4 albedo = texture2D(uTex, vUV);
+    if (uValeAlpha > 0.0 && albedo.a < uValeAlpha) discard;
+    base = albedo.rgb;
+    if (uValeSurface > 0.5) {
+      vec2 stampUV = fract(vUV * 1.24);
+      float pressed = texture2D(uValeClay, stampUV).r;
+      base *= (0.72 + 0.52 * pressed);
+      if (uValeCrownOn > 0.5) {
+        vec3 nWeight = pow(abs(normalize(vN)), vec3(2.0));
+        nWeight /= max(0.001, nWeight.x + nWeight.y + nWeight.z);
+        vec3 p = vW * 0.38;
+        vec3 clayC = texture2D(uValeCrown, fract(p.zy)).rgb * nWeight.x
+                   + texture2D(uValeCrown, fract(p.xz)).rgb * nWeight.y
+                   + texture2D(uValeCrown, fract(p.xy)).rgb * nWeight.z;
+        base = mix(base, clayC * (0.70 + 0.60 * pressed), 0.89);
+      }
+    }
   }
   if (uTintAmt > 0.001) {
     base = mix(base, uTint, uTintAmt);
@@ -404,7 +421,7 @@ export function createRenderer(canvas) {
   const U = {};
   for (const k of [
     'uVP', 'uModel', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder','uStaffPose','uNinjaArmL','uNinjaArmR', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
-    'uTex', 'uTextured', 'uShadow', 'uGlow',
+    'uTex', 'uValeClay', 'uValeCrown', 'uValeSurface', 'uValeCrownOn', 'uValeAlpha', 'uTextured', 'uShadow', 'uGlow',
     'uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uFinish', 'uMageLegClip', 'uClayCut', 'uClayCutOffset', 'uTitanSkin', 'uTitanBones[0]',
     'uScenerySlice', 'uSceneryDepth', 'uScenerySideA', 'uScenerySideB', 'uSceneryCut',
   ]) {
@@ -440,7 +457,7 @@ export function createRenderer(canvas) {
     return m;
   }
 
-  let lastFinish = 0;
+  let lastFinish = 0, lastValeSurface = false;
   let lastMageLegClip = null, lastTitanSkin=false;
   let cutShift=null;
   function clayHalf(plane,sign,shift,drawHalf){
@@ -489,6 +506,17 @@ export function createRenderer(canvas) {
     gl.uniform1f(U.uHurt, opts.hurt || 0);
     gl.uniform1f(U.uStun, opts.stun || 0);
     gl.uniform1f(U.uTextured, opts.textured || 0);
+    if (opts.clay || lastValeSurface) {
+      lastValeSurface=!!opts.clay;
+      gl.uniform1f(U.uValeSurface,lastValeSurface?1:0);
+      gl.uniform1f(U.uValeAlpha,opts.alphaCut||0);
+      gl.uniform1f(U.uValeCrownOn,opts.crown?1:0);
+      if(opts.clay){
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,opts.clay); gl.uniform1i(U.uValeClay,1);
+        if(opts.crown){gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,opts.crown); gl.uniform1i(U.uValeCrown,2);}
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,opts.texture);
+      }
+    }
     gl.uniform1f(U.uShadow, opts.shadow || 0);
     gl.uniform1f(U.uGlow, opts.glow || 0);
     gl.uniform1f(U.uJelly, opts.jelly || 0);

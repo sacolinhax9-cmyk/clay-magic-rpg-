@@ -1,8 +1,8 @@
-import {HORIZON_CENTER_HEIGHT} from './gravity-optics.js?v=terra05';
+import {HORIZON_CENTER_HEIGHT} from './gravity-optics.js?v=vale10';
 import { METEOR_IMPACT_AT, METEOR_LIFE, METEOR_CORE, METEOR_WAVE_MAX, METEOR_WAVE_SECONDS, meteorWaveRadius } from './nexus-meteor.js';
 import { blank, ellipsoid } from './gl.js';
 import { clamp, mat, smooth, TAU } from './math.js';
-import { H } from './world.js?v=029';
+import { H } from './world.js?v=vale10';
 import { sfx } from './audio.js';
 
 export const NEXUS_SKILLS = {

@@ -1,42 +1,47 @@
+import {ambientLayer,valeAtmosphere} from './vale-air.js?v=vale10';
+import { VALE_START } from './vale-layout.js?v=vale10';
+import { stepValeGround } from './vale-movement.js';
 import {screenCut,launchCut,advanceCut,cutSection,propCutWindow,planeNear,CUT_SECONDS,LINE_CUT_COOLDOWN,LINE_CUT_BOSS_DAMAGE} from './ninja-line-cut.js?v=terra12';
 import {applyHeroStaffClip} from './hero-staff-transfer.js';
 import {loadNinjaHero} from './ninja-hero.js?v=terra12';
 import {NINJA_ATTACKS,NINJA_BUTTONS,ninjaTarget,takeNinjaContacts,ninjaDashOffset,NINJA_DASH_SECONDS,NINJA_DASH_COOLDOWN} from './ninja-combat.js?v=terra11';
 import { createFamilyFX } from './family-attacks.js';
 import { createTitanArenaFX } from './titan-arena-fx.js?v=terra08';
-import { createGravityOptics } from './gravity-optics.js?v=terra05';
-import { createGardenBloom } from './garden-bloom.js?v=029';
+import { createGravityOptics } from './gravity-optics.js?v=vale10';
+import { createGardenBloom } from './garden-bloom.js?v=vale10';
 import { createMageMotion } from './mage-motion.js';
-import { createSpellVFX } from './spell-vfx.js?v=029';
+import { createSpellVFX } from './spell-vfx.js?v=vale10';
 import { takeoffSource, updateGait, updatePivot } from './locomotion.js';
-import { createNexusEffectModel, createNexus } from './nexus.js?v=terra08';
+import { createNexusEffectModel, createNexus } from './nexus.js?v=vale10';
 import { createNexusKitFX } from './nexus-kit-vfx.js?v=terra08';
 import { createOriginalNexus } from './nexus-original.js';
 import { createNexusCombo } from './nexus-combo.js';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective, smooth } from './math.js';
 import { createRenderer } from './gl.js?v=terra10';
-import {loadAllAssets,registerCutGLB} from './glb.js?v=terra12';
-import { ALTAR_POS, ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, createWorld } from './world.js?v=terra12';
-import { createProgression } from './progression.js?v=terra08';
+import {loadAllAssets} from './glb.js?v=terra12';
+import { ALTAR_POS, ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, FRAGMENT_DEFS } from './world.js?v=vale10';
+import { createProgression } from './progression.js?v=vale10';
 import { createTraining } from './training.js?v=terra08';
 import { MELEE_CONTACT } from './melee-pose.js';
 import { ACTION_DURATION, recoilAt } from './animation-preview.js';
-import { createEnemySystem } from './enemies.js?v=terra08';
-import { drawArticulatedEnemy } from './enemy_anim.js?v=029';
-import { createCombatSystem } from './combat.js?v=034';
-import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } from './dark-blades.js';
-import { createUI } from './ui.js?v=terra08';
-import { createEnxerto } from './enxerto.js?v=034';
+import { createEnemySystem } from './enemies.js?v=vale10';
+import { drawArticulatedEnemy } from './enemy_anim.js?v=vale10';
+import { createCombatSystem } from './combat.js?v=vale10';
+import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } from './dark-blades.js?v=vale10';
+import { createUI } from './ui.js?v=vale10';
+import { createEnxerto } from './enxerto.js?v=vale10';
 import { loadCogumela } from './cogumela.js?v=terra08';
-import { createStage, makeShrine, SHRINE } from './stage.js?v=terra12';
-import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=terra12';
-import { ARENA_XP, REGIONS, atmosphereAt, getAllKilns, regionAt } from './overworld.js?v=terra08';
-import { createClimateSystem, createWeatherVFX } from './climate.js';
-import { createEnemyAuraVFX } from './enemy-vfx.js';
+import { createStage, SHRINE } from './stage.js?v=vale10';
+import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=vale10';
+import { ARENA_XP, REGIONS, getAllKilns, regionAt } from './overworld.js?v=vale10';
+import { createClimateSystem } from './climate.js?v=vale10';
+import { createEnemyAuraVFX } from './enemy-vfx.js?v=vale10';
 import { createBiomeEnemyModels } from './biome-models.js';
-import { createExplorerMap } from './explorer-map.js?v=029';
-import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=036';
+import { createExplorerMap } from './explorer-map.js?v=vale10';
+import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=vale10';
 import { sfx } from './audio.js';
+import { loadValeWorld } from './vale-game-world.js?v=vale10';
+
 
 const $ = (id) => document.getElementById(id);
 // Start the published beta in the original clearing. Deep links are optional.
@@ -56,17 +61,19 @@ async function boot() {
     setStage('Iniciando motor WebGL de argila…');
     const renderer = createRenderer(canvas);
     const { gl, U } = renderer;
+    const ambient=ambientLayer(renderer,H,$('vale-vfx'));
 
-    setStage('Construindo a Floresta dos Moldados…');
-    const world = createWorld(renderer);
+    setStage('Montando o Vale de Argila…');
+    const startX = ruinsPreview ? REGIONS.ruins.x - 1.35 : arenaPreview ? REGIONS.arena.x : VALE_START.x;
+    const startZ = ruinsPreview ? REGIONS.ruins.z + 4 : arenaPreview ? REGIONS.arena.z + 4.12 : VALE_START.z;
+    const world = await loadValeWorld(renderer,setStage,{stream:true,startX,startZ});
+    world.fragments=FRAGMENT_DEFS.map(f=>({...f,y:H(f.x,f.z)}));
     const progression = createProgression();
     if(previewParams.get('ninja')==='1')progression.state.character='ninja';
     else if(previewParams.get('nexus')==='1')progression.state.character='nexus';
-    const [assets, cogumela] = await Promise.all([
-      loadAllAssets(renderer, setStage), loadCogumela(renderer),
-    ]);
-    const mesaMatrix=mat(ALTAR_POS.x,H(ALTAR_POS.x,ALTAR_POS.z),ALTAR_POS.z,-.45,1.15,1.15,1.15);
-    const mesaCutId=registerCutGLB(world.cuttablePillars,assets.mesa,mesaMatrix);
+    const assets = await loadAllAssets(renderer, setStage,{streamBiomes:true});
+    let cogumela=null;
+
     // Keep procedural biome models only as fallback if any sculpted Blender GLB fails to load
     const fallbackModels = createBiomeEnemyModels(renderer);
     for (const [k, rig] of Object.entries(fallbackModels)) {
@@ -234,7 +241,7 @@ async function boot() {
       $('nexus-world-status').textContent=message;
     }
     const original = createOriginalNexus(renderer, assets, nexusMessage);
-    const shrine = makeShrine(renderer,world.cuttablePillars);
+
     let drawStage = null;
     let action = null;
     let meleeImpacts = 0;
@@ -245,12 +252,11 @@ async function boot() {
     });
     let meleePointer = null;
 
-    const startX = ruinsPreview ? REGIONS.ruins.x - 1.35 : arenaPreview ? REGIONS.arena.x : 0;
-    const startZ = ruinsPreview ? REGIONS.ruins.z + 4 : arenaPreview ? REGIONS.arena.z + 4.12 : 1.5;
+    const start=world.findSpawn(startX,startZ,.55);
     const player = {
-      x: startX,
-      z: startZ,
-      y: H(startX, startZ),
+      x:start.x,
+      z:start.z,
+      y:H(start.x,start.z),
       vy: 0,
       jump: 0,
       rot: PI,
@@ -305,15 +311,16 @@ async function boot() {
       }
       arenaInside = false;
       nexus.clearTransient();
-      player.x = kiln.spawnX;
-      player.z = kiln.spawnZ;
+      const spawn=world.findSpawn(kiln.spawnX,kiln.spawnZ,.55);
+      player.x=spawn.x;
+      player.z=spawn.z;
       player.y = world.groundHeight(player.x, player.z, H(player.x, player.z) + 1);
       player.vy = 0;
       player.gaitAir = false;
       camX = player.x;
       camY = player.y + 1.1;
       camZ = player.z;
-      const targetAtmo = atmosphereAt(camX, camZ);
+      const targetAtmo = valeAtmosphere(regionAt(player.x,player.z).id);
       curFog = [...targetAtmo.fog];
       curSky = [...targetAtmo.sky];
       climate?.reset();
@@ -322,7 +329,7 @@ async function boot() {
       explorer.updateRegion();
       ui?.notice(`Viagem Rápida · ${kiln.name}`, 2800);
     }
-    const explorer=createExplorerMap(player,progression,()=>clearInput(),{onFastTravel:fastTravelTo});
+    const explorer=createExplorerMap(player,progression,()=>clearInput(),{onFastTravel:fastTravelTo,vale:true});
     let combat = null;
     let enemySys = null;
 
@@ -357,15 +364,16 @@ async function boot() {
         action=null;
         nexusCombo.reset();
         nexus.clearTransient();
-        // Respawn safely at the Sculpting Altar with full HP (keeps RPG progress!)
-        player.x = 0.5;
-        player.z = 2.2;
+        // Respawn at a clear point in the Vale; keep RPG progress.
+        const restart=world.findSpawn(VALE_START.x,VALE_START.z,.55);
+        player.x=restart.x;
+        player.z=restart.z;
         player.y = H(player.x, player.z);
         player.vy = 0;
         player.jump = 0;
         player.hp = derived.maxHp;
         player.invuln = 1.8;
-        ui.notice('Sua argila foi remodelada no Altar Central! PV restaurados.');
+        ui.notice('Você voltou à entrada do Vale. PV restaurados.');
       }
     }
 
@@ -447,7 +455,6 @@ async function boot() {
     });
     const darkBladesVFX = createDarkBladesVFX(renderer);
     const enemyVFX = createEnemyAuraVFX(renderer);
-    const weatherVFX = createWeatherVFX(renderer);
     const climate = createClimateSystem({
       onNotice: (txt, dur) => ui?.notice(txt, dur),
       onHazardDamage: (rawDmg, clim) => {
@@ -458,9 +465,9 @@ async function boot() {
         triggerShake(0.14);
         ui?.spawnFloatingText(player.x, player.y + 1.9, player.z, `-${dmg} ${clim.icon}`, clim.color || '#7ae2ff');
         if (player.hp <= 0) {
-          player.x = 0;
-          player.z = 1.5;
-          player.y = H(0, 1.5);
+          player.x = VALE_START.x;
+          player.z = VALE_START.z;
+          player.y = H(player.x, player.z);
           camX = player.x;
           camY = player.y + 1.1;
           camZ = player.z;
@@ -509,9 +516,8 @@ async function boot() {
         cutCd=0;dashCd=0;cutWave=null;groundCuts.length=0;cutReports=null;world.cuttablePillars.clear?.();cutHalves=new WeakMap();setCutAim(false);
         action = null;
         enemySys.populateForest();
-        player.x = 0;
-        player.z = 1.5;
-        player.y = H(0, 1.5);
+        const start=world.findSpawn(startX,startZ,.55);
+        player.x=start.x;player.z=start.z;player.y=H(start.x,start.z);
         healPlayerFull();
         ui.notice('Progresso reiniciado!');
       },
@@ -534,7 +540,7 @@ async function boot() {
         return { action: 'altar', label: 'Abrir Mesa de Escultura (Cozimento)' };
       }
       for (const kiln of getAllKilns()) {
-        if (kiln.id === 'core') continue;
+        if (world.isVale || kiln.id === 'core') continue;
         if (Math.hypot(player.x - kiln.x, player.z - kiln.z) <= 3.15) {
           return { action: 'altar', label: `Forno · ${kiln.shortName} (Curar & Mesa)` };
         }
@@ -1073,6 +1079,8 @@ async function boot() {
         }
 
         const oldX = player.x, oldZ = player.z;
+        const oldGround=world.groundHeight(oldX,oldZ,player.y);
+        const wasGrounded=player.vy<=0&&player.y<=oldGround+.025;
         if (action?.id==='ninjaDash') {
           const previous=action.progress;
           action.elapsed=Math.min(NINJA_DASH_SECONDS,action.elapsed+dt);
@@ -1103,18 +1111,8 @@ async function boot() {
 
         // Gravity & platform landing
         const groundY = world.groundHeight(player.x, player.z, player.y);
-        if (player.y > groundY + 0.005 || player.vy > 0) {
-          player.vy -= 13.8 * dt;
-          player.y += player.vy * dt;
-          if (player.y <= groundY) {
-            player.y = groundY;
-            player.vy = 0;
-          }
-        } else {
-          player.y = groundY;
-        }
-        player.jump = Math.max(0, player.y - groundY);
-        updateGait(player,player.x-oldX,player.z-oldZ,dt,player.y>groundY+.006||player.vy>0,sprint,derived.moveSpeedMult);
+        const inAir=stepValeGround(player,groundY,dt,{wasGrounded});
+        updateGait(player,player.x-oldX,player.z-oldZ,dt,inAir,sprint,derived.moveSpeedMult);
 
         player.invuln = Math.max(0, player.invuln - dt);
         player.hitFlash = Math.max(0, player.hitFlash - dt);
@@ -1154,7 +1152,7 @@ async function boot() {
         }
         world.bushes.update(player,dt);
         explorer.updateRegion();
-        climate.update(dt, player);
+
         // Update combat & enemies
         if(action?.id==='ninjaDash'){
           if(action.progress>=1)action=null;
@@ -1273,7 +1271,7 @@ async function boot() {
       cutCamera={vp,time,eye};
 
       // Smooth per-biome sky & fog atmosphere blending
-      const targetAtmo = atmosphereAt(camX, camZ);
+      const targetAtmo = valeAtmosphere(regionAt(player.x,player.z).id);
       const atmoBlend = 1 - Math.exp(-dt * 2.4);
       for (let c = 0; c < 3; c++) {
         curFog[c] = mix(curFog[c], targetAtmo.fog[c], atmoBlend);
@@ -1310,64 +1308,17 @@ async function boot() {
       // never displays a fake slit while the spell passes through its bounds.
       world.overworld.setViewDir?.(camFwdX, camFwdZ);
       world.overworld.draw(camX, camZ);
-      world.cuttablePillars?.draw(time,isVisibleXZ,'originals');
-
+      ambient.draw(regionAt(player.x,player.z).id,player.x,player.z,time,world.campfire);
+      gl.bindTexture(gl.TEXTURE_2D, assets.mageTex);
+      world.cuttablePillars.draw(time,isVisibleXZ,'debris');
       const activeHole=nexus.state.fields.find(f=>f.id==='ultimate');
       document.body.classList.toggle('horizon-active',!!activeHole);
-      world.bushes.draw(time,isVisibleXZ,camX,camZ,activeHole);
-      const nearCore = Math.max(Math.abs(camX), Math.abs(camZ)) < 52;
-      if (nearCore) {
-        renderer.draw(world.sceneMesh, identity, {});
-
-        // Blender-sculpted Central Sculpting Table / Kiln Altar
-        if(!world.cuttablePillars.active(mesaCutId))renderer.draw(
-          assets.mesa,
-          mesaMatrix,
-          { glow: 0.12 + Math.sin(time * 4.5) * 0.05, spec: 0.35 }
-        );
-
-      }
-      world.cuttablePillars?.draw(time,isVisibleXZ,'debris');
-      if (nearCore) {
-        // Blender-sculpted Elder NPC (Ancião Moldado)
-        const elderY = H(ELDER_POS.x, ELDER_POS.z);
-        const elderRot = Math.atan2(player.x - ELDER_POS.x, player.z - ELDER_POS.z);
-        gl.uniform1f(U.uAnim, Math.floor(time * 2.5 * 12) / 12);
-        gl.uniform1f(U.uMove, 0.08);
-        renderer.draw(
-          assets.anciao,
-          mat(ELDER_POS.x, elderY, ELDER_POS.z, elderRot, 1.54, 1.54, 1.54),
-          { player: 1, glow: 0.05, spec: 0.22 }
-        );
-        // Floating quest marker crystal above Elder when relevant
-        if (!progression.state.quest.talkedElder || progression.fragmentCount() === 8) {
-          renderer.draw(
-            combat.fxMesh,
-            mat(ELDER_POS.x, elderY + 1.98 + Math.sin(time * 3.2) * 0.1, ELDER_POS.z, time * 2, 0.12, 0.16, 0.12),
-            { tint: [1.0, 0.85, 0.35], tintAmt: 0.9, glow: 0.95 }
-          );
-        }
-      }
-
-      // Northern Portal energy curtain (glows once 8/8 fragments collected)
-      if (progression.fragmentCount() === 8) {
-        const bossAlive = enemySys.enemies.some((e) => e.isBoss && !e.farmGolem && !e.biomeBoss && e.alive);
-        renderer.draw(
-          world.portalMesh,
-          mat(PORTAL_POS.x, 1.08, PORTAL_POS.z, 0, 1.3, 1.18, 0.14),
-          {
-            glow: 0.72 + Math.sin(time * 3) * 0.16,
-            tint: bossAlive ? [1.0, 0.42, 0.22] : [0.68, 0.52, 1.0],
-            tintAmt: 0.55,
-          }
-        );
-      }
 
       // Ground shadows & telegraph / lock-on rings
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
-      if (nearCore) renderer.draw(world.staticShadowsMesh, identity, { shadow: 1 });
+
       renderer.draw(
         world.shadowMesh,
         mat(player.x, H(player.x, player.z) + 0.045, player.z, 0, 0.62 + player.jump * 0.1, 1, 0.45 + player.jump * 0.1),
@@ -1452,14 +1403,14 @@ async function boot() {
       player.visualCombo=action?.combo??0;
       player.motionRecoil=player.hitFlash>0?recoilAt(.4-player.hitFlash):0;
       player.poseGround=world.groundHeight;
-      if (nearCore) shrine(time);
+
       const staffAction=action?.id;
       const renderedPlayer=isNinja?player:applyHeroStaffClip(player,time,staffAction,action?.progress,progression.state.character);
       if (isNinja) {
         drawNinja(player,time,action?.id,action?.progress);
       } else if (isNexus) {
         drawNexus(renderedPlayer,time,action?.id,action?.progress,vp,eye);
-      } else if (mushroom) {
+      } else if (mushroom && cogumela) {
         cogumela.draw(renderedPlayer, time, action?.id, action?.progress);
       } else {
         mageMotion(renderedPlayer,time,action?.id,action?.progress);
@@ -1559,7 +1510,7 @@ async function boot() {
       trails.render(vp,eye,focus,singularities,graft.state.garden);
       darkBladesVFX.render(vp, darkBlades, time);
       enemyVFX.render(vp, visibleEnemies, camX, camZ, eye, time, H);
-      weatherVFX.render(vp, camX, lookY, camZ, eye, time, H);
+
 
       // Update HUD & floating 3D projections
       ui.setInteractPrompt(getInteractionContext());
@@ -1591,7 +1542,7 @@ async function boot() {
       // Telemetry hook for automated QA
       const fightTitan=enemySys.enemies.find(e=>e.alive&&e.farmGolem);
       window.__game = {
-        version: 'Beta 0.37 · Terra Viva', cutAim,cutCd,cutReports,ninjaDashCount,dashCd,shake,brokenProps:world.cuttablePillars.brokenCount,fallenProps:world.cuttablePillars.fallenCount,groundScars:groundCuts.length,cutTravel:cutWave?{age:cutWave.age,depth:cutWave.depth}:null,horizonBursts:nexus.state.bursts?.length??0,ninjaStatus,ninjaReady:!!ninjaHero,ninjaCasts,ninjaContacts,ninjaAction:action?.hero==='ninja'?action.id:null,renderedStaffClip:renderedPlayer.ninja?.clip??null, orbitingCount:[...nexus.state.orbiting].filter(e=>e.gravityHeld&&e.alive).length, portalRemaining:nexus.state.portal?.remaining??0, foldCaptured:nexus.state.fold?.captured.length??0,foldCd:nexus.state.cd.exile,foldPayload:nexus.state.fold?.captured.map(b=>b.kind??'bolt')??[], reflectedBolts:nexus.state.reflected.length, bushContacts:world.bushes.events,bushesMoving:world.bushes.active, titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
+        version: 'Prévia · Vale de Argila completo', valeProps:world.propStats,forestPines:world.pineCount, cutAim,cutCd,cutReports,ninjaDashCount,dashCd,shake,brokenProps:world.cuttablePillars.brokenCount,fallenProps:world.cuttablePillars.fallenCount,groundScars:groundCuts.length,cutTravel:cutWave?{age:cutWave.age,depth:cutWave.depth}:null,horizonBursts:nexus.state.bursts?.length??0,ninjaStatus,ninjaReady:!!ninjaHero,ninjaCasts,ninjaContacts,ninjaAction:action?.hero==='ninja'?action.id:null,renderedStaffClip:renderedPlayer.ninja?.clip??null, orbitingCount:[...nexus.state.orbiting].filter(e=>e.gravityHeld&&e.alive).length, portalRemaining:nexus.state.portal?.remaining??0, foldCaptured:nexus.state.fold?.captured.length??0,foldCd:nexus.state.cd.exile,foldPayload:nexus.state.fold?.captured.map(b=>b.kind??'bolt')??[], reflectedBolts:nexus.state.reflected.length, bushContacts:world.bushes.events,bushesMoving:world.bushes.active, titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
         region: regionAt(player.x,player.z).name, arenaXP: progression.state.arenaXp, playerLevel: progression.playerXP.level, totalXP: progression.playerXP.totalXp, playerPoints: progression.playerXP.pointsAvailable,
         farmGolemAlive: enemySys.enemies.some(e=>e.farmGolem&&e.alive), mapOpen:explorer.open,
         meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,
@@ -1632,6 +1583,9 @@ async function boot() {
       const loading = $('loading');
       if (loading) {
         loading.remove();
+        world.streamProps().catch(error=>console.warn('Cenário:',error));
+        assets.streamBiomes().catch(error=>console.warn('Inimigos:',error));
+        loadCogumela(renderer).then(model=>{cogumela=model;}).catch(error=>console.warn('Cogumela:',error));
         if(!arenaPreview)ui.notice('Abra o Santuário pelo botão Personagens ou pela entrada na floresta.', 3600);
       }
 
@@ -1642,11 +1596,14 @@ async function boot() {
   } catch (err) {
     const el = $('loading');
     if (el) {
+      el.dataset.failed='1';
       el.innerHTML = `
         <h1>Não foi possível iniciar</h1>
-        <p>${String(err.message || err)}</p>
-        <p>Sirva o projeto via HTTP local (ex.: <code>python3 -m http.server</code>) em um navegador com WebGL.</p>
+        <p></p>
+        <button type="button" id="retry-boot">Tentar novamente</button>
       `;
+      el.querySelector("p").textContent=String(err.message||err);
+      $('retry-boot').onclick=()=>location.reload();
     }
     console.error(err);
   }

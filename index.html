@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-  <title>Clay Magic • Beta 0.37 · Terra Viva</title>
+  <title>Clay Magic • Vale de Argila · Estrada do Pico</title>
   <link rel="stylesheet" href="./styles.css?v=beta037" />
   <style>#dash.needs-enxerto .skill-body small{color:#ffd99e} #dash.needs-enxerto .skill-body svg{opacity:.55}</style>
 </head>
@@ -13,11 +13,11 @@
   <div id="region-entry" role="status"></div>
   <dialog id="explorer-map" aria-labelledby="map-title">
     <section>
-      <header><div><small>MUNDO DOS MOLDADOS</small><h2 id="map-title">Atlas dos Biomas</h2></div><button type="button" id="close-explorer-map" aria-label="Fechar mapa">✕</button></header>
-      <svg id="explorer-graphic" viewBox="19 20 322 320" role="img" aria-label="Mapa expandido com Clareira Central e 5 biomas: Pântano dos Esporos, Deserto de Terracota, Picos de Porcelana, Cratera da Fornalha e Abismo do Molde Quebrado"></svg>
+      <header><div><small>VALE DE ARGILA</small><h2 id="map-title">Atlas dos Biomas</h2></div><button type="button" id="close-explorer-map" aria-label="Fechar mapa">✕</button></header>
+      <svg id="explorer-graphic" viewBox="19 20 322 320" role="img" aria-label="Mapa do Vale de Argila com pontos de viagem rápida"></svg>
       <p class="map-summary"><strong id="map-location"></strong><span id="map-xp"></span></p>
       <div id="map-fast-travel" class="fast-travel-bar" aria-label="Viagem Rápida para Fornos"></div>
-      <p class="map-guide">Clique em qualquer bioma no mapa ou nos botões acima para Viagem Rápida ao Forno da região.</p>
+      <p class="map-guide">Você começa no sudoeste. A trilha azul indica a subida ao Pico de Porcelana.</p>
     </section>
   </dialog>
   <div id="nexus-world-status" role="status"></div>
@@ -31,7 +31,7 @@
     <header>
       <div class="hud-left">
         <div class="logo">CLAY MAGIC</div>
-        <div class="sub">BETA 0.37 · TERRA VIVA</div>
+        <div class="sub">PRÉVIA · VALE COMPLETO</div>
 
         <div class="panel player-panel">
           <div class="bar-row hero-header-row">
@@ -96,6 +96,7 @@
           <button id="btn-freelook" class="tool-btn" title="Alternar Câmera Livre com mouse sem segurar botão (L)">Livre ◎ <kbd>L</kbd></button>
           <button id="settings" class="tool-btn" title="Centralizar Câmera (C)">Câmera ↻ <kbd>C</kbd></button>
           <button id="btn-audio" class="tool-btn" title="Alternar Som (V)">Som ♪ <kbd>V</kbd></button>
+          <button class="tool-btn" id="vale-vfx" type="button" aria-pressed="true" title="Efeitos visuais dos biomas">VFX: ligado</button>
           <button class="tool-btn" id="open-explorer-map" type="button" aria-controls="explorer-map" aria-haspopup="dialog" aria-expanded="false" title="Abrir mapa do mundo (B)">Mapa <kbd>B</kbd></button>
           <div id="fps"></div>
         </div>
@@ -265,10 +266,10 @@
 
   <div id="loading">
     <h1>Clay Magic — Os Moldados</h1>
-    <p>Preparando a floresta de argila…</p>
+    <p>Preparando o Vale de Argila…</p>
   </div>
 
   <script type="application/json" id="nexus-web-manifest" data-profile="mobile">{"count":12,"size":10543676}</script>
-  <script type="module" src="./src/main.js?v=beta037"></script>
+  <script type="module" src="./src/vale-boot.js?v=vale10"></script>
 </body>
 </html>

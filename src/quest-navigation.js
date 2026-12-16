@@ -1,4 +1,4 @@
-import { ELDER_POS, PORTAL_POS } from './world.js?v=029';
+import { ELDER_POS, PORTAL_POS } from './world.js?v=vale10';
 
 const horizontalDistance = (from,to) => Math.hypot(to.x-from.x,to.z-from.z);
 

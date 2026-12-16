@@ -1,5 +1,5 @@
 import { TAU, clamp } from './math.js';
-import { getAllShelters, regionAt } from './overworld.js?v=029';
+import { getAllShelters, regionAt } from './overworld.js?v=vale10';
 
 const CURE_KINDS = {
   freeze: ['fire', 'kiln'],

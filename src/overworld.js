@@ -1,3 +1,4 @@
+import {VALE_AREAS,valeRegionId} from './vale-layout.js?v=vale10';
 import { createNorth } from './north.js?v=terra12';
 import { branch, ellipsoid } from './scenery.js';
 import { blank, crystal, tri, triCols } from './gl.js';
@@ -14,7 +15,7 @@ import {
   getOuterBiomes,
   outerBiomeInfluence,
   registerBiome,
-} from './biomes.js?v=terra12';
+} from './biomes.js?v=vale10';
 
 export {
   BIOME_DEFS,
@@ -77,13 +78,17 @@ export function outerTrail(x, z) {
 
 export function regionAt(x, z) {
   const edge = Math.max(Math.abs(x), Math.abs(z));
-  if (edge < 19.5) return REGIONS.core;
-  if (edge <= INNER_RING_EDGE) {
-    if (z < -21 && Math.abs(x) < 12) return REGIONS.arena;
-    if (x >= 20) return REGIONS.ruins;
-    if (x <= -20) return REGIONS.woods;
-    if (z >= 19.5) return REGIONS.ridge;
-    return z < 0 ? REGIONS.arena : REGIONS.ridge;
+  if(typeof location!=='undefined'){
+    return REGIONS[valeRegionId(x,z)];
+  }else{
+    if (edge < 19.5) return REGIONS.core;
+    if (edge <= INNER_RING_EDGE) {
+      if (z < -21 && Math.abs(x) < 12) return REGIONS.arena;
+      if (x >= 20) return REGIONS.ruins;
+      if (x <= -20) return REGIONS.woods;
+      if (z >= 19.5) return REGIONS.ridge;
+      return z < 0 ? REGIONS.arena : REGIONS.ridge;
+    }
   }
   // Outer biomes: pick closest normalized domain
   let best = BIOME_DEFS[0] || REGIONS.woods;

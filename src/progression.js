@@ -1,5 +1,5 @@
 import { allocatePlayerStat, createPlayerXP, grantPlayerXP, playerStatBonuses, playerXPSummary } from './player-xp.js?v=034';
-import { FRAGMENT_DEFS } from './world.js?v=029';
+import { FRAGMENT_DEFS } from './world.js?v=vale10';
 
 const SAVE_KEY = 'clay_magic_os_moldados_v1';
 

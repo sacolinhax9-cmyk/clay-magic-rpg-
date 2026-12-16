@@ -1,12 +1,12 @@
 import { PLAYER_STATS } from './player-xp.js?v=034';
 import { projectToScreen } from './math.js';
-import { MODIFIER_DEFS, STAT_DEFS } from './progression.js?v=terra08';
-import { FRAGMENT_DEFS, H } from './world.js?v=029';
-import { getElderDialogue, getQuestStatus } from './story.js?v=029';
-import { createActionBar, HEROES } from './characters.js?v=terra11';
-import { CUSTOM_SKILLS, SKILL_SLOTS } from './dark-blades.js';
+import { MODIFIER_DEFS, STAT_DEFS } from './progression.js?v=vale10';
+import { FRAGMENT_DEFS, H } from './world.js?v=vale10';
+import { getElderDialogue, getQuestStatus } from './story.js?v=vale10';
+import { createActionBar, HEROES } from './characters.js?v=vale10';
+import { CUSTOM_SKILLS, SKILL_SLOTS } from './dark-blades.js?v=vale10';
 import { sfx } from './audio.js';
-import { questBearing, selectQuestTarget } from './quest-navigation.js?v=029';
+import { questBearing, selectQuestTarget } from './quest-navigation.js?v=vale10';
 
 export function altarDashCooldown(hero, stats) {
   if(hero==='ninja')return 0;

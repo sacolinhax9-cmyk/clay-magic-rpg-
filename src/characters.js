@@ -1,6 +1,6 @@
-import { NEXUS_SKILLS } from './nexus.js?v=terra08';
-import { COGUMELA_SKILLS } from './enxerto.js?v=034';
-import { getCustomSkillForSlot, getHeroEquippedSkills } from './dark-blades.js';
+import { NEXUS_SKILLS } from './nexus.js?v=vale10';
+import { COGUMELA_SKILLS } from './enxerto.js?v=vale10';
+import { getCustomSkillForSlot, getHeroEquippedSkills } from './dark-blades.js?v=vale10';
 
 export const KEY_MAP = { melee: 'J', spell: 'Q', dash: 'E', exile: 'R', ultimate: 'F' };
 

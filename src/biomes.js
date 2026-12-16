@@ -1,3 +1,5 @@
+import {organizeValeEncounters,VALE_HABITAT_RADIUS} from './vale-encounters.js?v=vale10';
+import {placeValeBiome,VALE_AREAS,VALE_START,valeHome,valeGate} from './vale-layout.js?v=vale10';
 import { bell, peak, tuft, summitArch, kilnCrown, moldCuff } from './biome-decoration.js';
 import { branch, ellipsoid } from './scenery.js';
 import { blank, crystal, tri } from './gl.js';
@@ -1242,6 +1244,16 @@ export const BIOME_DEFS = [
   },
 ];
 
+if(typeof location!=='undefined'){
+  const {biomes,mages}=organizeValeEncounters(BIOME_DEFS.map(placeValeBiome),VALE_AREAS);
+  BIOME_DEFS.splice(0,BIOME_DEFS.length,...biomes);
+  for(const [id,region] of Object.entries(INNER_REGIONS)){
+    const a=VALE_AREAS[id];
+    Object.assign(region,{x:a.x,z:a.z,...(id==='core'?{kiln:valeHome(3.1,1.7),r:a.r}:null),
+      ...(id==='ruins'?{r:a.r,territoryRadius:VALE_HABITAT_RADIUS.ruins,encounters:mages}:null)});
+  }
+}
+
 export const REGIONS = { ...INNER_REGIONS };
 
 function syncBiomeToRegions(biome) {
@@ -1296,11 +1308,15 @@ export function getAllKilns() {
       shortName: 'Clareira',
       x: INNER_REGIONS.core.kiln.x,
       z: INNER_REGIONS.core.kiln.z,
-      spawnX: 0,
-      spawnZ: 1.5,
+      spawnX: typeof location==='undefined'?0:VALE_START.x,
+      spawnZ: typeof location==='undefined'?1.5:VALE_START.z,
       color: INNER_REGIONS.core.color,
     },
   ];
+  if(typeof location!=='undefined'){
+    const b=INNER_REGIONS.ruins,k=valeGate('ruins');
+    list.push({id:b.id,name:b.name,shortName:b.shortName,color:b.color,...k});
+  }
   for (const b of BIOME_DEFS) {
     if (!b.kiln) continue;
     list.push({
@@ -1310,8 +1326,8 @@ export function getAllKilns() {
       levelRange: b.levelRange,
       x: b.kiln.x,
       z: b.kiln.z,
-      spawnX: b.kiln.x,
-      spawnZ: b.kiln.z + 2.8,
+      spawnX: b.kiln.spawnX ?? b.kiln.x,
+      spawnZ: b.kiln.spawnZ ?? b.kiln.z+2.8,
       color: b.color,
     });
   }
