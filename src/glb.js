@@ -1,3 +1,4 @@
+import {sculptedRig} from './boss-clay.js';
 /**
  * Lightweight binary glTF 2.0 (.glb) & RGB565 texture loader for WebGL1.
  * Supports both single-mesh GLBs (loadGLB) and multi-node articulated rigs
@@ -207,22 +208,29 @@ export const BIOME_ENEMY_GLBS = [
   'artesao',
 ];
 
-export async function loadAllAssets(renderer, onStage, {streamBiomes=false}={}) {
+export async function loadAllAssets(renderer, onStage, {streamBiomes=false,externalMage=false}={}) {
   onStage?.('Carregando modelos esculpidos de massinha e peles Cycles…');
+  const secondary = [
+    ['magoRachado','mago_rachado'],
+    ['magoTreino','mago_treino'],
+    ['golem','golem_terracota'],
+  ];
+  const loadSecondary = key => loadArticulatedGLB(renderer, `./assets/${key}.glb`, `./assets/${key}.png`);
   const corePromise = Promise.all([
-    loadGLB(renderer, './assets/mage.glb'),
-    loadRGB565Texture(renderer.gl, './assets/mage_rgb565.bin', 512, 512),
+    externalMage ? null : loadGLB(renderer, './assets/mage.glb'),
+    externalMage ? null : loadRGB565Texture(renderer.gl, './assets/mage_rgb565.bin', 512, 512),
     loadArticulatedGLB(renderer, './assets/moldado_errante.glb', './assets/moldado_errante.png'),
-    loadArticulatedGLB(renderer, './assets/mago_rachado.glb', './assets/mago_rachado.png'),
-    loadArticulatedGLB(renderer, './assets/mago_treino.glb', './assets/mago_treino.png'),
-    loadArticulatedGLB(renderer, './assets/golem_terracota.glb', './assets/golem_terracota.png'),
+    ...secondary.map(([,file])=>streamBiomes ? null : loadSecondary(file)),
     streamBiomes ? null : loadGLB(renderer, './assets/anciao_moldado.glb'),
     streamBiomes ? null : loadGLB(renderer, './assets/mesa_escultura.glb', true),
     loadGLB(renderer, './assets/fragmento_arcano.glb'),
   ]);
 
+  // Prepare descriptors, not GPU buffers. Skip the superseded GLB and PNG downloads.
+  const clayBosses = Object.fromEntries(BIOME_ENEMY_GLBS.map(key=>[key,sculptedRig(renderer,key)]).filter(([,rig])=>rig));
+  const remainingBiomes = BIOME_ENEMY_GLBS.filter(key=>!clayBosses[key]);
   const loadBiomes = () => Promise.all(
-    BIOME_ENEMY_GLBS.map((key) =>
+    remainingBiomes.map((key) =>
       loadArticulatedGLB(renderer, `./assets/biome_${key}.glb?v=039`, `./assets/biome_${key}.png?v=039`)
         .then((rig) => [key, rig])
         .catch((err) => {
@@ -240,6 +248,8 @@ export async function loadAllAssets(renderer, onStage, {streamBiomes=false}={}) 
   const assets = {
     mage,
     mageTex,
+    ...clayBosses,
+    colosso:sculptedRig(renderer,'colosso'),
     errante,
     magoRachado,
     magoTreino,
@@ -251,11 +261,19 @@ export async function loadAllAssets(renderer, onStage, {streamBiomes=false}={}) 
   for (const [key, rig] of biomeEntries) {
     if (rig) assets[key] = rig;
   }
-  if(streamBiomes) assets.streamBiomes=async()=>{
-    await Promise.all(BIOME_ENEMY_GLBS.map(async key=>{
-      try{assets[key]=await loadArticulatedGLB(renderer, `./assets/biome_${key}.glb?v=039`, `./assets/biome_${key}.png?v=039`);}
-      catch(error){console.warn('Skin do bioma indisponível:',key,error);}
+  if(streamBiomes){
+    // The Errante rig serves as the existing temporary silhouette until the
+    // selected rig finishes streaming. A missing cosmetic never blocks input.
+    assets.streamSecondary=()=>Promise.all(secondary.map(async ([key,file])=>{
+      try{assets[key]=await loadSecondary(file);}
+      catch(error){console.warn('Modelo secundário indisponível:',key,error);}
     }));
-  };
+    assets.streamBiomes=async()=>{
+      await Promise.all(remainingBiomes.map(async key=>{
+        try{assets[key]=await loadArticulatedGLB(renderer, `./assets/biome_${key}.glb?v=039`, `./assets/biome_${key}.png?v=039`);}
+        catch(error){console.warn('Skin do bioma indisponível:',key,error);}
+      }));
+    };
+  }
   return assets;
 }

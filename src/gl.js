@@ -244,7 +244,8 @@ varying mediump vec2 vUV;
 uniform sampler2D uTex, uValeClay, uValeCrown;
 uniform float uValeSurface, uValeCrownOn, uValeAlpha;
 uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha, uJelly, uFinish;
-uniform vec3 uEye, uTint, uFogColor;
+uniform vec3 uEye, uTint, uFogColor,uHaze;
+uniform vec4 uInk;
 uniform vec2 uMageLegClip;
 uniform highp vec4 uClayCut;
 uniform highp vec3 uClayCutOffset;
@@ -328,7 +329,7 @@ void main() {
   vec3 col = mix(lit, base * 1.32, emitPop * 0.78) + base * uGlow;
   // Matte clay. The five biome bosses use local coordinates so marks follow
   // the animated pieces. Preserve emissive details and damage feedback.
-  if (uFinish > .5) {
+  if (uFinish > .5 && uInk.x!=1.) {
     vec3 p = uFinish > 1.5 ? vLocal * 2.0 : vW;
     float material = uFinish > 1.5 ? 1.0 : vUV.x;
     float nearFade = 1.0 - smoothstep(3.0, 13.0, distance(vW,uEye));
@@ -361,6 +362,41 @@ void main() {
   }
 
 
+  // Protect translucent effects, hit flashes and emissive telegraphs.
+  if(uInk.x>.5 && uAlpha>.99 && uGlow<.08 && uTintAmt<.04 && uCrack<.01){
+    float scenery=max(uValeSurface,step(.5,uFinish)*(1.-step(1.5,uFinish)));
+    float sand=(1.-smoothstep(42.,88.,distance(vW.xz,vec2(144.,-16.))))*scenery;
+    float lum=dot(base,vec3(.26,.62,.12));
+    float chroma=maxC-minC;
+    float strength=mix(1.14,uInk.y,scenery)*mix(1.,.89,smoothstep(.52,.91,chroma));
+    vec3 dye=max(vec3(0.),mix(vec3(lum),base,strength));
+    float ochre=smoothstep(.025,.21,base.r-base.b);
+    dye=mix(dye,vec3(1.,.664,.398)*(.49+.79*lum),sand*ochre*.56);
+    float sun=dot(n,normalize(vec3(-.56,.83,.34)));
+    // Two soft boundaries give three stable tones without screen-space dithering.
+    float width=max(.012,uInk.z);
+    float penumbra=smoothstep(.07-width,.07+width,sun);
+    float bright=smoothstep(.64-width,.64+width,sun);
+    float stepLight=.46+.325*penumbra+.377*bright;
+    vec3 cel=dye*stepLight*mix(vec3(.86,.79,1.16),vec3(1.05,1.01,.96),penumbra);
+    cel+=vec3(.064,.042,.088)*(1.-smoothstep(.0,.33,sun));
+    float facing=abs(dot(n,normalize(uEye-vW)));
+    // Soft reflected sky light, separate from the optional narrow ink silhouette.
+    float fresnel=(1.-facing)*(1.-facing);
+    float bounce=fresnel*fresnel*smoothstep(-.52,.38,n.y)*(.42+.58*penumbra);
+    cel+=mix(vec3(.31,.40,.61),vec3(.63,.42,.27),sand)*bounce*.38;
+    if(uInk.x>1.5){
+      float edge=(1.-smoothstep(.065,.185,facing))*(1.-smoothstep(12.,61.,distance(uEye,vW)));
+      cel=mix(cel,vec3(.16,.085,.18),edge*.83*(1.-smoothstep(.68,.91,abs(n.y))));
+
+      if(sand>.015 && abs(n.y)<.72 && vUV.x<-.5){
+        float bed=vW.y*1.43+.24*sin(vW.x*.47+vW.z*.18)+.082*sin(vW.z*1.44);
+        float seam=1.-smoothstep(.012,.068,abs(fract(bed)-.5));
+        cel*=1.+sand*(.078*sin(floor(bed+.5)*2.1)-.31*seam);
+      }
+    }
+    col=mix(col,cel,mix(.90,.96,scenery)*(1.-emitPop*.63));
+  }
   // Dynamic glowing Rachadura crack veins when uCrack > 0
   if (uCrack > 0.01) {
     float v1 = abs(sin(vLocal.x * 26.0 + vLocal.y * 18.0 + sin(vLocal.z * 21.0) * 1.8));
@@ -371,14 +407,18 @@ void main() {
   }
 
   float fog = smoothstep(42.0, 140.0, distance(uEye, vW));
-  col = mix(col, uFogColor, fog * 0.85);
+  if(uInk.x>.5){
+    float dist=distance(uEye,vW);
+    float veil=.23*smoothstep(8.,52.,dist)+.69*smoothstep(36.,146.,dist);
+    col=mix(col,uHaze,veil);
+  }else col = mix(col, uFogColor, fog * 0.85);
   float cutEdge = step(.5, dot(uClayCut.xyz,uClayCut.xyz)) * (1. - smoothstep(0.,.065,float(cutDistance)));
   col = mix(col, mix(vec3(.65,.30,.16),vec3(1.,.88,.56),smoothstep(.12,.9,uSceneryCut.z)), sceneryRim*.92);
   gl_FragColor = vec4(mix(col,vec3(.75,.91,1.),cutEdge*.88), uAlpha);
 }
 `;
 
-export function createRenderer(canvas) {
+export function createRenderer(canvas, {onContextLost=()=>location.reload()}={}) {
   const gl =
     canvas.getContext('webgl', { alpha: false, antialias: true, powerPreference: 'high-performance' }) ||
     canvas.getContext('experimental-webgl', { alpha: false, antialias: true });
@@ -389,7 +429,7 @@ export function createRenderer(canvas) {
     'webglcontextlost',
     (e) => {
       e.preventDefault();
-      location.reload();
+      onContextLost();
     },
     { once: true }
   );
@@ -422,7 +462,7 @@ export function createRenderer(canvas) {
   for (const k of [
     'uVP', 'uModel', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder','uStaffPose','uNinjaArmL','uNinjaArmR', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
     'uTex', 'uValeClay', 'uValeCrown', 'uValeSurface', 'uValeCrownOn', 'uValeAlpha', 'uTextured', 'uShadow', 'uGlow',
-    'uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uFinish', 'uMageLegClip', 'uClayCut', 'uClayCutOffset', 'uTitanSkin', 'uTitanBones[0]',
+    'uInk','uHaze','uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uFinish', 'uMageLegClip', 'uClayCut', 'uClayCutOffset', 'uTitanSkin', 'uTitanBones[0]',
     'uScenerySlice', 'uSceneryDepth', 'uScenerySideA', 'uScenerySideB', 'uSceneryCut',
   ]) {
     U[k] = gl.getUniformLocation(prog, k);

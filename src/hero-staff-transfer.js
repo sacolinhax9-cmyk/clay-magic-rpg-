@@ -110,3 +110,4 @@ export function applyHeroStaffClip(p,time,id,progress,hero,releaseAt){
  ninja.motion.air=!!p.gaitAir;
  return {...p,ninja};
 }
+export {locomotionAt,combineLocomotion,locomotionMatrices,map as labJointNames};

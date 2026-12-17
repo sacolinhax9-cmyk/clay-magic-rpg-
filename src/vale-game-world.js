@@ -1,3 +1,4 @@
+import {terracotta} from './terracotta.js';
 import { blank, crystal, discRing, ellipsoid, vertex } from './gl.js';
 import { createCuttablePillars } from './cuttable-pillars.js?v=terra12';
 import { identity, mat } from './math.js';
@@ -208,7 +209,9 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
   }
   let fx=0,fz=1,drawn=0;
 
+  const drawCliffs=terracotta(renderer,valeGround);
   function draw(x,z){
+    drawCliffs(x,z);
     for(const t of tiles)if(Math.hypot(t.x-x,t.z-z)<150)renderer.draw(t.mesh,identity,{});
     for(const m of landmarks)if(Math.hypot(x-m.x,z-m.z)<(m.range??56))renderer.draw(m.mesh,identity,{});
     for(const q of forestChunks){

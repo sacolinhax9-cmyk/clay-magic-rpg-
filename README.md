@@ -1,5 +1,17 @@
 # Clay Magic — Os Moldados (Beta 0.37 · Terra Viva)
 
+## Prévia de melhorias v5
+
+Esta branch é uma prévia separada do beta. [Jogar](https://clay-magic-previa-melhorias.esteemedperiwinkle16.chatgpt.site/) · [Antes e depois dos chefes](https://clay-magic-previa-melhorias.esteemedperiwinkle16.chatgpt.site/chefes/). Os links da prévia podem pedir login.
+
+- Seis novas skins 3D de chefes, com o modelo original do Titã Primordial preservado.
+- Combate com avisos mais legíveis, combos e esquiva mais responsivos e efeitos cartoon.
+- Nuvens independentes do mouse, barra de chefe ajustada para telas menores, carregamento de modelos em segundo plano e recuperação manual após perda de WebGL.
+- Mago 2.0 entra com carregamento progressivo.
+
+Para rodar esta branch localmente: `python3 -m http.server 8080`. Jogo em `/`, galeria em `/chefes/`. Testes de regressão da prévia: `node --test tests/boss-clay.test.mjs tests/encounter-signatures.test.mjs`.
+
+
 - **Ninja da Lua**: katana, combo com os dois clipes aprovados, Corte Traçado de cinco segundos e dash com cambalhota para frente.
 - **Cortes no cenário**: corte apenas na geometria atingida; os fragmentos dos objetos ficam no chão durante a sessão. O terreno ganha cicatrizes e lascas; interações de missão preservadas. Chefes sofrem dano sem se dividir.
 - **Nexus**: Abismo acompanha o inimigo hostil mais próximo; Dobra captura e devolve projéteis, inclusive o pedregulho do Titã; Órbita permite retorno; Horizonte termina em explosão de partículas.

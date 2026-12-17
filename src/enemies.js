@@ -569,6 +569,10 @@ export function createEnemySystem(world, progression, callbacks) {
       }
     }
 
+    // Cap simultaneous special warnings around the player to keep one readable
+    // dodge lane. Basic strikes/projectiles still run on their original clocks.
+    let nearbySignatures=enemies.filter(e=>e.alive&&e.familyCast&&
+      Math.hypot(e.x-player.x,e.z-player.z)<18).length;
     // Decay affiliations before any AI acts, independently of enemy array order.
     for (const e of enemies) {
       if (!(e.allyTime>0)) continue;
@@ -596,6 +600,7 @@ export function createEnemySystem(world, progression, callbacks) {
           if (e.respawnTimer <= 0) {
             e.familyCast = null;
             e.familyTurn = 0;
+            e.familyRecovery=0;
             e.alive = true;
             e.hp = e.maxHp;
             e.x = e.homeX;
@@ -636,6 +641,7 @@ export function createEnemySystem(world, progression, callbacks) {
       e.strikeBlend = mix(e.strikeBlend, targetStrike, Math.min(1, dt * 14));
 
       if(e.gravityHeld){
+        e.familyCast=null;
         e.moving=0;e.attackBlend*=Math.exp(-dt*11);e.strikeBlend=0;e.phase+=dt*5.8;
         continue;
       }
@@ -653,6 +659,13 @@ export function createEnemySystem(world, progression, callbacks) {
       }
 
       if (e.allyTime > 0) { updateAlly(e,player,dt); continue; }
+      if(e.familyRecovery>0){
+        e.familyRecovery=Math.max(0,e.familyRecovery-dt);
+        e.moving=mix(e.moving,0,Math.min(1,dt*13));
+        e.hopY=mix(e.hopY,0,Math.min(1,dt*12));
+        e.phase+=dt*3;
+        continue;
+      }
       if (e.aiState !== 'windup' && e.aiState !== 'lunge') separate(e, player, dt);
       const dx = player.x - e.x;
       const dz = player.z - e.z;
@@ -815,7 +828,10 @@ export function createEnemySystem(world, progression, callbacks) {
         ).hitObstacle;
       }
 
-      if (tryFamilyCast(e, player, world)) continue;
+      if (nearbySignatures < 2 && tryFamilyCast(e, player, world)) {
+        nearbySignatures++;
+        continue;
+      }
       if (e.kind === 'errante') {
         if (!e.blocked && dist <= e.attackRange && e.attackCD <= 0) {
           e.aiState = 'windup';

@@ -76,6 +76,10 @@ export function createMageMotion(renderer, assets) {
   const wisp=renderer.mesh(wispMesh);
   return (p,time,action,progress=0)=>{
     const m=p.ninja?.motion??nexusMotion(p,time), a=mageActionPose(action,progress,p.visualCombo);
+    if(assets.wizard){
+      assets.wizard(p,time,action,progress,a);
+      gl.bindTexture(gl.TEXTURE_2D,assets.mageTex);
+    }else{
     const plant=m.air?0:a.plant, stride=1-.77*plant, step=m.air?0:a.step;
     const left=a.lead===1?step:-.10*plant, right=a.lead===-1?step:-.10*plant;
     const unit=1.62;
@@ -110,6 +114,7 @@ export function createMageMotion(renderer, assets) {
       if(p.y+lift+.06<mageLegClip)renderer.draw(leg,matTRS(px,p.y+lift+.075,pz,Math.atan2(Math.hypot(dx,dz),dy),p.rot+Math.atan2(dx,dz),0,
         unit,Math.hypot(dx,dy,dz),unit),tint);
       renderer.draw(boot,matTRS(px,p.y+lift,pz,tilt,p.rot,0,unit,unit,unit),tint);
+    }
     }
     // Orbiting sculpted arcane wisp crystal that dances faster on sprint & flares during spells/combos
     const wispSpeed = action ? 6.5 : 2.2 + m.run * 2.8;

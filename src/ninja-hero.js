@@ -36,15 +36,15 @@ function parseNinjaGlb(raw){
   const skin=d.skins[node.skin],W=Array(d.nodes.length),parents=Array(d.nodes.length).fill(-1);
   d.nodes.forEach((n,i)=>{for(const child of n.children||[])parents[child]=i;});
   const world=i=>W[i]??=(parents[i]<0?nTrs(d.nodes[i]):nMul(world(parents[i]),nTrs(d.nodes[i])));
-  data.jointIds=skin.joints;data.names=skin.joints.map(i=>d.nodes[i].name||'');
+  data.parents=parents;data.jointIds=skin.joints;data.names=skin.joints.map(i=>d.nodes[i].name||'');
   data.joints=attr(a.JOINTS_0);data.weights=attr(a.WEIGHTS_0);
   data.inverseBind=skin.inverseBindMatrices!==undefined?attr(skin.inverseBindMatrices):null;
   data.jointsWorld=skin.joints.map(world);data.meshWorld=world(nodeId);
  }
  return data;
 }
-async function decodeNinja(path){
- const r=await fetch(path);if(!r.ok)throw Error('Não foi possível carregar a malha.');
+async function decodeNinja(path,{signal}={}){
+ const r=await fetch(path,{signal});if(!r.ok)throw Error('Não foi possível carregar a malha.');
  const data=parseNinjaGlb(await r.arrayBuffer()),url=URL.createObjectURL(new Blob([data.textureBytes],{type:data.mime}));
  const pic=new Image();try{pic.src=url;await pic.decode()}finally{URL.revokeObjectURL(url)}
  return {...data,pic};
@@ -364,3 +364,4 @@ export async function loadNinjaHero(renderer) {
   gl.bindTexture(gl.TEXTURE_2D,prior);
  }};
 }
+export {decodeNinja as decodeRiggedCharacter,makeNativeNinjaSkin as createWeightedSkin};

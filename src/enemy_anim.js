@@ -1,3 +1,4 @@
+import {clayDetailFor} from './enemy-clay-detail.js';
 import { clamp, matTRS, mul, smooth, mix } from './math.js';
 import { H } from './world.js?v=vale10';
 
@@ -319,10 +320,12 @@ export function drawArticulatedEnemy(renderer, rig, e, time) {
     return;
   }
 
-  const windupGlow = (e.attackBlend || 0) * (0.36 + Math.sin(time * 22) * 0.14);
+  const windupGlow = (e.attackBlend || 0) * (e.familyCast ? .15 + Math.sin(time * 9) * .065 : .36 + Math.sin(time * 22) * .14);
   const crackAmt = clamp(e.cracks / 3 + (e.isBoss && !e.shellActive ? 0.78 : 0), 0, 1);
   const rootMat = matTRS(e.x, baseY + (e.hopY || 0), e.z, 0, e.rot, 0, e.scale, e.scale, e.scale);
   const poses = computeEnemyPoses(e, time);
+  const detail=rig.sculptedClay||typeof renderer.mesh!=="function"?null:clayDetailFor(renderer,e);
+  let detailMatrix=null;
 
   for (const part of rig.list) {
     const [px, py, pz] = part.pivot;
@@ -339,6 +342,7 @@ export function drawArticulatedEnemy(renderer, rig, e, time) {
       p.sz
     );
 
+    if(detail?.socket===part.name) detailMatrix=mul(rootMat,localMat);
     const isShell = e.isBoss && part.name === 'extra';
     const isGlowingShard =
       ((e.kind === 'rachado' || e.kind === 'training') && part.name === 'extra') ||
@@ -379,5 +383,9 @@ export function drawArticulatedEnemy(renderer, rig, e, time) {
       glow: partGlow,
       crack: isShell && e.shellActive ? crackAmt * 0.35 : crackAmt,
     });
+  }
+  if(detailMatrix){
+    renderer.draw(detail.mesh,detailMatrix,{textured:0,glow:.10+windupGlow*.36,
+      tintAmt:e.hitFlash>0?.22:0,tint:[1,.95,.85]});
   }
 }

@@ -2,6 +2,7 @@ import { clamp, mix, smooth, TAU } from './math.js';
 import { H } from './world.js?v=vale10';
 
 const themes={
+  ninja: {mid:[.45,.24,1],edge:[.83,.97,1],hot:[1,.81,1]},
   mage: {mid:[.21,.59,1], edge:[.77,.95,1], hot:[1,.75,.30]},
   cogumela: {mid:[.20,.92,.47], edge:[.77,1,.65], hot:[1,.72,.25]},
   nexus: {mid:[.67,.24,1], edge:[.89,.71,1], hot:[1,.48,.79]},
@@ -29,12 +30,14 @@ export function createSpellVFX(renderer, lowQuality=false){
   const bytes=new Float32Array((lowQuality?7000:16000)*7);
   const queue=Array.from({length:14},()=>({age:Infinity,life:0,a:[0,0,0],b:[0,0,0]}));
   let cursor=0, clock=0, head=0, serial=0, lastVertices=0, right=[1,0,0], up=[0,1,0];
+  let comic=0;
   function vert(p,c,a){
     if(cursor+7>bytes.length)return;
     bytes[cursor++]=p[0];bytes[cursor++]=p[1];bytes[cursor++]=p[2];
     bytes[cursor++]=c[0];bytes[cursor++]=c[1];bytes[cursor++]=c[2];bytes[cursor++]=clamp(a,0,1);
   }
   function quad(a,b,c,d,color,opacity=1,edge=opacity){
+    if(comic && edge<opacity)edge=opacity*(comic===1?.88:.69);
     if(cursor+42>bytes.length)return;
     vert(a,color,opacity);vert(b,color,opacity);vert(c,color,edge);
     vert(a,color,opacity);vert(c,color,edge);vert(d,color,edge);
@@ -71,10 +74,21 @@ export function createSpellVFX(renderer, lowQuality=false){
     const u=up.map(v=>v*size*(diamond?1.7:1));
     const pts=[[p[0]-x,p[1],p[2]-z],[p[0]+u[0],p[1]+u[1],p[2]+u[2]],
       [p[0]+x,p[1],p[2]+z],[p[0]-u[0],p[1]-u[1],p[2]-u[2]]];
+    if(comic===2 && diamond){
+      // Four tapered rays, one shared centre, in the existing batch.
+      if(cursor+168>bytes.length)return;
+      const inset=pts.map((q,i)=>q.map((v,k)=>p[k]+.23*(v+pts[(i+1)%4][k]-2*p[k])));
+      for(let i=0;i<4;i++){
+        vert(p,color,alpha);vert(pts[i],color,alpha*.78);vert(inset[i],color,alpha);
+        vert(p,color,alpha);vert(inset[i],color,alpha);vert(pts[(i+1)%4],color,alpha*.78);
+      }
+      return;
+    }
     if(cursor+84>bytes.length)return;
     for(let i=0;i<4;i++){vert(p,color,alpha);vert(pts[i],color,0);vert(pts[(i+1)%4],color,0);}
   }
   function burst(o,t,theme,id,count=lowQuality?12:20,width=1.5){
+    if(comic===1)count=Math.ceil(count*.4);
     for(let i=0;i<count;i++){
       const a=i*2.399+id*.881,d=seed(i,id),r=width*(.17+(.45+d*.43)*t);
       const h=.10+(Math.sin(Math.PI*t)*(.4+d*.65));
@@ -120,6 +134,7 @@ export function createSpellVFX(renderer, lowQuality=false){
     if(len<.12)return;
     const alpha=1-smooth(.17,.92,t), head=.18+.82*smooth(0,.36,t);
     const front=param(a,b,head,.98), tail=param(a,b,Math.max(0,head-.51-.19*t),.83);
+    if(comic===2)ribbon(tail,front,.104,[.15,.065,.35],alpha*.93);
     ribbon(tail,front,.074,purple,alpha*.42);
     ribbon(tail,front,.022,white,alpha*.82);
     for(let i=0;i<(lowQuality?5:8);i++){
@@ -148,7 +163,12 @@ export function createSpellVFX(renderer, lowQuality=false){
   function drawEvent(e){
     const t=clamp(e.age/e.life,0,1), a=e.a,b=e.b,theme=themes[e.hero];
     const alpha=(1-smooth(.28,1,t))*smooth(0,.12,t);
+    if(e.hero==='ninja'&&!comic)return;
     if(e.id==='impact'){
+      if(comic && e.age<.13){
+        const fade=1-e.age/.13;
+        spark([b[0],b[1]+.32,b[2]],.12+.24*fade,theme.edge,fade);
+      }
       const radius=e.radius||2.6,front=.24+smooth(0,.86,t)*radius;
       ground(b,front,.24,theme.hot,(1-t)*.92);
       ground(b,front*.78,.12,theme.mid,(1-t)*.85);
@@ -156,6 +176,7 @@ export function createSpellVFX(renderer, lowQuality=false){
       burst(b,t,theme,e.seed,lowQuality?14:23,radius);
     }else if(e.id==='melee'){
       const center=param(a,b,.16,.56),az=Math.PI/2-e.rot;
+      if(comic===2)band(center,1.065+.18*t,.295,[.14,.055,.24],alpha*.91,az-1.50+t*1.62,1.98,.27,.23,22);
       band(center,1.12+.18*t,.22,theme.mid,alpha*.77,az-1.50+t*1.62,1.98,.30,.23,22);
       band(center,1.20+.18*t,.055,theme.edge,alpha,az-1.50+t*1.62,1.98,.32,.23,22);
       burst(center,t,theme,e.seed,7,1.0);
@@ -264,20 +285,26 @@ export function createSpellVFX(renderer, lowQuality=false){
     }
     if(stage<.65)ground(center,Math.max(.3,radius*stage/.65),.11,c.hot,.59);
   }
-  function render(vp,eye,target,fields=[],garden=null){
+  function render(vp,eye,target,fields=[],garden=null,style=0){
+    comic=style;
     cursor=0;
     const dx=eye[0]-target[0],dz=eye[2]-target[2],r=Math.hypot(dx,dz)||1;
     const dy=eye[1]-target[1],n=Math.hypot(r,dy)||1;
     right=[dz/r,0,-dx/r];up=[-dx*dy/r/n,r/n,-dz*dy/r/n];
-    drawNexus(fields); drawGarden(garden);
+    drawNexus(fields.filter(f=>f.id==='ultimate')); drawGarden(garden);
     for(const f of queue)if(f.age<f.life)drawEvent(f);
+    if(comic)for(const f of fields){
+      if(f.id!=='spell'||f.t<f.impactAt||f.t>=f.impactAt+.18)continue;
+      const t=(f.t-f.impactAt)/.18;
+      burst([f.x,H(f.x,f.z),f.z],t,themes.nexus,7,9,f.core);
+    }
     lastVertices=cursor/7;
     if(!cursor)return;
     gl.useProgram(program);gl.uniformMatrix4fv(vpLoc,false,vp);
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,bytes.subarray(0,cursor),gl.DYNAMIC_DRAW);
     gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,28,0);
     gl.enableVertexAttribArray(col);gl.vertexAttribPointer(col,4,gl.FLOAT,false,28,12);
-    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,comic?gl.ONE_MINUS_SRC_ALPHA:gl.ONE);gl.depthMask(false);
     gl.drawArrays(gl.TRIANGLES,0,lastVertices);
     gl.depthMask(true);gl.disable(gl.BLEND);
     gl.disableVertexAttribArray(pos);gl.disableVertexAttribArray(col);gl.useProgram(renderer.program);

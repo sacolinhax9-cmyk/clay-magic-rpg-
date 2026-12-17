@@ -1627,3 +1627,33 @@ body[data-hero=ninja] #spell.cut-armed {border-color:#e9ddff;box-shadow:0 0 15px
 body[data-hero=ninja] #spell b {white-space:normal;text-align:center}
 body[data-hero=ninja] #dash .skill-body {min-width:0;width:100%}
 body[data-hero=ninja] #dash b {white-space:normal;overflow-wrap:normal;text-align:center;max-width:100%;line-height:1.03;font-size:clamp(8px,1.05vw,11px)}
+.magicpad button.magic.link-ready { outline: 2px solid #ffe799; outline-offset: 1px; }
+
+/* Keep boss health, navigation, and touch controls from fighting for space. */
+@media (max-height:480px) and (orientation:landscape) {
+  #hud:has(#boss-panel:not(.hidden)) .top-tools { max-width:31vw; }
+  #hud:has(#boss-panel:not(.hidden)) #boss-panel { width:32vw; }
+  #hud:has(#boss-panel:not(.hidden)) .boss-head { gap:5px; font-size:clamp(8px,1.25vw,11.5px); }
+  #hud:has(#boss-panel:not(.hidden)) .shell-badge { font-size:clamp(7.5px,1.15vw,10px); }
+}
+/* Boss names already identify their region; no second banner during mobile combat. */
+@media (max-height:480px) and (orientation:landscape), (max-width:680px) and (orientation:portrait) {
+  body:has(#boss-panel:not(.hidden)) #region-entry { visibility:hidden; }
+}
+@media (max-width:680px) and (orientation:portrait) {
+  #hud > header > .hud-left, #hud > header > .hud-right { min-width:0; }
+  #hud > header > .hud-right { flex:0 1 47%; }
+  #hud > header > .hud-right .top-tools { max-width:100%; }
+  #hud:has(#boss-panel:not(.hidden)) { justify-content:flex-start; }
+  #hud:has(#boss-panel:not(.hidden)) .actions { margin-top:auto; }
+  body:not(.arena-quick-preview) #boss-panel { position:relative; top:auto; left:auto; transform:none; width:min(100%, 420px); margin:6px auto 0; }
+  body:not(.arena-quick-preview) #hud:has(#boss-panel:not(.hidden)) + #center { top:auto; bottom:max(140px, calc(env(safe-area-inset-bottom) + 140px)); }
+}
+
+
+/* WebGL recovery is a modal so it remains visible above the in-game map. */
+#graphics-recovery { width:min(90vw, 390px); padding:20px; border:1px solid #c49969; border-radius:16px; color:#fff0da; background:#24382c; }
+#graphics-recovery::backdrop { background:#16261ee8; }
+#graphics-recovery h2 { margin:0; font-size:1.25rem; }
+#graphics-recovery p { line-height:1.4; }
+#recover-graphics { min-height:44px; padding:8px 18px; border:1px solid #ffe3a3; border-radius:12px; background:#7c5838; color:#fff; font:inherit; }

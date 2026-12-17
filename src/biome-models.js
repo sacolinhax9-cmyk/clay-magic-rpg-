@@ -48,7 +48,7 @@ function addClayHand(b, ox, oy, oz, scale, flip = 1, hex = '8a7284', glowHex = '
   }
 }
 
-export function createBiomeEnemyModels(renderer) {
+export function createBiomeEnemyModels(renderer, ready = {}) {
   const models = {};
 
   // ---- 1. OURIÇO DE BARRO (Spore Swamp — direct from reference miniature!) ----
@@ -103,7 +103,7 @@ export function createBiomeEnemyModels(renderer) {
   ]);
 
   // ---- 2. MATRIARCA MICÉLIO (Spore Swamp Boss) ----
-  models.matriarca = makeRig(renderer, [
+  models.matriarca = ready.matriarca ?? makeRig(renderer, [
     {
       name: 'torso',
       pivot: [0, 0.42, 0],
@@ -249,7 +249,7 @@ export function createBiomeEnemyModels(renderer) {
   ]);
 
   // ---- 4. ARQUI-ESCRIBA DO VAZIO (Terracotta Desert Boss) ----
-  models.escriba = makeRig(renderer, [
+  models.escriba = ready.escriba ?? makeRig(renderer, [
     {
       name: 'torso',
       pivot: [0, 0.52, 0],
@@ -363,7 +363,7 @@ export function createBiomeEnemyModels(renderer) {
   ]);
 
   // ---- 6. IMPERATRIZ DE PORCELANA (Porcelain Peaks Boss) ----
-  models.imperatriz = makeRig(renderer, [
+  models.imperatriz = ready.imperatriz ?? makeRig(renderer, [
     {
       name: 'torso',
       pivot: [0, 0.52, 0],
@@ -482,7 +482,7 @@ export function createBiomeEnemyModels(renderer) {
   ]);
 
   // ---- 8. SENHOR DA FORNALHA / TITÃ DE OBSIDIANA (Furnace Boss — right-side boss of reference!) ----
-  models.fornalha = makeRig(renderer, [
+  models.fornalha = ready.fornalha ?? makeRig(renderer, [
     {
       name: 'torso',
       pivot: [0, 0.52, 0],
@@ -612,7 +612,7 @@ export function createBiomeEnemyModels(renderer) {
   ]);
 
   // ---- 10. O PRIMEIRO ARTESÃO (Abyss Final Boss — Sculptor Deity + Giant Floating Clay Hands!) ----
-  models.artesao = makeRig(renderer, [
+  models.artesao = ready.artesao ?? makeRig(renderer, [
     {
       name: 'torso',
       pivot: [0, 0.56, 0],

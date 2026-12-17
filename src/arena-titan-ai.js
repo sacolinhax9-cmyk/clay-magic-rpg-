@@ -35,6 +35,7 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
   for(let i=attacks.length-1;i>=0;i--)if(attacks[i].owner===e)attacks.splice(i,1);
   for(let i=telegraphs.length-1;i>=0;i--)if(telegraphs[i].owner===e)telegraphs.splice(i,1);
   e.titanMove=null;
+  e.titanRecovery=0;
   e.farmSlamRemaining=null;
   e.farmSlamImpact=0;
  }
@@ -96,7 +97,7 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
    }
   }
   e.titanMove=a;attacks.push(a);
-  e.attackCD=a.duration+(enraged?.28:.48);
+  e.attackCD=a.duration+(enraged?.43:.70);
  }
  function hit(a,player,damagePlayer,amount=a.damage){
   if(a.hit||player.jump>=a.jump)return;
@@ -191,6 +192,7 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
   if(a.t>=a.duration) {
    if(attacks.includes(a))attacks.splice(attacks.indexOf(a),1);
    e.titanMove=null;
+   e.titanRecovery=e.hp<=e.maxHp*.5?.36:.59;
   }
  }
  function update(e,player,dt,damagePlayer){
@@ -216,6 +218,13 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
    else{ e.moving=mix(e.moving,0,Math.min(1,dt*8));e.phase+=dt*2;return; }
   }
   if(e.titanMove){stepAttack(e,player,dt,damagePlayer);return;}
+  if(e.titanRecovery>0&&e.attackCD>0){
+    e.titanRecovery=Math.max(0,e.titanRecovery-dt);
+    e.moving=mix(e.moving,0,Math.min(1,dt*12));
+    e.hopY=mix(e.hopY,0,Math.min(1,dt*10));
+    return;
+  }
+  e.titanRecovery=0;
   const d=dist(e,player);
   if(e.aiState==='windup'&&e.farmSlamRemaining!=null){
    rotate(e,player.x,player.z,dt);
