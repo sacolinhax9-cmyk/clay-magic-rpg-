@@ -1,4 +1,4 @@
-import {applyHeroStaffClip} from './hero-staff-transfer.js';
+import {applyHeroStaffClip} from './hero-staff-transfer.js?v=ninja20';
 import { registerCutGLB } from './glb.js?v=terra12';
 import { previewFrame } from './animation-preview.js?v=026';
 import { H } from './world.js?v=029';

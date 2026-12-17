@@ -1,6 +1,6 @@
 import {screenCut,launchCut,advanceCut,cutSection,propCutWindow,planeNear,CUT_SECONDS,LINE_CUT_COOLDOWN,LINE_CUT_BOSS_DAMAGE} from './ninja-line-cut.js?v=terra12';
-import {applyHeroStaffClip} from './hero-staff-transfer.js';
-import {loadNinjaHero} from './ninja-hero.js?v=terra12';
+import {applyHeroStaffClip} from './hero-staff-transfer.js?v=ninja20';
+import {loadNinjaHero} from './ninja-hero.js?v=ninja20';
 import {NINJA_ATTACKS,NINJA_BUTTONS,ninjaTarget,takeNinjaContacts,ninjaDashOffset,NINJA_DASH_SECONDS,NINJA_DASH_COOLDOWN} from './ninja-combat.js?v=terra11';
 import { createFamilyFX } from './family-attacks.js';
 import { createTitanArenaFX } from './titan-arena-fx.js?v=terra08';
@@ -28,7 +28,7 @@ import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } fr
 import { createUI } from './ui.js?v=terra08';
 import { createEnxerto } from './enxerto.js?v=034';
 import { loadCogumela } from './cogumela.js?v=terra08';
-import { createStage, makeShrine, SHRINE } from './stage.js?v=terra12';
+import { createStage, makeShrine, SHRINE } from './stage.js?v=ninja20';
 import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=terra12';
 import { ARENA_XP, REGIONS, atmosphereAt, getAllKilns, regionAt } from './overworld.js?v=terra08';
 import { createClimateSystem, createWeatherVFX } from './climate.js';
