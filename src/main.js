@@ -1,20 +1,20 @@
-import {createIntent,rollDelay,GRACE} from './combat-input.js';
-import {loadWizard} from './mage2.js';
+import {loadEnergyRig} from './energia-rig.js?v=energia-rastreio-v57';
+import {createEnergyKit,createEnergyFX,ENERGY_SKILLS} from './energia-kit.js?v=energia-rastreio-v57';
+import {createIntent,GRACE} from './combat-input.js';
+import {loadWizard} from './mage2.js?v=ritmo-original';
 import {createInk} from './ink.js?v=ink3';
 import {ambientLayer,valeAtmosphere} from './vale-air.js?v=vale10';
 import { VALE_START } from './vale-layout.js?v=vale10';
 import { stepValeGround } from './vale-movement.js';
-import {screenCut,launchCut,advanceCut,cutSection,propCutWindow,planeNear,CUT_SECONDS,LINE_CUT_COOLDOWN,LINE_CUT_BOSS_DAMAGE} from './ninja-line-cut.js?v=terra12';
-import {applyHeroStaffClip} from './hero-staff-transfer.js';
-import {loadNinjaHero} from './ninja-hero.js?v=terra12';
-import {NINJA_ATTACKS,NINJA_BUTTONS,ninjaTarget,takeNinjaContacts,ninjaDashOffset,NINJA_DASH_SECONDS,NINJA_DASH_COOLDOWN} from './ninja-combat.js?v=terra11';
+import {limitCutStroke,screenCut,launchCut,advanceCut,cutSection,propCutWindow,planeNear,CUT_SECONDS,LINE_CUT_COOLDOWN,LINE_CUT_BOSS_DAMAGE} from './ninja-line-cut.js?v=corte58';
+import {applyHeroStaffClip} from './hero-staff-transfer.js?v=ritmo-original';
 import { createFamilyFX } from './family-attacks.js';
 import { createTitanArenaFX } from './titan-arena-fx.js?v=terra08';
 import { createGravityOptics } from './gravity-optics.js?v=vale10';
 import { createGardenBloom } from './garden-bloom.js?v=vale10';
 import { createMageMotion } from './mage-motion.js';
 import { createSpellVFX } from './spell-vfx.js?v=ink3';
-import { takeoffSource, updateGait, updatePivot } from './locomotion.js';
+import { takeoffSource, updateGait, updatePivot } from './locomotion.js?v=ritmo-original';
 import { createNexusEffectModel, createNexus } from './nexus.js?v=vale10';
 import { createNexusKitFX } from './nexus-kit-vfx.js?v=terra08';
 import { createOriginalNexus } from './nexus-original.js';
@@ -23,19 +23,19 @@ import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective, smooth } fr
 import { createRenderer } from './gl.js?v=recovery1';
 import {loadAllAssets} from './glb.js?v=stream2';
 import { ALTAR_POS, ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, FRAGMENT_DEFS } from './world.js?v=vale10';
-import { createProgression } from './progression.js?v=vale10';
+import { createProgression } from './progression.js?v=energia-corte';
 import { createTraining } from './training.js?v=terra08';
 import { MELEE_CONTACT } from './melee-pose.js';
-import { ACTION_DURATION, recoilAt } from './animation-preview.js';
-import { createEnemySystem } from './enemies.js?v=vale10';
+import { ACTION_DURATION, recoilAt } from './animation-preview.js?v=ritmo-original';
+import { createEnemySystem } from './enemies.js?v=energia-rastreio-v57';
 import { drawArticulatedEnemy } from './enemy_anim.js?v=chefes2';
 import { createCombatSystem } from './combat.js?v=vale10';
 import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } from './dark-blades.js?v=vale10';
-import { createUI } from './ui.js?v=vale10';
+import { createUI } from './ui.js?v=energia-corte';
 import { createEnxerto } from './enxerto.js?v=vale10';
 import { loadCogumela } from './cogumela.js?v=terra08';
-import { createStage, SHRINE } from './stage.js?v=vale10';
-import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=vale10';
+import { createStage, SHRINE } from './stage.js?v=energia-rastreio-v57';
+import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=energia-rastreio-v57';
 import { ARENA_XP, REGIONS, getAllKilns, regionAt } from './overworld.js?v=vale10';
 import { createClimateSystem } from './climate.js?v=vale10';
 import { createEnemyAuraVFX } from './enemy-vfx.js?v=vale10';
@@ -44,7 +44,7 @@ import { createBiomeEnemyModels } from './biome-models.js?v=chefes2';
 import { createExplorerMap } from './explorer-map.js?v=vale10';
 import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=vale10';
 import { sfx } from './audio.js';
-import { loadValeWorld } from './vale-game-world.js?v=vale10';
+import { loadValeWorld } from './vale-game-world.js?v=corte58';
 
 
 const $ = (id) => document.getElementById(id);
@@ -86,8 +86,8 @@ async function boot() {
     if(graphicsLost)return;
     world.fragments=FRAGMENT_DEFS.map(f=>({...f,y:H(f.x,f.z)}));
     const progression = createProgression();
-    if(previewParams.get('ninja')==='1')progression.state.character='ninja';
-    else if(previewParams.get('nexus')==='1')progression.state.character='nexus';
+    if(previewParams.get('energia')==='1'&&!previewParams.has('nexus'))progression.state.character='energia';
+    if(previewParams.get('nexus')==='1')progression.state.character='nexus';
     // The original lightweight mesh keeps the game playable while the optional 12 MB rig downloads.
     const assets=await loadAllAssets(renderer,setStage,{streamBiomes:true});
     if(graphicsLost)return;
@@ -102,7 +102,26 @@ async function boot() {
         console.warn('Mago 2.0 indisponível; usando modelo leve:',error);
       });
     }
-    let cogumela=null;
+    let cogumela=null, energyRig=null, energyLoading=null, energyStatus='idle';
+    const usingEnergy=()=>progression.state.character==='energia';
+    function prepareEnergy(){
+      if(energyLoading)return energyLoading;
+      energyStatus='loading';
+      const signal=AbortSignal.timeout(30000);
+      energyLoading=Promise.all([
+        loadEnergyRig(renderer,{signal}),
+        createEnergyFX(renderer,{signal,mobile:matchMedia('(pointer: coarse)').matches}),
+      ]).then(([rig,fx])=>{
+        energyRig=rig;energyKit.setFx(fx);energyStatus='ready';
+        if(menu.isOpen)menu.syncAvailability();
+        return rig;
+      }).catch(e=>{energyStatus='error';energyLoading=null;console.warn('Maga de Energia:',e);
+        if(menu.isOpen)menu.syncAvailability();
+        ui?.notice('Não consegui carregar a Maga de Energia. Reabra a seleção para tentar de novo.',3400);
+      });
+      return energyLoading;
+    }
+    const drawEnergy=(p,a)=>energyRig?.draw(p,a);
 
     // Keep procedural biome models only as fallback if any sculpted Blender GLB fails to load
     const fallbackModels = createBiomeEnemyModels(renderer, assets);
@@ -111,15 +130,15 @@ async function boot() {
     }
     const usingCogumela = () => progression.state.character === 'cogumela';
     const usingNexus = () => progression.state.character === 'nexus';
-    const usingNinja = () => progression.state.character === 'ninja';
-    let ninjaHero=null,ninjaLoading=null,ninjaStatus='idle';
-    let ninjaCasts=0,ninjaContacts=0,dashCd=0,ninjaDashCount=0;
     let cutAim=false,cutDrag=null,cutWave=null,cutCd=0,cutCamera=null,cutReports=null,cutHalves=new WeakMap();
     const groundCuts=[];
     world.bushes.attachCutRegistry?.(world.cuttablePillars);
     const cutOverlay=$('ninja-cut-overlay');
+    const cutButton=$('line-cut');
+    const cutLabel=cutButton.querySelector('small');
     const cutMarks=[...cutOverlay.querySelectorAll('line')],cutDots=[...cutOverlay.querySelectorAll('circle')];
     function cutTrace(a,b){
+      if(a)b=limitCutStroke(canvas.getBoundingClientRect(),a,b);
       cutOverlay.classList.toggle('hidden',!a);
       if(!a)return;
       for(const line of cutMarks)for(const [k,v] of Object.entries({x1:a[0],y1:a[1],x2:b[0],y2:b[1]}))line.setAttribute(k,v);
@@ -136,15 +155,25 @@ async function boot() {
         cutTrace(null);
       }
     }
+    function armPurchasedCut(){
+      if(!progression.state.lineCutEquipped || ui.isModalOpen || menu.isOpen || explorer.open) return;
+      if(cutAim){setCutAim(false);return;}
+      if(cutCd>0 || action || combat.state.ultimate || usingNexus()&&!original.ready)return;
+      if(freeLook)setFreeLook(false);
+      intent.clear(); nexusCombo.reset();
+      zoomPointers.clear();drag=null;pinch=null;yawVel=0;
+      setCutAim(true);ui.notice('Corte Traçado · arraste no cenário e solte.',2800);
+    }
     function castLineCut(a,b){
+      if(!progression.state.lineCutEquipped){setCutAim(false);return;}
       const cut=cutCamera&&screenCut(cutCamera.vp,canvas.getBoundingClientRect(),a,b);
       if(!cut){cutTrace(null);ui.notice('Trace uma linha mais longa.',1800);return;}
       setCutAim(false);
       if($('center').textContent.startsWith('Corte Traçado ·'))$('center').classList.remove('show');
       cutCd=LINE_CUT_COOLDOWN;
       cutWave=launchCut(cut,cutCamera.eye,player);
-      cutReports={minor:0,boss:0,pillars:0,impacts:0,line:[...a,...b],order:[]};
-      ui.flashSkill('spell');sfx.tone(280,130,.23,'triangle',.11);
+      cutReports={minor:0,boss:0,pillars:0,impacts:0,line:[...cut.a,...cut.b],order:[]};
+      ui.flashSkill('line-cut');sfx.tone(280,130,.23,'triangle',.11);
     }
     function cutJolt(c,force=.21){
       if(c.lastJolt!=null&&c.age-c.lastJolt<.14)return;
@@ -244,21 +273,7 @@ async function boot() {
       gl.depthMask(true);gl.disable(gl.BLEND);
     }
 
-    function prepareNinja(){
-      if(ninjaLoading)return ninjaLoading;
-      ninjaStatus='loading';
-      ninjaLoading=loadNinjaHero(renderer).then(hero=>{
-        ninjaHero=hero;ninjaStatus='ready';
-        if(menu?.isOpen)menu.syncAvailability();
-      }).catch(e=>{
-        ninjaStatus='error';
-        console.warn('Ninja da Lua:',e);
-        if(usingNinja())progression.state.character='mage';
-        ui?.notice('Não consegui carregar o Ninja. Recarregue para tentar de novo.');
-      });
-      return ninjaLoading;
-    }
-    const drawNinja=(...args)=>ninjaHero?.draw(...args);
+
     const nexusEffects = createNexusEffectModel(renderer);
     const nexusKitFX = createNexusKitFX(renderer,H,world);
     const mageMotion = createMageMotion(renderer,assets);
@@ -286,6 +301,18 @@ async function boot() {
     });
     const intent=createIntent();
     let resolvingMelee=false;
+    const energyKit=createEnergyKit({
+      world,enemies:()=>enemySys.enemies,sfx,
+      theme:()=>fxButton.getAttribute('aria-pressed')==='true',
+      blocked:()=>!!combat?.state.ultimate,
+      onHit:(e,amount,id,color,first=true)=>{
+        const finish=id==='spell'&&first&&energyKit.state.level>=3;
+        const dealt=enemySys.applyDamage(e,amount,{color,breaksShell:finish,shellReason:'Rajada carregada'});
+        if(dealt>0&&first){sfx.playerHit();if(!matchMedia('(prefers-reduced-motion: reduce)').matches)triggerShake(id==='melee'?.058:.088);}
+        if(e.kind==='training'&&id==='spell')training.skill('energia',id,dealt>0);
+        return dealt;
+      },
+    });
     function markContact(){
       if(action && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
         action.accent={at:action.progress,left:.04};
@@ -301,7 +328,7 @@ async function boot() {
       jump: 0,
       rot: PI,
       moving: 0,
-      phase: 0, gaitRun: 0, gaitAir: false, land: 0,
+      phase: 0, importedGaitPhase: 0, gaitRun: 0, gaitAir: false, land: 0,
       vx: 0,
       vz: 0,
       hp: progression.getDerivedStats().maxHp,
@@ -401,6 +428,7 @@ async function boot() {
       player.z = res.z;
 
       if (player.hp <= 0) {
+        energyKit.reset();
         action=null;
         intent.clear(); nexusCombo.reset();
         nexus.clearTransient();
@@ -421,6 +449,7 @@ async function boot() {
     document.body.classList.toggle('arena-quick-preview', arenaPreview);
     let previewOpening = arenaPreview;
     enemySys = createEnemySystem(world, progression, {
+      energyContainment:e=>energyKit.containment(e),
       titanOpening: choices => {
         if (!previewOpening || !choices.includes('titan-fissure')) return null;
         previewOpening = false;
@@ -556,7 +585,7 @@ async function boot() {
         combat.reset();
         darkBlades.state.cd = 0;
         darkBlades.state.active = null;
-        cutCd=0;dashCd=0;cutWave=null;groundCuts.length=0;cutReports=null;world.cuttablePillars.clear?.();cutHalves=new WeakMap();setCutAim(false);
+        cutCd=0;cutWave=null;groundCuts.length=0;cutReports=null;world.cuttablePillars.clear?.();cutHalves=new WeakMap();setCutAim(false);
         action = null;
         enemySys.populateForest();
         const start=world.findSpawn(startX,startZ,.55);
@@ -632,8 +661,9 @@ async function boot() {
     }
 
     function jump() {
+      if(usingEnergy()&&energyKit.movementLocked)return;
       sfx.unlock();
-      if (combat.state.ultimate || ui.isModalOpen || menu.isOpen || (usingNexus()&&(!original.ready)) || (usingNinja()&&(cutAim||action?.hero==='ninja'))) return;
+      if (combat.state.ultimate || ui.isModalOpen || menu.isOpen || (usingNexus()&&(!original.ready))) return;
       if (!player.gaitAir && player.vy <= 0.05) {
         // Capture the grounded pose before marking the jump as active.
         player.takeoffFrom=takeoffSource(player);
@@ -649,28 +679,39 @@ async function boot() {
       menu.close();
       if (!hero || hero === progression.state.character) return;
       progression.state.character = hero;
+      energyKit.reset();
       document.body.toggleAttribute('data-nexus-blocked',hero==='nexus'&&!original.ready);
       progression.save();
       action = null;
       intent.clear(); nexusCombo.reset();
       sfx.upgrade();
       ui.notice(HEROES[hero].name + ' · ' + HEROES[hero].type, 1500);
-    }, hero => hero==='ninja'?!!ninjaHero:hero !== 'nexus' || original.ready);
-    if(usingNinja())prepareNinja();
+    }, hero => hero==='energia'?!!energyRig:hero !== 'nexus' || original.ready);
 
     function openCharacters() {
       if (ui.isModalOpen || menu.isOpen) return;
-      if (combat.state.ultimate || graft.state.garden || nexus.state.fields.length || darkBlades.state.active) {
+      if (combat.state.ultimate || graft.state.garden || nexus.state.fields.length || darkBlades.state.active || energyKit.busy || energyKit.state.phase) {
         ui.notice(graft.state.garden ? 'Libere o Jardim com F antes de trocar.' : 'Aguarde o fim da magia para trocar.');
         return;
       }
       sfx.unlock();
       clearInput();
-      if (!drawStage) drawStage = createStage(renderer, assets, cogumela, world, drawNexus, mageMotion, drawNinja);
+      if (!drawStage) drawStage = createStage(renderer, assets, cogumela, world, drawNexus, mageMotion, drawEnergy);
       menu.open(progression.state.character);
+      if(usingEnergy()&&!energyRig)prepareEnergy();
       if(usingNexus())tryEmbeddedNexus();
     }
     $('characters').onclick = openCharacters;
+    const energyLevelBtn=document.createElement('button');
+    energyLevelBtn.type='button';energyLevelBtn.id='energy-level';energyLevelBtn.textContent='Rajada · Nv. 1/5';
+    energyLevelBtn.setAttribute('aria-label','Trocar nível da rajada: 1 de 5');
+    energyLevelBtn.onclick=()=>{
+      energyKit.state.level=energyKit.state.level%5+1;
+      energyLevelBtn.textContent='Rajada · Nv. '+energyKit.state.level+'/5';
+      energyLevelBtn.setAttribute('aria-label','Trocar nível da rajada: '+energyKit.state.level+' de 5');
+      sfx.tone(486,635,.08,'sine',.037);
+    };
+    $('spell').closest('.buttons').append(energyLevelBtn);
     const questToggle=$('quest-toggle');
     questToggle.onclick=()=>{
       const open=questToggle.getAttribute('aria-expanded')!=='true';
@@ -740,18 +781,8 @@ async function boot() {
     const durations = ACTION_DURATION;
     const shortcuts = new Map(['spell', 'dash', 'exile', 'ultimate', 'melee'].map((id, i) => ['Digit' + (i + 1), id]));
     function waitFor(id){
-      if(usingNinja()){
-        if(id==='dash'){
-          if(player.gaitAir||player.jump>.04||cutAim)return Infinity;
-          const recovery=action?.id==='ninjaMelee'?rollDelay(action.elapsed,NINJA_ATTACKS.ninjaMelee.hits):0;
-          return Math.max(dashCd,recovery);
-        }
-        if(id==='melee' && action?.hero==='ninja'){
-          const duration=action.id==='ninjaDash'?NINJA_DASH_SECONDS:NINJA_ATTACKS[action.id].duration;
-          return Math.max(0,duration-action.elapsed);
-        }
-        return 0;
-      }
+      if(usingEnergy())return id==='dash'?energyKit.state.cd.dash:0;
+
       if(id!=='dash' && id!=='melee')return 0;
       if(usingCogumela() && id==='dash' && !graft.state.reboteCharges)return 0;
       if(usingNexus() && id==='dash' && nexus.state.portal)return 0;
@@ -761,7 +792,8 @@ async function boot() {
       return Math.max(cd||0,id==='melee'&&action?.id==='melee'?(1-action.progress)*durations.melee:0);
     }
     function pressSkill(id){
-      if(ui.isModalOpen||menu.isOpen||explorer.open||cutAim&&id!=='spell')return;
+      if(usingEnergy()&&id==='melee'){if(!ui.isModalOpen&&!menu.isOpen&&!explorer.open&&!cutAim)useSkill(id);return;}
+      if(ui.isModalOpen||menu.isOpen||explorer.open||cutAim)return;
       // Nexus already accepts a second tap during wind-up. Keep its native timing.
       if(usingNexus()){
         if(id==='melee'){
@@ -782,38 +814,18 @@ async function boot() {
       if(immediate)useSkill(id);
     }
     function useSkill(id,contact=false) {
-      if(usingNexus()&&!original.ready)return;
-      if (ui.isModalOpen || menu.isOpen) return;
-      if(usingNinja()){
-        const move=NINJA_BUTTONS[id];
-        if(!ninjaHero||!move||contact||explorer.open)return;
-        if(action?.hero==='ninja' && !(id==='dash'&&action.id==='ninjaMelee'&&waitFor(id)===0))return;
-        if(id==='spell'){
-          if(cutAim){setCutAim(false);return;}
-          if(cutCd>0){ui.notice('Corte Traçado recarregando.',1200);return;}
-          if(freeLook)setFreeLook(false);
-          zoomPointers.clear();drag=null;pinch=null;yawVel=0;
-          setCutAim(true);ui.notice('Corte Traçado · arraste no cenário e solte.',2800);
-          return;
-        }
-        if(cutAim)return;
-        if(id==='dash'){
-          if(dashCd>0||player.gaitAir||player.jump>.04)return;
-          const dir=getMoveInputDir(), ax=dir?.ax??Math.sin(player.rot),az=dir?.az??Math.cos(player.rot);
-          player.rot=Math.atan2(ax,az);
-          player.vx=player.vz=0;
-          player.invuln=Math.max(player.invuln,.21);
-          dashCd=NINJA_DASH_COOLDOWN;ninjaDashCount++;
-          action={id:'ninjaDash',hero:'ninja',progress:0,elapsed:0,ax,az};
-          ui.flashSkill(id);sfx.noise(.135,.09,1400);return;
-        }
-        const enemy=ninjaTarget(world,player,enemySys.enemies);
-        if(enemy)player.rot=Math.atan2(enemy.x-player.x,enemy.z-player.z);
-        action={id:move,hero:'ninja',progress:0,elapsed:0,contactIndex:0};
-        ninjaCasts++;
-        ui.flashSkill(id);
+      if (usingEnergy()) {
+        if(!energyRig||ui.isModalOpen||menu.isOpen||explorer.open||cutAim||contact)return;
+        const preferred=id==='spell'&&training.stage()==='skill'?enemySys.enemies.find(e=>e.kind==='training'&&e.alive&&Math.hypot(e.x-player.x,e.z-player.z)<16):null;
+        const custom=getCustomSkillForSlot(progression.state.equippedSkills,id,'energia');
+        const target=enemySys.enemies.find(e=>e.alive&&e.id===energyKit.state.targetId);
+        const started=custom?.id==='mil_laminas'?darkBlades.cast(player,target):energyKit.cast(id,player,getMoveInputDir(),progression.getDerivedStats(),preferred);
+        if(started)ui.flashSkill(id);
         return;
       }
+      if(usingNexus()&&!original.ready)return;
+      if (ui.isModalOpen || menu.isOpen) return;
+
       if(id==='melee'&&!contact){
         const hero=progression.state.character;
 
@@ -878,6 +890,7 @@ async function boot() {
       };
       button.onclick = e => { if (e.detail === 0) pressSkill(id); };
     }
+    cutButton.onclick=()=>{sfx.unlock();armPurchasedCut();};
     $('interact-btn').onpointerdown = (e) => {
       e.preventDefault();
       triggerInteract();
@@ -955,6 +968,7 @@ async function boot() {
       else if (e.code === 'KeyH') ui.toggleMissions();
       else if (e.code === 'KeyV') $('btn-audio').click();
       else if (e.code === 'KeyC') $('settings').click();
+      else if (e.code === 'KeyG') armPurchasedCut();
       else if (e.code === 'Space') jump();
       else if (shortcuts.has(e.code)) pressSkill(shortcuts.get(e.code));
       else if (e.code === 'KeyT' || e.code === 'Enter') {
@@ -1118,18 +1132,23 @@ async function boot() {
     let ft = 0;
 
     function frame(ms) {
-      if(graphicsLost || gl.isContextLost())return;
+      if(graphicsLost || gl.isContextLost()){energyKit.hideVisuals();return;}
       const dt = last ? Math.min((ms - last) / 1000, 0.045) : 0.016;
       last = ms;
       const time = ms / 1000;
       renderer.resize();
-      if(cutAim&&(!usingNinja()||ui.isModalOpen||explorer.open||menu.isOpen))setCutAim(false);
+      if(cutAim&&(!progression.state.lineCutEquipped||ui.isModalOpen||explorer.open||menu.isOpen))setCutAim(false);
+      cutButton.hidden=!progression.state.lineCutEquipped;
+      cutButton.disabled=!cutAim&&cutCd>0;
+      cutButton.classList.toggle('cut-armed',cutAim);
+      cutButton.setAttribute('aria-pressed',String(cutAim));
+      cutLabel.textContent=cutAim?'Trace a linha':cutCd>0?Math.ceil(cutCd)+' s':'';
       cutCd=Math.max(0,cutCd-dt);
-      dashCd=Math.max(0,dashCd-dt);
       if (menu.isOpen) {
+        energyKit.hideVisuals();
         intent.clear();nexusCombo.reset();
         if(menu.preview==='nexus')tryEmbeddedNexus();
-        if(menu.preview==='ninja')prepareNinja();
+        if(menu.preview==='energia'&&energyStatus==='idle')prepareEnergy();
         const previewFrame=drawStage(menu, time);
         if (window.__game) { window.__game.modalOpen = true; window.__game.preview=menu.preview; window.__game.previewMotion=menu.motion; window.__game.previewFrame=previewFrame; window.__game.originalNexus=original.ready&&!mobileNexus; window.__game.optimizedNexus=original.ready&&mobileNexus; window.__game.nexusStatus=nativeState; }
         requestAnimationFrame(frame);
@@ -1139,12 +1158,13 @@ async function boot() {
       if(action?.accent && (action.accent.left-=dt)<=0)delete action.accent;
       const mushroom = usingCogumela();
       const isNexus = usingNexus();
-      const isNinja = usingNinja();
+      const isEnergy=usingEnergy();
 
       const derived = progression.getDerivedStats();
 
-      if (!ui.isModalOpen && !explorer.open && (!isNexus || original.ready) && (!isNinja || ninjaHero)) {
+      if (!ui.isModalOpen && !explorer.open && (!isNexus || original.ready)) {
         if(isNexus)nexusCombo.update(dt);
+        energyKit.update(dt,player,derived,isEnergy&&!!energyRig);
         // Player movement
         let ix = joyX + (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
         let iz = -joyY + (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
@@ -1166,7 +1186,7 @@ async function boot() {
         const drive = pivot?.acceleration ?? 1, response = pivot?.speedResponse ?? sm;
         player.vx = mix(player.vx, wx * speed * drive, response);
         player.vz = mix(player.vz, wz * speed * drive, response);
-        if (combat.state.ultimate || (isNinja&&(action?.hero==='ninja'||cutAim))) {
+        if (combat.state.ultimate || (isEnergy&&energyKit.movementLocked)) {
           player.vx = 0;
           player.vz = 0;
           len = 0;
@@ -1175,18 +1195,15 @@ async function boot() {
         const oldX = player.x, oldZ = player.z;
         const oldGround=world.groundHeight(oldX,oldZ,player.y);
         const wasGrounded=player.vy<=0&&player.y<=oldGround+.025;
-        if (action?.id==='ninjaDash') {
-          const previous=action.progress;
-          action.elapsed=Math.min(NINJA_DASH_SECONDS,action.elapsed+dt);
-          action.progress=action.elapsed/NINJA_DASH_SECONDS;
-          const d=ninjaDashOffset(action.progress)-ninjaDashOffset(previous);
-          if(action.blocked!==true&&d>0){
-            const steps=Math.max(1,Math.ceil(d/.065));
+
+        if(isEnergy){
+          const move=energyKit.takeMove();
+          if(move){
+            const d=Math.hypot(move.x,move.z),steps=Math.max(1,Math.ceil(d/.07));
             for(let k=0;k<steps;k++){
-              const x=clamp(player.x+action.ax*d/steps,-WORLD_LIMIT,WORLD_LIMIT);
-              const z=clamp(player.z+action.az*d/steps,-WORLD_LIMIT,WORLD_LIMIT);
+              const x=clamp(player.x+move.x/steps,-WORLD_LIMIT,WORLD_LIMIT),z=clamp(player.z+move.z/steps,-WORLD_LIMIT,WORLD_LIMIT);
               const nextY=world.groundHeight(x,z,player.y);
-              if(world.collide(x,z,.29,player.y)||Math.abs(nextY-player.y)>.245){action.blocked=true;break;}
+              if(world.collide(x,z,.29,player.y)||Math.abs(nextY-player.y)>.245)break;
               player.x=x;player.z=z;player.y=nextY;
             }
           }
@@ -1196,7 +1213,7 @@ async function boot() {
         if (!world.collide(nx, player.z, 0.29, player.y)) player.x = nx;
         if (!world.collide(player.x, nz, 0.29, player.y)) player.z = nz;
 
-        if (len > 0.08 && action?.id!=='melee' && action?.hero!=='ninja') {
+        if (len > 0.08 && action?.id!=='melee' && !(isEnergy&&energyKit.holdsAim)) {
           const target = Math.atan2(wx, wz);
           const diff = Math.atan2(Math.sin(target - player.rot), Math.cos(target - player.rot));
           player.rot += pivot?.rotation ?? diff * sm;
@@ -1248,27 +1265,7 @@ async function boot() {
         explorer.updateRegion();
 
         // Update combat & enemies
-        if(action?.id==='ninjaDash'){
-          if(action.progress>=1)action=null;
-        }else if(action?.hero==='ninja'){
-          const attack=NINJA_ATTACKS[action.id];
-          for(const i of takeNinjaContacts(action,dt)){
-            meleeImpacts++;ninjaContacts++;
-            if(comicMode()){
-              const a=[player.x,player.y,player.z];
-              trails.admit('ninja','melee',a,[a[0]+Math.sin(player.rot),a[1],a[2]+Math.cos(player.rot)],player.rot);
-            }
-            const enemy=ninjaTarget(world,player,enemySys.enemies,attack.reach[i],true);
-            if(enemy){
-              const dealt=enemySys.applyDamage(enemy,attack.damage[i]*(derived.meleeDamageMult??derived.damageMult),{color:'#dcf5ff'});
-              if(dealt>0)markContact();
-              if(enemy.kind==='training')training.skill('ninja','melee',true);
-              sfx.playerHit();triggerShake(.075);
-              const point=[enemy.x,H(enemy.x,enemy.z)+1,enemy.z];trails.admit(comicMode()?'ninja':'nexus','impact',point,point,0,1);
-            }
-          }
-          if(action.progress>=1)action=null;
-        }else if (action) {
+        if (action) {
           action.progress += dt / durations[action.id];
           if(action.id==='melee'&&!action.hit&&action.progress>=MELEE_CONTACT){
             action.hit=true;
@@ -1279,7 +1276,7 @@ async function boot() {
           }
           if (action.progress >= 1) action = null;
         }
-        combat.update(dt, player, !mushroom && !isNexus && !isNinja);
+        combat.update(dt, player, !mushroom && !isNexus && !isEnergy);
         darkBlades.update(dt, player);
         nexus.update(dt, player, isNexus);
         trails.update(dt);
@@ -1295,12 +1292,13 @@ async function boot() {
         const delay=waitFor('melee');
         $('melee').classList.toggle('link-ready',delay>0&&delay<=GRACE);
         $('dash').classList.toggle('link-ready',!!action&&waitFor('dash')===0&&
-          (!mushroom||graft.state.reboteCharges>0)&&(action.id==='ninjaMelee'||action.id==='melee'&&action.hit));
+          (!mushroom||graft.state.reboteCharges>0)&&(action.id==='melee'&&action.hit));
         enemySys.update(dt, player, damagePlayer);
-        if(isNinja)updateLineCut(dt,time);else cutWave=null;
+        if(cutWave)updateLineCut(dt,time);
+        energyKit.trackFields(player);
       }
 
-      const active = mushroom ? graft.state : isNexus ? nexus.state : combat.state;
+      const active = isEnergy ? energyKit.state : mushroom ? graft.state : isNexus ? nexus.state : combat.state;
 
       // Silky-smooth responsive camera with Free-Look, inertia, sprint/boss framing, look-ahead & terrain clearance
       shake = Math.max(0, shake - dt * 1.4);
@@ -1519,9 +1517,10 @@ async function boot() {
       // Hold only the striking pose. Simulation, inputs and cooldowns keep advancing.
       const poseProgress=action?.accent?.at??action?.progress;
       const staffAction=action?.id;
-      const renderedPlayer=isNinja?player:applyHeroStaffClip(player,time,staffAction,poseProgress,progression.state.character);
-      if (isNinja) {
-        drawNinja(player,time,action?.id,poseProgress);
+      const renderedPlayer=applyHeroStaffClip(player,time,staffAction,poseProgress,progression.state.character);
+      if (isEnergy&&energyRig) {
+        drawEnergy(player,energyKit.action);
+        gl.bindTexture(gl.TEXTURE_2D,assets.mageTex);
       } else if (isNexus) {
         drawNexus(renderedPlayer,time,action?.id,poseProgress,vp,eye);
       } else if (mushroom && cogumela) {
@@ -1610,6 +1609,7 @@ async function boot() {
       }
       // Combat VFX
       drawLineCut();
+      energyKit.render(time,{vp,view,focal:projection[5],occluder:isEnergy?energyRig?.occluder:null},energyRig?.hands);
       combat.renderFX(time);
       graft.renderFX(time);
       blooms.render();
@@ -1628,15 +1628,8 @@ async function boot() {
 
       // Update HUD & floating 3D projections
       ui.setInteractPrompt(getInteractionContext());
-      ui.updateHUD(player, combat, enemySys, graft, nexus, darkBlades, climate);
-      if(isNinja){
-        const btn=$('spell'), label=btn.querySelector('small');
-        btn.classList.toggle('cut-armed',cutAim);
-        if(label)label.textContent=cutAim?'Solte para cortar':cutCd>0?Math.ceil(cutCd)+' s':'';
-        btn.setAttribute('aria-pressed',String(cutAim));
-        const dashLabel=$('dash').querySelector('small');
-        if(dashLabel)dashLabel.textContent=dashCd>0?Math.ceil(dashCd)+' s':'';
-      }
+      ui.updateHUD(player, combat, enemySys, graft, nexus, darkBlades, climate, energyKit.state, energyStatus);
+
       if(training.active()){
         $('quest-act').textContent=training.stage()==='dodge'?'TREINO 1/2 · ESQUIVA':'TREINO 2/2 · HABILIDADE';
         $('quest-obj').textContent=training.hint(progression.state.character);
@@ -1656,8 +1649,10 @@ async function boot() {
       // Telemetry hook for automated QA
       const fightTitan=enemySys.enemies.find(e=>e.alive&&e.farmGolem);
       window.__game = {
-        version: 'Prévia · Vale de Argila completo', valeProps:world.propStats,forestPines:world.pineCount, cutAim,cutCd,cutReports,ninjaDashCount,dashCd,shake,brokenProps:world.cuttablePillars.brokenCount,fallenProps:world.cuttablePillars.fallenCount,groundScars:groundCuts.length,cutTravel:cutWave?{age:cutWave.age,depth:cutWave.depth}:null,horizonBursts:nexus.state.bursts?.length??0,ninjaStatus,ninjaReady:!!ninjaHero,ninjaCasts,ninjaContacts,ninjaAction:action?.hero==='ninja'?action.id:null,renderedStaffClip:renderedPlayer.ninja?.clip??null, orbitingCount:[...nexus.state.orbiting].filter(e=>e.gravityHeld&&e.alive).length, portalRemaining:nexus.state.portal?.remaining??0, foldCaptured:nexus.state.fold?.captured.length??0,foldCd:nexus.state.cd.exile,foldPayload:nexus.state.fold?.captured.map(b=>b.kind??'bolt')??[], reflectedBolts:nexus.state.reflected.length, bushContacts:world.bushes.events,bushesMoving:world.bushes.active, titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
-        wizardStatus,
+        version: 'Prévia · Vale de Argila completo', valeProps:world.propStats,forestPines:world.pineCount, cutAim,cutCd,cutReports,shake,brokenProps:world.cuttablePillars.brokenCount,fallenProps:world.cuttablePillars.fallenCount,groundScars:groundCuts.length,cutTravel:cutWave?{age:cutWave.age,depth:cutWave.depth}:null,horizonBursts:nexus.state.bursts?.length??0,renderedStaffClip:renderedPlayer.ninja?.clip??null, orbitingCount:[...nexus.state.orbiting].filter(e=>e.gravityHeld&&e.alive).length, portalRemaining:nexus.state.portal?.remaining??0, foldCaptured:nexus.state.fold?.captured.length??0,foldCd:nexus.state.cd.exile,foldPayload:nexus.state.fold?.captured.map(b=>b.kind??'bolt')??[], reflectedBolts:nexus.state.reflected.length, bushContacts:world.bushes.events,bushesMoving:world.bushes.active, titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
+        wizardStatus,energyStatus,energyAction:energyKit.action?.id??null,energyClip:energyKit.action?.clip??null,
+        energyCerco:energyKit.tracking,energyCombo:energyKit.action?.step??null,energyHits:energyKit.state.hits,energyLanceImpacts:energyKit.state.lanceHits,
+        energyPhase:energyKit.state.phase,energyVisualFrames:energyKit.visualFrames,energyFieldAge:energyKit.fieldAge,energyLevel:energyKit.state.level,energyCasts:{...energyKit.state.casts},energyCd:{...energyKit.state.cd},
         region: regionAt(player.x,player.z).name, arenaXP: progression.state.arenaXp, playerLevel: progression.playerXP.level, totalXP: progression.playerXP.totalXp, playerPoints: progression.playerXP.pointsAvailable,
         farmGolemAlive: enemySys.enemies.some(e=>e.farmGolem&&e.alive), mapOpen:explorer.open,
         meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,
@@ -1670,7 +1665,7 @@ async function boot() {
         gardenBlooms:blooms.count,gardenCaptures:blooms.groups,
         spellVfxVertices: trails.vertices,
         gait: player.gaitAir ? 'air' : player.land>0 ? 'landing' : player.moving<.08 ? 'idle' : player.gaitRun>.5 ? 'run' : 'walk',
-        phase: player.phase, preview: null, originalNexus: original.ready&&!mobileNexus, optimizedNexus: original.ready&&mobileNexus, nexusStatus:nativeState, density:nexus.state.density,
+        phase: player.phase, importedGaitPhase: player.importedGaitPhase, preview: null, originalNexus: original.ready&&!mobileNexus, optimizedNexus: original.ready&&mobileNexus, nexusStatus:nativeState, density:nexus.state.density,
         character: progression.state.character,
         impulse: graft.state.energy,
         reboteCharges: graft.state.reboteCharges,
@@ -1699,6 +1694,7 @@ async function boot() {
       if (loading) {
         loading.remove();
         assets.streamSecondary();
+        if(usingEnergy())prepareEnergy();
         streamWizard();
         world.streamProps().catch(error=>console.warn('Cenário:',error));
         assets.streamBiomes().catch(error=>console.warn('Inimigos:',error));

@@ -1,5 +1,5 @@
 const tips={
-  ninja:'Acerte o Mago de Treino com um golpe de katana (J ou Q).',
+  energia:'Acerte o Mago de Treino com Rajadas Arcanas (Q).',
   mage:'Use Rasura (Q) no Mago de Treino para puxá-lo e abrir uma Rachadura.',
   cogumela:'Chegue perto e use Jardim (F) para prender o Mago de Treino.',
   nexus:'Acerte o Mago de Treino com o meteoro do Abismo (Q).'
@@ -19,8 +19,8 @@ export function createTraining(progression,onReward=()=>{}) {
     progression.save();onReward(got);return true;
   }
   function skill(hero,id,applied) {
-    return !!(q().introDodged&&applied&&((hero==='cogumela'&&id==='ultimate')|| (hero==='ninja'&&id==='melee')||
-      ((hero==='mage'||hero==='nexus')&&id==='spell'))&&finish());
+    return !!(q().introDodged&&applied&&((hero==='cogumela'&&id==='ultimate')||
+      ((hero==='mage'||hero==='nexus'||hero==='energia')&&id==='spell'))&&finish());
   }
   return {
     active:()=>!done(), dodge, finish, skill,

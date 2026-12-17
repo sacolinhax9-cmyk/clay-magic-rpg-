@@ -1,7 +1,8 @@
 import { mat, clamp, mix, smooth, TAU } from './math.js';
-import {nexusMotion,walkTorso} from './locomotion.js';
+import {nexusMotion,walkTorso} from './locomotion.js?v=ritmo-original';
 import {NINJA_CHAIN,NINJA_ATTACKS} from './ninja-combat.js?v=terra08';
 import { config, strike, combo, locomotion } from './ninja-hero-data.js';
+import { ninjaGait } from './ninja-gait-20.js';
 
 const nId=()=>new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
 function nMul(a,b,out=new Float32Array(16)){
@@ -166,10 +167,10 @@ export function ninjaClassicWalk(player) {
  }
  return f;
 }
-function liveFrame(player) {
- const cycle=((player.phase??0)/TAU%1+1)%1;
+export function ninjaLiveFrame(player) {
+ const cycle=((player.importedGaitPhase??player.phase??0)/TAU%1+1)%1;
  const pace=smooth(.035,.66,player.moving??0);
- let f=combine(ninjaClassicWalk(player),sample(locomotion.run,cycle),smooth(.10,.86,player.gaitRun??0));
+ let f=combine(sample(ninjaGait.walk,cycle),sample(ninjaGait.run,cycle),smooth(.10,.86,player.gaitRun??0));
  f=combine(idle,f,pace);
  if(player.gaitAir) {
   const age=player.gaitAirAge??.25;
@@ -266,7 +267,7 @@ function ninjaDashFrame(live,p) {
 
 }
 export function ninjaHeroPose(player,time,move,progress){
- const live=liveFrame(player);
+ const live=ninjaLiveFrame(player);
  let f=live, plant=0, elapsed=0, dashRoot=null;
  if(move==='ninjaDash' && !player.gaitAir){
   const dash=ninjaDashFrame(live,clamp(progress,0,1));
@@ -335,7 +336,7 @@ export function ninjaHeroPose(player,time,move,progress){
 
 export async function loadNinjaHero(renderer) {
  const {gl}=renderer;
- const [raw,sword]=await Promise.all([decodeNinja('./assets/ninja-character-rigged.glb'),decodeNinja('./assets/ninja-katana.glb')]);
+ const [raw,sword]=await Promise.all([decodeNinja('./assets/ninja-movimentacao-20.glb'),decodeNinja('./assets/ninja-katana.glb')]);
  const skin=makeNativeNinjaSkin(raw,rig,config);
  function bind(raw,pos,norm,dynamic=false){
   if(raw.indices.some(i=>i>65535))throw Error('Malha do Ninja excede índices WebGL1.');

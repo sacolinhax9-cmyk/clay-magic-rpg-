@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <link rel="icon" href="data:," />
   <title>Clay Magic • Vale de Argila · Edição Ilustrada</title>
-  <link rel="stylesheet" href="./styles.css?v=recovery1" />
+  <link rel="stylesheet" href="./styles.css?v=corte-tracado-v58" />
   <style>#dash.needs-enxerto .skill-body small{color:#ffd99e} #dash.needs-enxerto .skill-body svg{opacity:.55}</style>
 </head>
 <body>
   <canvas id="game"></canvas>
+  <canvas id="energy-canvas" hidden aria-hidden="true"></canvas>
   <div hidden id="ink-options" style="position:fixed;z-index:100;top:8px;right:8px;background:#312539f5;padding:12px;color:#fff0db;border:1px solid #ffca81;border-radius:14px;max-width:90vw">
     <label for="ink-soft">Suavidade das sombras</label>
     <button class="tool-btn" id="ink-close" aria-label="Fechar ajustes">×</button><br>
@@ -139,6 +140,7 @@
         </div>
         <div class="physical">
           <button id="melee" class="magic"></button>
+          <button id="line-cut" type="button" hidden aria-pressed="false"><kbd>G</kbd> Corte Traçado <small></small></button>
           <button id="run"><kbd class="hotkey">SHIFT</kbd><span>»</span>CORRER</button>
           <button id="jump"><kbd class="hotkey">ESPAÇO</kbd><span>↑</span>PULAR</button>
         </div>
@@ -158,6 +160,10 @@
     <div class="stage">
       <div class="sanctuary-title">SANTUÁRIO DOS MOLDES</div>
       <div class="hero-tabs" role="group" aria-label="Escolha o personagem">
+        <button data-hero="energia">
+          <svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#9653ca" d="M5 32Q7 15 21 4q12 11 14 28l-15 5Z"/><path fill="#30214d" d="M11 25q2-9 9-11 7 2 9 11l-9 5Z"/><path stroke="#a6f8ff" stroke-width="2" d="M14 22l4 2m4 0 4-2"/></svg>
+          Maga de Energia
+        </button>
         <button data-hero="mage">
           <svg viewBox="0 0 40 40" aria-hidden="true">
             <path fill="#575dbe" d="M9 26Q14 17 13 11L25 3 24 11 30 26Z"/>
@@ -179,10 +185,6 @@
           <svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#8a55b1" d="M4 31Q5 11 20 4q15 7 16 27L20 38Z"/><circle cx="20" cy="23" r="10" fill="#2c174b" stroke="#edb76d" stroke-width="2"/><path stroke="#f7c1ff" stroke-width="2" d="M15 23v3m10-3v3"/></svg>
           Nexus
         </button>
-        <button data-hero="ninja">
-          <svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#38324b" d="M4 35Q5 10 19 6q15 0 17 29l-14 4Z"/><path d="M12 20h16" stroke="#b3efff" stroke-width="3"/><path d="M25 33 36 13" stroke="#eac679" stroke-width="3"/></svg>
-          Ninja
-        </button>
       </div>
       <div id="turntable" aria-hidden="true"></div>
       <div class="motion-tabs" role="group" aria-label="Prévia de movimento">
@@ -191,7 +193,6 @@
         <button data-motion="melee">Corpo a corpo</button><button data-motion="spell">Magia Q</button>
         <button data-motion="dash">Avanço E</button><button data-motion="exile">Magia R</button>
         <button data-motion="ultimate">Suprema F</button>
-        <button data-motion="ninjaMelee" hidden>Corpo a corpo</button>
       </div>
     </div>
     <div class="hero-sheet">
@@ -284,6 +285,6 @@
   </div>
 
   <script type="application/json" id="nexus-web-manifest" data-profile="mobile">{"count":12,"size":10543676}</script>
-  <script type="module" src="./src/vale-boot.js?v=stream2"></script>
+  <script type="module" src="./src/vale-boot.js?v=corte-tracado-v58"></script>
 </body>
 </html>

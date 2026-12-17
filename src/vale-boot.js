@@ -9,4 +9,4 @@
       box.append(retry);
     };
     setTimeout(()=>bootError('A prévia demorou para iniciar. Tente recarregar a página.'),30000);
-    import('./main.js?v=stream2').catch(()=>bootError('Não consegui baixar os arquivos do jogo. Tente recarregar a página.'));
+    import('./main.js?v=corte-tracado-v58').catch(()=>bootError('Não consegui baixar os arquivos do jogo. Tente recarregar a página.'));

@@ -419,8 +419,15 @@ export function createEnemySystem(world, progression, callbacks) {
   }
 
   function tryStep(e, dx, dz) {
-    const x = e.x + dx;
-    const z = e.z + dz;
+    const seal=callbacks.energyContainment?.(e);
+    const x = e.x + dx*(seal?.mobility??1);
+    const z = e.z + dz*(seal?.mobility??1);
+    if(seal){
+      const from=Math.hypot(e.x-seal.x,e.z-seal.z);
+      const to=Math.hypot(x-seal.x,z-seal.z);
+      // Permit movement and inward recovery; don't let the seal teleport or paralyze.
+      if(to>seal.radius&&to>=from)return false;
+    }
     if (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) return false;
     if(e.zone){
       const limit=e.farmGolem?TITAN_LEASH.boss:world.isVale&&e.zone.territoryRadius

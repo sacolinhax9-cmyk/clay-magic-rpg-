@@ -1,6 +1,15 @@
 export const LINE_CUT_COOLDOWN=8;
 export const LINE_CUT_RANGE=27;
 export const LINE_CUT_MIN=20;
+export const SCENERY_CUT_MARGIN=.44;
+export const ENEMY_CUT_MARGIN=.11;
+export function limitCutStroke(r,a,b){
+ const x=Math.max(r.left,Math.min(r.left+r.width,b[0]))-a[0];
+ const y=Math.max(r.top,Math.min(r.top+r.height,b[1]))-a[1];
+ const length=Math.hypot(x,y),max=Math.min(480,Math.min(r.width,r.height)*.68);
+ const scale=length>max?max/length:1;
+ return [a[0]+x*scale,a[1]+y*scale];
+}
 export const LINE_CUT_BOSS_DAMAGE=38;
 
 export function project(vp,r,x,y,z){
@@ -13,6 +22,7 @@ export function project(vp,r,x,y,z){
 
 // The perspective plane projects to the precise line drawn by the player.
 export function screenCut(vp,r,a,b) {
+ b=limitCutStroke(r,a,b);
  const dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);
  if(length<LINE_CUT_MIN||!r.width||!r.height)return null;
  const nx=-dy/length,ny=dx/length;
@@ -34,7 +44,7 @@ export function cutHits(c,player,t,range=LINE_CUT_RANGE) {
  for(const h of [.08,.30,.52,.74,.96]){
   const p=project(vp,r,t.x,t.y+h*t.height,t.z);
   if(!p){previous=null;continue;}
-  const radius=Math.max(2,t.r*r.width*wScale/(2*p[2]));
+  const radius=Math.max(2,(t.r+ENEMY_CUT_MARGIN)*r.width*wScale/(2*p[2]));
   if(distance(p)<=radius)return true;
   if(previous){
    const x=p[0]-previous[0],y=p[1]-previous[1],len2=x*x+y*y;
@@ -83,7 +93,7 @@ export function advanceCut(c,dt,targets) {
  c.depth=c.start+(0.65*(-Math.expm1(-8.5*t))/(-Math.expm1(-8.5))+.35*t)*CUT_TRAVEL;
  return targets.filter(t=>{
   const d=cutDepth(c,t.x,t.y+t.height*.50,t.z);
-  const tolerance=Math.max(.14,t.r*.6,t.height*.14);
+  const vp=c.vp, tolerance=Math.hypot(vp[3],vp[11])*(t.r+ENEMY_CUT_MARGIN)+Math.abs(vp[7])*t.height*.5;
   t.depth=d;
   return d+tolerance>=prev&&d-tolerance<=c.depth&&cutHits(c,c.origin,t,CUT_TRAVEL+17);
  }).sort((a,b)=>a.depth-b.depth);
@@ -116,11 +126,17 @@ export function propCutWindow(c,prevDepth,props) {
   const at=n=>planeDistance(n,p.x,y,p.z);
   const depth=at(s.depthPlane),pad=span(s.depthPlane);
   if(depth+pad<prevDepth||depth-pad>c.depth||
-     Math.abs(at(s.plane))>span(s.plane)||
-     at(s.sideA)<-span(s.sideA)||at(s.sideB)<-span(s.sideB))return [];
+     Math.abs(at(s.plane))>span(s.plane)+SCENERY_CUT_MARGIN||
+     at(s.sideA)<-span(s.sideA)-.18||at(s.sideB)<-span(s.sideB)-.18)return [];
   return [{
     ...p,depth,
-    plane:{...planeNear(c.plane,[p.x,y,p.z]),sideA:s.sideA,sideB:s.sideB,depthPlane:s.depthPlane,range:s.range}
+    plane:{
+      ...planeNear(c.plane,[p.x,y,p.z]),
+      sideA:[...s.sideA.slice(0,3),s.sideA[3]+.18],
+      sideB:[...s.sideB.slice(0,3),s.sideB[3]+.18],
+      depthPlane:s.depthPlane,range:[prevDepth-.06,c.depth+.06],
+      margin:SCENERY_CUT_MARGIN,preferredOffset:at(s.plane)
+    }
   }];
  }).sort((a,b)=>a.depth-b.depth);
 }

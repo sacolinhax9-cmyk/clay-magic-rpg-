@@ -1,7 +1,7 @@
 import {valeHome} from './vale-layout.js?v=vale10';
-import {applyHeroStaffClip} from './hero-staff-transfer.js';
+import {applyHeroStaffClip} from './hero-staff-transfer.js?v=ritmo-original';
 import { registerCutGLB } from './glb.js?v=terra12';
-import { previewFrame } from './animation-preview.js?v=026';
+import { previewFrame } from './animation-preview.js?v=ritmo-original';
 import { H } from './world.js?v=vale10';
 import { blank, branch, crystal, discRing, ellipsoid, vertex } from './gl.js';
 import { color, createRng, identity, look, mat, mul, perspective, TAU } from './math.js';
@@ -117,9 +117,9 @@ function buildClearing() {
   return b;
 }
 
-import { NINJA_ATTACKS } from './ninja-combat.js?v=terra08';
+import { LANCE } from './energia-kit.js?v=energia-rastreio-v57';
 
-export function createStage(renderer, assets, cogumela, world, drawNexus, mageMotion, drawNinja) {
+export function createStage(renderer, assets, cogumela, world, drawNexus, mageMotion, drawEnergy) {
   const { gl, U, mesh, draw } = renderer;
   const baseEye = [0, 1.76, 5.3];
   const baseView = look(baseEye, [0, 1.02, 0]);
@@ -137,7 +137,7 @@ export function createStage(renderer, assets, cogumela, world, drawNexus, mageMo
     const shift=pose.y*.60;
     const eye=shift?[baseEye[0],baseEye[1]+shift,baseEye[2]]:baseEye;
     const view=shift?look(eye,[0,1.02+shift,0]):baseView;
-    const span=menu.preview==='ninja'&&(menu.motion==='jump'||NINJA_ATTACKS[menu.motion])?3.18:menu.motion==='jump'?2.90:2.52;
+    const span=menu.motion==='jump'?2.90:2.52;
     const pixelsPerUnit = Math.min(r.height / span, r.width / 2.75);
     const fov = 2 * Math.atan(innerHeight / (2 * 5.37 * pixelsPerUnit));
     const projection = perspective(fov, innerWidth / innerHeight, 0.1, 60);
@@ -166,13 +166,22 @@ export function createStage(renderer, assets, cogumela, world, drawNexus, mageMo
       const s = 0.012 + 0.006 * Math.cos(t * 1.6);
       draw(mote, mat(x, y, Math.cos(t) * 0.9, 0, s), { glow: 0.38 });
     }
-    if(menu.preview==='ninja'){
-      const def=NINJA_ATTACKS[menu.motion], age=time-menu.motionStarted;
-      const pos=def?age%(def.duration+.52):0;
-      const move=def&&pos<def.duration?menu.motion:null;
-      drawNinja?.(pose,time,move,move?pos/def.duration:0);
-      return {action:move,progress:move?pos/def.duration:0,airborne:pose.gaitAir};
+    if(menu.preview==='energia'&&drawEnergy){
+      const elapsed=time-menu.motionStarted;
+      const move=menu.motion;
+      let a=null;
+      if(move==='melee'){
+        let t=elapsed%3.42;
+        for(const clip of LANCE){if(t<clip.duration){a={id:'energyLance',clip:clip.clip,sample:t/clip.duration*clip.source};break;} t-=clip.duration;}
+      }
+      if(move==='spell'||move==='exile'){
+        const [clip,len]=move==='spell'?['Rajadas Arcanas',2.98]:['Cerco Arcano',5.37];
+        const t=elapsed%(len+.72);if(t<len)a={clip,sample:t};
+      }
+      drawEnergy(pose,a);
+      return {action:a?.id??a?.clip??null,progress:a?.sample??0,airborne:pose.gaitAir};
     }
+
     const rigPose=applyHeroStaffClip(pose,time,action||menu.motion,progress,menu.preview,.52);
     if(menu.preview==='cogumela')cogumela.draw(rigPose,time,action??'portrait',progress);
     else if(menu.preview==='nexus')drawNexus(rigPose,time,action,progress,vp,eye);

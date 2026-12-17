@@ -22,7 +22,7 @@ export const STAT_DEFS = [
     key: 'potencia',
     name: 'Potência',
     icon: '✦',
-    desc: 'Aumenta o dano base dos três personagens em 18% por nível.',
+    desc: 'Aumenta o dano base de todos os personagens em 18% por nível.',
     costs: [15, 25, 40, 60, 85, 115, 150, 195, 245, 305, 380, 470],
   },
 ];
@@ -51,7 +51,8 @@ export const MODIFIER_DEFS = [
   },
 ];
 
-const HERO_IDS = ['mage', 'cogumela', 'nexus', 'ninja'];
+export const LINE_CUT_PRICE = 45;
+const HERO_IDS = ['energia', 'mage', 'cogumela', 'nexus'];
 const SWAPPABLE_SLOTS = ['spell', 'dash', 'exile', 'ultimate'];
 
 function createDefaultHeroSkills() {
@@ -65,10 +66,10 @@ function createDefaultHeroSkills() {
 
 function createDefaultEquippedSkills() {
   return {
+    energia: createDefaultHeroSkills(),
     mage: createDefaultHeroSkills(),
     cogumela: createDefaultHeroSkills(),
     nexus: createDefaultHeroSkills(),
-    ninja: createDefaultHeroSkills(),
   };
 }
 
@@ -103,10 +104,12 @@ function normalizeEquippedSkills(raw, activeHero) {
 function createDefaultState() {
   return {
     version: 1,
-    character: 'mage',
+    character: 'energia',
     arenaXp: 0,
     playerXp: createPlayerXP(),
     rawClay: 0,
+    lineCutPurchased: false,
+    lineCutEquipped: false,
     fragments: FRAGMENT_DEFS.map(() => false),
     stats: {
       maleabilidade: 0,
@@ -151,11 +154,13 @@ export function createProgression() {
         try { if (!localStorage.getItem(SAVE_KEY + '_before_xp')) localStorage.setItem(SAVE_KEY + '_before_xp', raw); } catch {}
       }
       const def = createDefaultState();
-      const character = HERO_IDS.includes(parsed.character) ? parsed.character : 'mage';
+      const character = HERO_IDS.includes(parsed.character) ? parsed.character : def.character;
       return {
         ...def,
         character,
         rawClay: Number(parsed.rawClay) || 0,
+        lineCutPurchased: parsed.lineCutPurchased === true,
+        lineCutEquipped: parsed.lineCutPurchased === true && parsed.lineCutEquipped === true,
         arenaXp: Number.isSafeInteger(Number(parsed.arenaXp)) ? Math.max(0,Number(parsed.arenaXp)) : 0,
         playerXp: createPlayerXP(parsed.playerXp, parsed.arenaXp),
         fragments: def.fragments.map((_, i) => Boolean(parsed.fragments?.[i])),
@@ -260,6 +265,20 @@ export function createProgression() {
     return { ok: true, action: 'toggled', equipped: state.modifiersEquipped[key] };
   }
 
+  function toggleOrBuyLineCut() {
+    if (preserveInvalidSave) return { ok: false, reason: 'Progresso protegido.' };
+    if (!state.lineCutPurchased) {
+      if (state.rawClay < LINE_CUT_PRICE) return { ok: false, reason: 'Argila Bruta insuficiente.' };
+      state.rawClay -= LINE_CUT_PRICE;
+      state.lineCutPurchased = true;
+      state.lineCutEquipped = true;
+    } else {
+      state.lineCutEquipped = !state.lineCutEquipped;
+    }
+    save();
+    return { ok: true, equipped: state.lineCutEquipped };
+  }
+
   function getDerivedStats() {
     let fragHp = 0;
     let fragDmg = 0;
@@ -320,6 +339,7 @@ export function createProgression() {
     spendPlayerPoint,
     upgradeStat,
     toggleOrBuyModifier,
+    toggleOrBuyLineCut,
     getEquippedSkills,
     equipSkill,
     getDerivedStats,

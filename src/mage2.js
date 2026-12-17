@@ -1,16 +1,16 @@
-import {decodeRiggedCharacter,createWeightedSkin} from './ninja-hero.js?v=terra12'
+import {decodeRiggedCharacter,createWeightedSkin} from './ninja-hero.js?v=ritmo-original'
 import {mat,matTRS,mul,smooth,clamp} from './math.js'
 import {blank,branch,crystal,ellipsoid} from './gl.js'
-import {locomotion} from './hero-staff-gait-data.js'
-import {locomotionAt,combineLocomotion,locomotionMatrices,labJointNames} from './hero-staff-transfer.js'
+import {ninjaGait} from './ninja-gait-20.js'
+import {locomotionAt,combineLocomotion,locomotionMatrices,labJointNames} from './hero-staff-transfer.js?v=ritmo-original'
 
 const ident=mat()
 export function mageFrame(p){
- const phase=(p.phase||0)/(2*Math.PI)
- const sample=key=>locomotionAt(key,phase*locomotion[key].duration)
- const gait=combineLocomotion(sample('walk'),sample('run'),smooth(.1,.93,p.gaitRun||0))
+ const phase=(p.importedGaitPhase??p.phase??0)/(2*Math.PI)
+ const sample=key=>locomotionAt(key,phase*ninjaGait[key].duration)
+ const gait=combineLocomotion(sample('walk'),sample('run'),smooth(.10,.86,p.gaitRun||0))
  const still={...gait,frame:gait.frame.map((_,i)=>i>=3&&(i-3)%4===3?1:0)}
- let frame=combineLocomotion(still,gait,smooth(.01,.65,p.moving||0))
+ let frame=combineLocomotion(still,gait,smooth(.035,.66,p.moving||0))
  if(p.gaitAir||p.land>0){
   const age=p.gaitAirAge||0
   const t=p.gaitAir?(p.vy>=0?Math.min(.48,age*1.35):clamp(.52-p.vy*.055,.52,.76)):.76+2*(p.landAge||0)

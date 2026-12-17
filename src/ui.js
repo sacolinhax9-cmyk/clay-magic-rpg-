@@ -1,15 +1,14 @@
 import { PLAYER_STATS } from './player-xp.js?v=034';
 import { projectToScreen } from './math.js';
-import { MODIFIER_DEFS, STAT_DEFS } from './progression.js?v=vale10';
+import { MODIFIER_DEFS, STAT_DEFS, LINE_CUT_PRICE } from './progression.js?v=energia-corte';
 import { FRAGMENT_DEFS, H } from './world.js?v=vale10';
 import { getElderDialogue, getQuestStatus } from './story.js?v=vale10';
-import { createActionBar, HEROES } from './characters.js?v=vale10';
+import { createActionBar, HEROES } from './characters.js?v=energia-corte';
 import { CUSTOM_SKILLS, SKILL_SLOTS } from './dark-blades.js?v=vale10';
 import { sfx } from './audio.js';
 import { questBearing, selectQuestTarget } from './quest-navigation.js?v=vale10';
 
 export function altarDashCooldown(hero, stats) {
-  if(hero==='ninja')return 0;
   const base = HEROES[hero].skills.dash.cooldown;
   if (hero === 'nexus') return base * stats.cdMult * (stats.dodgeCooldownMult ?? 1);
   if (hero === 'cogumela') return base * stats.cdMult * (stats.dodgeCooldownMult ?? 1) / stats.moveSpeedMult;
@@ -27,15 +26,14 @@ export function altarModifierControl(hero, unlocked, equipped, cost, clay) {
 export function altarStatDescription(stat, hero) {
   if (stat.key === 'potencia') return 'Aumenta o dano base em 18% por nível, com qualquer personagem.';
   if (stat.key !== 'maleabilidade') return stat.desc;
-  if (hero === 'ninja') return 'Aumenta a velocidade de movimento do Ninja da Lua.';
   if (hero === 'nexus') return 'Aumenta a velocidade de movimento. Não reduz a recarga de Órbita.';
   return `Aumenta a velocidade de movimento e acelera a recarga de ${HEROES[hero].skills.dash.name}.`;
 }
 
 export function golemShellBadge(hero, shellActive, timer = 0) {
   if (!shellActive) return `CASCA QUEBRADA! (+40% dano · ${Math.max(0,timer).toFixed(1)}s)`;
-  if (hero === 'ninja') return 'CASCA DURA · Use os golpes de katana para desgastar.';
   if (hero === 'nexus') return 'CASCA DURA · Não quebra com Nexus. Desgaste com Abismo e Horizonte.';
+  if (hero === 'energia') return 'CASCA DURA · Use Rajadas Arcanas no nível 3 ou acima';
   if (hero === 'cogumela') return 'CASCA DURA · Capture o Golem no Jardim e libere a força';
   return 'CASCA DURA · Use Exílio nos pilares ou Colapso';
 }
@@ -124,7 +122,7 @@ export function createUI(progression, callbacks) {
     btn._flashTimer = setTimeout(() => btn.classList.remove('flash'), 170);
   }
 
-  function updateHUD(player, combat, enemySys, graft, nexus, darkBlades = null, climate = null) {
+  function updateHUD(player, combat, enemySys, graft, nexus, darkBlades = null, climate = null, energy = null, energyStatus = 'idle') {
     const derived = progression.getDerivedStats();
     const xp = progression.playerXP;
     const levelBar = $('player-xp-bar');
@@ -163,7 +161,7 @@ export function createUI(progression, callbacks) {
       progression.state.modifiersEquipped,
       activeModal !== null,
       progression.state.equippedSkills,
-      darkBlades?.state
+      darkBlades?.state,energy,energyStatus
     );
 
     // Boss bar
@@ -348,10 +346,23 @@ export function createUI(progression, callbacks) {
       hint.textContent = `Personagem atual: ${heroInfo.name} · Cada personagem mantém seu próprio kit; habilidades extras abaixo são equipadas individualmente só em ${heroInfo.name}.`;
     }
     grid.replaceChildren();
-    if(hero==='ninja'){
-      if(hint)hint.textContent='Os dois golpes aprovados do Ninja da Lua estão encadeados no botão Corpo a corpo.';
-      return;
-    }
+    const cut = document.createElement('div');
+    const bought = progression.state.lineCutPurchased;
+    const armed = progression.state.lineCutEquipped;
+    cut.className = `forge-card ${armed ? 'equipped' : ''}`;
+    cut.innerHTML = '<div class="fc-head"><span class="fc-title">Corte Traçado</span><span class="fc-skill">G · Habilidade extra</span></div><p class="fc-desc">Trace uma linha na tela para cortar o cenário e atingir inimigos. Chefes recebem dano sem se partir. Não ocupa slot de magia.</p><button type="button" class="fc-btn"></button>';
+    const cutButton = cut.querySelector('button');
+    cutButton.textContent = bought ? (armed ? 'Equipado ✓ (Remover)' : 'Equipar Corte Traçado') : `Comprar · ${LINE_CUT_PRICE} Argila Bruta`;
+    cutButton.disabled = progression.saveProtected || (!bought && progression.state.rawClay < LINE_CUT_PRICE);
+    cutButton.onclick = () => {
+      const result = progression.toggleOrBuyLineCut();
+      if (!result.ok) { notice(result.reason); return; }
+      sfx.upgrade();
+      notice(result.equipped ? 'Corte Traçado equipado · botão Corte ou tecla G' : 'Corte Traçado removido');
+      renderAltarModal();
+    };
+    grid.appendChild(cut);
+
 
     for (const slotDef of SKILL_SLOTS) {
       const currentId = equipped[slotDef.slot] || 'default';
@@ -359,8 +370,8 @@ export function createUI(progression, callbacks) {
       const options = [
         {
           id: 'default',
-          name: defaultSkill.fullName || defaultSkill.name,
-          desc: defaultSkill.description,
+          name: defaultSkill?.fullName || defaultSkill?.name || 'Sem suprema equipada',
+          desc: defaultSkill?.description || 'Mantenha somente os poderes próprios da maga.',
           badge: `${slotDef.key} · Padrão de ${heroInfo.name}`,
         },
         ...Object.values(CUSTOM_SKILLS)
@@ -402,7 +413,7 @@ export function createUI(progression, callbacks) {
   function renderXP() {
     const xp = progression.playerXP, grid = $('altar-xp-grid');
     if (!xp || !grid) return;
-    $('altar-xp-points').textContent = `Nv. ${xp.level} · ${xp.pointsAvailable} pontos livres · Vale para os três personagens.`;
+    $('altar-xp-points').textContent = `Nv. ${xp.level} · ${xp.pointsAvailable} pontos livres · Vale para todos os personagens.`;
     const warning = $('altar-save-warning');
     if (warning) warning.hidden = !progression.saveProtected;
     grid.replaceChildren();

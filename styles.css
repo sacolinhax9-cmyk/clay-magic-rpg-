@@ -1603,16 +1603,10 @@ body[data-nexus-blocked] #nexus-world-status { display:block; }
   }
 }
 
-/* In-game Ninja uses a single melee combo. The layout reflows without blank touch targets. */
-body[data-hero="ninja"] .magicpad button[hidden],
-body[data-hero="ninja"] .physical button[hidden],
+body[data-hero=energia] .magicpad button[hidden],
+body[data-hero=energia] .physical button[hidden],
 #roster .motion-tabs button[hidden] {display:none!important}
-#roster[data-preview="ninja"] .hero-tabs button[data-hero="ninja"] {border-color:#c3eaf3}
-body[data-hero="ninja"] #melee b {
-  white-space:normal; line-height:1.08; text-align:center; max-width:100%;
-}
-body[data-hero="ninja"] #hero-level-badge,
-body[data-hero="ninja"] #player-hp-text {white-space:nowrap}
+body[data-hero=energia] #melee b {white-space:normal;line-height:1.08;text-align:center;max-width:100%}
 
 #ninja-cut-overlay {position:fixed;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;overflow:visible}
 #ninja-cut-overlay line {stroke-linecap:round}
@@ -1623,10 +1617,6 @@ body[data-hero="ninja"] #player-hp-text {white-space:nowrap}
 #ninja-cut-overlay.cut-fired .cut-bloom {stroke-width:32;opacity:.76;filter:blur(7px)}
 #ninja-cut-overlay.cut-fired circle {display:none}
 .ninja-cut-aim #game {cursor:crosshair}
-body[data-hero=ninja] #spell.cut-armed {border-color:#e9ddff;box-shadow:0 0 15px #a980fc}
-body[data-hero=ninja] #spell b {white-space:normal;text-align:center}
-body[data-hero=ninja] #dash .skill-body {min-width:0;width:100%}
-body[data-hero=ninja] #dash b {white-space:normal;overflow-wrap:normal;text-align:center;max-width:100%;line-height:1.03;font-size:clamp(8px,1.05vw,11px)}
 .magicpad button.magic.link-ready { outline: 2px solid #ffe799; outline-offset: 1px; }
 
 /* Keep boss health, navigation, and touch controls from fighting for space. */
@@ -1657,3 +1647,49 @@ body[data-hero=ninja] #dash b {white-space:normal;overflow-wrap:normal;text-alig
 #graphics-recovery h2 { margin:0; font-size:1.25rem; }
 #graphics-recovery p { line-height:1.4; }
 #recover-graphics { min-height:44px; padding:8px 18px; border:1px solid #ffe3a3; border-radius:12px; background:#7c5838; color:#fff; font:inherit; }
+
+/* Compact non-interactive boss health; keep the playfield and touch area free. */
+#boss-panel.boss-panel {
+  width: min(36vw, 350px);
+  top: max(8px, env(safe-area-inset-top));
+  padding: 4px 8px 5px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: rgba(32, 19, 23, .83);
+  box-shadow: 0 2px 8px rgba(14, 4, 8, .35);
+  pointer-events: none;
+}
+#boss-panel .boss-head { gap: 5px; margin-bottom: 3px; line-height: 1.1; font-size: clamp(9px, 1.25vw, 11px); }
+#boss-panel .boss-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#boss-panel .boss-bar { height: 5px; }
+#boss-panel .shell-badge { margin: 2px 0 0; padding: 0; font-size: 8px; line-height: 1.15; background: none; border: 0; }
+@media (max-width:680px) and (orientation:portrait) {
+  body #boss-panel.boss-panel {
+    position: relative; inset: auto; transform: none;
+    align-self: center; width: min(74vw, 325px); margin: 4px auto 0;
+  }
+}
+@media (max-height:480px) and (orientation:landscape) {
+  #hud:has(#boss-panel:not(.hidden)) #boss-panel.boss-panel { width: 31vw; }
+}
+
+/* Not a spell slot: unlocked in the Altar, without replacing character magic. */
+.physical { position:relative; }
+#line-cut { position:absolute; bottom:calc(100% + 8px); right:0; width:100%; min-height:38px;
+  padding:6px; border-radius:12px; background:#4a386aee; border-color:#cfb6ff; font-size:10px; }
+#line-cut[hidden] { display:none!important; }
+#line-cut.cut-armed,#line-cut.flash { box-shadow:0 0 15px #a980fc; border-color:#fff0ff; }
+#line-cut small { display:inline-block; margin-left:4px; }
+
+/* Seletor mobile: a largura da rajada não depende do nível. */
+#energy-level {display:none;padding:.38rem .64rem;margin-top:.24rem;align-self:flex-end;min-height:36px;font:700 .75rem system-ui;border:1px solid #b0a4eb66;border-radius:.65rem;background:#221a3eed;color:#e9dbff;touch-action:manipulation;}
+body[data-hero=energia] #energy-level {display:inline-flex;align-items:center}
+body[data-hero=energia] .buttons {justify-items:end;}
+body[data-hero=energia] #roster [data-motion=ultimate] {display:none;}
+body[data-hero=energia] .magicpad button.magic .skill-body {width:100%; min-width:0; padding:0 3px; box-sizing:border-box;}
+body[data-hero=energia] .magicpad button.magic b {white-space:normal; overflow-wrap:normal; text-align:center; line-height:1.06; max-width:100%;}
+body[data-hero=energia] .magicpad button.magic small {font-size:clamp(7px,1.65vw,10px); white-space:nowrap;}
+
+/* Original lab FX in the game camera, below HUD and never capturing gestures. */
+#energy-canvas {position:fixed;inset:0;z-index:1;pointer-events:none;}
+#energy-canvas[hidden] {display:none;}

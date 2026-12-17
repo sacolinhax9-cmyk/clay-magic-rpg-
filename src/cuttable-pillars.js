@@ -26,6 +26,7 @@ function reaches(a,b,window){
 
 export function splitSceneryMesh(data, indices, point, n, window, contactOnly=false) {
   const halves=[blank(),blank()],rim=[];
+  if(data.materials)for(const b of halves)b.materials=[];
   const along=new Map();
   let madeContact=false;
   const key=p=>p.map(x=>Math.round(x/eps)).join(',');
@@ -34,10 +35,14 @@ export function splitSceneryMesh(data, indices, point, n, window, contactOnly=fa
   const read=i=>[data.p.slice(i*3,i*3+3),data.n.slice(i*3,i*3+3),data.c.slice(i*3,i*3+3),data.uv.slice(i*2,i*2+2)].map(x=>Array.from(x));
   const count=indices?.length??data.p.length/3;
   for(let k=0;k<count;k+=3) {
-    const t=[0,1,2].map(i=>read(indices?indices[k+i]:k+i)), ds=t.map(v=>{
-      const d=dot(sub(v[0],point),n);
+    const ids=[0,1,2].map(i=>indices?indices[k+i]:k+i);
+    const ds=ids.map(i=>{
+      const q=i*3,p=data.p;
+      const d=(p[q]-point[0])*n[0]+(p[q+1]-point[1])*n[1]+(p[q+2]-point[2])*n[2];
       return Math.abs(d)<=eps?0:d;
     });
+    if(contactOnly&&(ds.every(d=>d>0)||ds.every(d=>d<0)))continue;
+    const t=ids.map(read);
     const hits=[], seam=[];
     const pos=ds.some(d=>d>0),neg=ds.some(d=>d<0);
     for(let i=0;i<3;i++) {
@@ -76,7 +81,10 @@ export function splitSceneryMesh(data, indices, point, n, window, contactOnly=fa
         if(h===0?ds[i]<=0:ds[i]>=0)clip.push(t[i]);
         if(hits[i])clip.push(hits[i]);
       }
-      for(let i=1;i<clip.length-1;i++)for(const v of [clip[0],clip[i],clip[i+1]])vertex(halves[h],...v);
+      for(let i=1;i<clip.length-1;i++){
+        halves[h].materials?.push(data.materials[k/3]);
+        for(const v of [clip[0],clip[i],clip[i+1]])vertex(halves[h],...v);
+      }
     }
   }
   if(!madeContact||halves.some(b=>b.p.length<9))return contactOnly?false:null;
@@ -99,6 +107,7 @@ export function splitSceneryMesh(data, indices, point, n, window, contactOnly=fa
     const a=hull[i],b=hull[(i+1)%hull.length], normal=n.map(x=>h?-x:x);
     const col=warm.map(x=>x*(.90+.1*Math.sin(i*2.9)));
     const vs=h?[center,b[2],a[2]]:[center,a[2],b[2]];
+    halves[h].materials?.push(-1);
     for(const p of vs)vertex(halves[h],p,normal,col,[.7,0]);
   }
   return {halves,center};
@@ -120,15 +129,30 @@ export function createCuttablePillars(renderer,groundHeight){
   function contact(id,plane){
     const entry=items[id];
     if(!entry||broken.has(id)||!valid(plane))return false;
-    const {data,indices}=entry.source();
+    const {data,indices}=entry.source()??{};
+    if(!data)return false;
     return !!splitSceneryMesh(data,indices,plane.point,norm(plane.normal),plane,true);
   }
   function cut(id,plane,time){
     const entry=items[id];
     if(!entry||broken.has(id)||!Number.isFinite(time)||!valid(plane))return false;
     const n=norm(plane.normal), {x,z}=entry.target;
-    const {data,indices}=entry.source();
-    const bits=splitSceneryMesh(data,indices,plane.point,n,plane);
+    const {data,indices}=entry.source()??{};
+    if(!data)return false;
+    let point=plane.point;
+    // Prefer the drawn plane; only move it if real mesh triangles enter
+    // the narrow blade envelope during this sweep step.
+    if(plane.margin>0){
+      const dir=Math.sign(plane.preferredOffset)||1,m=plane.margin;
+      const offsets=[0,.25*m*dir,-.25*m*dir,.5*m*dir,-.5*m*dir,.75*m*dir,-.75*m*dir,m*dir,-m*dir];
+      point=null;
+      for(const offset of offsets){
+        const candidate=plane.point.map((v,i)=>v+n[i]*offset);
+        if(splitSceneryMesh(data,indices,candidate,n,plane,true)){point=candidate;break;}
+      }
+    }
+    if(!point)return false;
+    const bits=splitSceneryMesh(data,indices,point,n,plane);
     if(!bits)return false;
     if(n[1]<0){n.forEach((v,i)=>n[i]=-v);bits.halves.reverse();}
     // Keep the original cap and actual triangles, but rebase each half around
@@ -162,7 +186,20 @@ export function createCuttablePillars(renderer,groundHeight){
         }
         for(let j=0;j<pts.length;j+=Math.ceil(pts.length/70))supports.add(pts[j]);
       }
-      return {mesh:renderer.mesh(b),center,support:[...supports],restSupport:pts,upper:i===1,matrix:null};
+      const extents=hi.map((v,j)=>v-lo[j]);
+      const bulk=Math.max(.025,extents.reduce((v,d)=>v*Math.max(.08,d),1));
+      const kick=Math.max(.36,Math.min(1.18,1/Math.pow(bulk,.19)));
+      const groups=new Map();
+      if(b.materials)for(const [triangle,id] of b.materials.entries()){
+        if(!groups.has(id))groups.set(id,[]);
+        groups.get(id).push(triangle*3,triangle*3+1,triangle*3+2);
+      }
+      const meshes=groups.size?[...groups].map(([id,ids])=>{
+        const part=blank();part.scenery=true;
+        for(const j of ids)vertex(part,b.p.slice(j*3,j*3+3),b.n.slice(j*3,j*3+3),b.c.slice(j*3,j*3+3),b.uv.slice(j*2,j*2+2));
+        return {mesh:renderer.mesh(part),opts:data.materialOptions?.[id]};
+      }):[{mesh:renderer.mesh(b)}];
+      return {meshes,center,kick,support:[...supports],restSupport:pts,upper:i===1,matrix:null};
     });
     const angle=Math.hypot(n[0],n[2])>.12?Math.atan2(n[2],n[0]):x*.97+z*.31;
     broken.set(id,{start:time,parts,dir:[Math.cos(angle),Math.sin(angle)],settled:false});
@@ -171,10 +208,11 @@ export function createCuttablePillars(renderer,groundHeight){
   }
   function partMatrix(part,hit,target,elapsed){
     const t=Math.min(settleTime,Math.max(0,elapsed)), s=t/settleTime;
-    const ease=s*s*(3-2*s), drift=(1-(1-s)**3)*(part.upper?1.17:-.52);
+    const ease=s*s*(3-2*s);
+    const drift=(1-(1-s)**3)*(part.upper?1.02:-.68)*part.kick;
     const [dx,dz]=hit.dir;
     const cx=part.center[0]+dx*drift,cz=part.center[2]+dz*drift;
-    const lean=(part.upper?1.57:-.51)*ease;
+    const lean=(part.upper?1.44:-.86)*ease;
     const m=matTRS(cx,0,cz,dz*lean,.17*ease,-dx*lean);
     let floor=-Infinity;
     for(const [px,py,pz] of (t===settleTime?part.restSupport:part.support)){
@@ -183,7 +221,7 @@ export function createCuttablePillars(renderer,groundHeight){
       const ground=groundHeight?.(x,z)??target.y;
       floor=Math.max(floor,ground-(m[1]*px+m[5]*py+m[9]*pz));
     }
-    const ballistic=part.center[1]+(part.upper?.95:.53)*t-6.4*t*t;
+    const ballistic=part.center[1]+(part.upper?.85:.48)*part.kick*t-4.9*t*t;
     m[13]=Math.max(floor+.012,ballistic);
     return m;
   }
@@ -204,12 +242,12 @@ export function createCuttablePillars(renderer,groundHeight){
       for(const part of hit.parts){
         const matrix=part.matrix??partMatrix(part,hit,entry.target,time-hit.start);
         if(hit.settled&&!part.matrix){part.matrix=matrix;part.support=null;part.restSupport=null;}
-        renderer.draw(part.mesh,matrix);
+        for(const {mesh,opts} of part.meshes)renderer.draw(mesh,matrix,opts);
       }
     }
   }
   function clear(){
-    for(const h of broken.values())for(const p of h.parts)free(p.mesh);
+    for(const h of broken.values())for(const p of h.parts)for(const m of p.meshes)free(m.mesh);
     broken.clear();
   }
   return {add,targets,contact,cut,draw,clear,active:id=>broken.has(id),

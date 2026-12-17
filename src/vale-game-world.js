@@ -1,10 +1,10 @@
 import {terracotta} from './terracotta.js';
 import { blank, crystal, discRing, ellipsoid, vertex } from './gl.js';
-import { createCuttablePillars } from './cuttable-pillars.js?v=terra12';
+import { createCuttablePillars } from './cuttable-pillars.js?v=corte58';
 import { identity, mat } from './math.js';
 import { valeGrade, valePaint, valeReserved, valeRoadDistance, VALE_AREAS, VALE_ROADS, VALE_START, VALE_LAKE, TERRAIN_DIVS, valeLakeRadius,valeSetpieceReserved } from './vale-layout.js?v=vale10';
 import {valeDressing} from './vale-dressing.js?v=vale10';
-import {makeValeForest} from './vale-forest.js?v=vale10';
+import {makeValeForest} from './vale-forest.js?v=corte58';
 import {valeScenicSites} from './vale-scenography.js?v=vale10';
 import { placeValeProps } from './vale-placement.js?v=vale10';
 import { loadImageTexture } from './glb.js';
@@ -109,7 +109,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
         crown?tex(DIR+'copa-argila-cor.webp'):null,
       ]).then(([texture,clay,crown])=>({texture,clay,crown,textured:texture?1:0,alphaCut:p.alpha,tint:PIGMENT[p.material],tintAmt:PIGMENT[p.material]?.length ? .56 : 0})));
       const mesh=renderer.mesh(p.data,p.indices), opts=await options.get(key);
-      return {mesh,opts};
+      return {mesh,opts,geometry:p};
     })));
     propStats.models=model.size;
   }
@@ -133,12 +133,56 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
   function makeWorld(streamProps){
   const buckets=new Map();
   const cuttablePillars=createCuttablePillars(renderer,valeGround);
-  const forestChunks=forest.chunks.map(q=>({...q,mesh:renderer.mesh(q.data),data:null}));
+  const forestRanges=new Map();
+  const forestChunks=forest.chunks.map(q=>{
+    const chunk={...q,mesh:renderer.mesh(q.data),ranges:[],signature:''};
+    forestRanges.set(q.data,chunk.ranges);
+    return chunk;
+  });
+  function addBaked(x,z,data,start=0,end=data.p.length/3,open=false){
+    let minY=Infinity,maxY=-Infinity,r=0;
+    for(let i=start*3;i<end*3;i+=3){
+      r=Math.max(r,Math.hypot(data.p[i]-x,data.p[i+2]-z));
+      minY=Math.min(minY,data.p[i+1]);maxY=Math.max(maxY,data.p[i+1]);
+    }
+    return cuttablePillars.add(x,minY,z,r,maxY-minY,()=>({data:{
+      p:data.p.slice(start*3,end*3),n:data.n.slice(start*3,end*3),
+      c:data.c.slice(start*3,end*3),uv:data.uv.slice(start*2,end*2),openCutMesh:open
+    }}),true);
+  }
   const obstacles=[...forest.obstacles];
+  for(const o of forest.cutObjects){
+    const id=addBaked(o.x,o.z,o.b,o.start,o.end,o.open);
+    o.obstacle.cutId=id;
+    forestRanges.get(o.b).push({id,start:o.start,end:o.end});
+  }
+  for(const q of forestChunks)if(!q.ranges.length)q.data=null;
   for(const q of placements){
     q.y=valeGround(q.x,q.z);
     q.mtx=mat(q.x,q.y,q.z,q.r,q.h,q.h,q.h);
-    if(SOLID[q.m.kind])obstacles.push([q.x,q.z,q.h*SOLID[q.m.kind],q.m.kind]);
+    if(['tree','pine','twisted','dead','rock','bush','mushroom','plant','pebble','path'].includes(q.m.kind)){
+      q.cutId=cuttablePillars.add(q.x,q.y,q.z,q.h*1.35,q.h,()=>{
+        const parts=model.get(q.m.name);
+        if(!parts)return null;
+        const data=blank(),indices=[],m=q.mtx;data.materials=[];data.materialOptions=parts.map(p=>p.opts);
+        for(const [id,{geometry:g}] of parts.entries()){
+          const base=data.p.length/3,{p,n,c,uv}=g.data;
+          for(let j=0;j<p.length;j+=3){
+            const x=p[j],y=p[j+1],z=p[j+2],nx=n[j],ny=n[j+1],nz=n[j+2];
+            data.p.push(m[12]+m[0]*x+m[4]*y+m[8]*z,m[13]+m[1]*x+m[5]*y+m[9]*z,m[14]+m[2]*x+m[6]*y+m[10]*z);
+            data.n.push((m[0]*nx+m[4]*ny+m[8]*nz)/q.h,(m[1]*nx+m[5]*ny+m[9]*nz)/q.h,(m[2]*nx+m[6]*ny+m[10]*nz)/q.h);
+            data.c.push(c[j],c[j+1],c[j+2]);data.uv.push(uv[j/3*2],uv[j/3*2+1]);
+          }
+          for(const i of g.indices)indices.push(base+i);
+          for(let i=0;i<g.indices.length;i+=3)data.materials.push(id);
+        }
+        return {data,indices};
+      },true);
+    }
+    if(SOLID[q.m.kind]){
+      const o=[q.x,q.z,q.h*SOLID[q.m.kind],q.m.kind];
+      o.cutId=q.cutId;obstacles.push(o);
+    }
     const key=Math.floor(q.x/32)+':'+Math.floor(q.z/32);
     if(!buckets.has(key))buckets.set(key,[]);
     buckets.get(key).push(q);
@@ -154,7 +198,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     if(valeLakeRadius(x,z)<.88+Math.min(1,r)/VALE_LAKE.rx*.4)return waterObstacle;
     const bx=Math.floor(x/12),bz=Math.floor(z/12);
     for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)for(const o of blockerCells.get((bx+i)+':'+(bz+j))??[])
-      if((x-o[0])**2+(z-o[1])**2<(o[2]+r)**2)return o;
+      if(!cuttablePillars.active(o.cutId)&&(x-o[0])**2+(z-o[1])**2<(o[2]+r)**2)return o;
     return null;
   }
   function tracePath(x,z,ax,az,length,{radius=.29}={}){
@@ -175,6 +219,10 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
 
   // Small, batched clay waymarkers. The same five routes appear on the map.
   const landmarks=[];
+  function addLandmark(x,z,build,range){
+    const b=blank();build(b);
+    landmarks.push({x,z,mesh:renderer.mesh(b),range,cutId:addBaked(x,z,b)});
+  }
   const colors=['5ec9b8','9dddf8','e8b15b','ff7b48','b491dd','a4d654','ecbc75','c3a4f0','83bd9f','e8a868','b6a4ec'];
   for(const [r,road] of VALE_ROADS.entries()){
     for(let i=7;i<road.length-1;i+=5){
@@ -184,12 +232,11 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
         const px=x+(z-az)/len*sign*7.8,pz=z-(x-ax)/len*sign*7.8;
         if(valeRoadDistance(px,pz)<7)continue;
         const y=valeGround(px,pz);
-        const mark=mesh(b=>{
+        addLandmark(px,pz,b=>{
           ellipsoid(b,px,y+.12,pz,.34,.23,.31,'554237',0,8,5);
           ellipsoid(b,px,y+.41,pz,.24,.25,.23,'815f49',0,8,5);
           crystal(b,px,y+.77,pz,.23,colors[r]);
         });
-        landmarks.push({x:px,z:pz,mesh:mark});
       }
     }
   }
@@ -199,13 +246,13 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     const x=ice.x+Math.cos(angle)*r,z=ice.z+Math.sin(angle)*r;
     if(valeRoadDistance(x,z)<6.8)continue;
     const y=valeGround(x,z);
-    landmarks.push({x,z,mesh:mesh(b=>{
+    addLandmark(x,z,b=>{
       ellipsoid(b,x,y+.06,z,1.2,.23,.86,'cadfe9',angle,8,5);
       crystal(b,x,y+.55,z,.59+(i%3)*.14,'89c8ef');
-    })});
+    });
   }
   for(const q of [...valeDressing(valeGround),...valeScenicSites(valeGround)].filter(q=>!valeSetpieceReserved(q.x,q.z))){
-     landmarks.push({x:q.x,z:q.z,range:q.range,mesh:mesh(q.build)});
+     addLandmark(q.x,q.z,q.build,q.range);
   }
   let fx=0,fz=1,drawn=0;
 
@@ -213,11 +260,29 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
   function draw(x,z){
     drawCliffs(x,z);
     for(const t of tiles)if(Math.hypot(t.x-x,t.z-z)<150)renderer.draw(t.mesh,identity,{});
-    for(const m of landmarks)if(Math.hypot(x-m.x,z-m.z)<(m.range??56))renderer.draw(m.mesh,identity,{});
+    for(const m of landmarks)if(!cuttablePillars.active(m.cutId)&&Math.hypot(x-m.x,z-m.z)<(m.range??56))renderer.draw(m.mesh,identity,{});
     for(const q of forestChunks){
       const dx=q.x-x,dz=q.z-z,dist=Math.hypot(dx,dz);
-      if(dist<q.range&&(dist<36||dx*fx+dz*fz>-.38*dist))
-        renderer.draw(q.mesh,identity,q.kind==='water'?{glow:.10}:{});
+      if(dist>=q.range||(dist>=36&&dx*fx+dz*fz<=-.38*dist))continue;
+      if(q.ranges.length){
+        const missing=q.ranges.filter(o=>cuttablePillars.active(o.id));
+        const signature=missing.map(o=>o.id).join(',');
+        if(signature!==q.signature){
+          const data=blank(),total=q.data.p.length/3;
+          let from=0;
+          const append=(start,end)=>{
+            for(let i=start;i<end;i++){
+              for(const k of ['p','n','c'])data[k].push(q.data[k][i*3],q.data[k][i*3+1],q.data[k][i*3+2]);
+              data.uv.push(q.data.uv[i*2],q.data.uv[i*2+1]);
+            }
+          };
+          for(const o of missing){append(from,o.start);from=o.end;}
+          append(from,total);
+          if(gl&&q.mesh)for(const k of ['n','c','p','uv','i'])if(q.mesh[k])gl.deleteBuffer(q.mesh[k]);
+          q.mesh=data.p.length?renderer.mesh(data):null;q.signature=signature;
+        }
+      }
+      if(q.mesh)renderer.draw(q.mesh,identity,q.kind==='water'?{glow:.10}:{});
     }
     const cx=Math.floor(x/32),cz=Math.floor(z/32), visible=[];
     for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++)for(const q of buckets.get((cx+i)+':'+(cz+j))??[]){
@@ -228,7 +293,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     visible.sort((a,b)=>a[1]-b[1]); drawn=0;let elements=0;
     for(const [q] of visible){
       const parts=model.get(q.m.name);
-      if(!parts)continue;
+      if(!parts||cuttablePillars.active(q.cutId))continue;
       const cost=parts.reduce((n,p)=>n+p.mesh.count,0);
       if(elements+cost>FRAME_LIMIT)continue;
       for(const part of parts)renderer.draw(part.mesh,q.mtx,part.opts);

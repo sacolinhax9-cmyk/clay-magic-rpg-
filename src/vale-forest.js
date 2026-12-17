@@ -8,7 +8,7 @@ const turf=['26563a','306e3e','488445','5b9850','638c42'];
 const dirt=['8f6948','a07e53','ad905e'];
 const rad=(x,z,a)=>Math.hypot(x-a.x,z-a.z);
 export function makeValeForest(H){
- const {rand}=createRng(147109), bins=new Map(), shadows=new Map(), obstacles=[], pinePoints=[];
+ const {rand}=createRng(147109), bins=new Map(), shadows=new Map(), obstacles=[], pinePoints=[], cutObjects=[];
  const mesh=(x,z,kind)=>{
    const cell=kind+':'+Math.floor(x/32)+':'+Math.floor(z/32);
    if(!bins.has(cell))bins.set(cell,{x:32*(Math.floor(x/32)+.5),z:32*(Math.floor(z/32)+.5),kind,data:blank(),range:kind==='detail'?38:kind==='water'?67:93});
@@ -19,11 +19,12 @@ export function makeValeForest(H){
  function pine(x,z,h){
   if(reserved(x,z)||valeRoadDistance(x,z)<6.4||rad(x,z,VALE_AREAS.core)<8.5||slope(x,z)>2.4)return;
   if(pinePoints.some(p=>Math.hypot(x-p[0],z-p[1])<3.15))return;
-  pinePoints.push([x,z]);obstacles.push([x,z,.21+h*.032,'pine']);
+  pinePoints.push([x,z]);const obstacle=[x,z,.21+h*.032,'pine'];obstacles.push(obstacle);
   const sx=x-h*.34,sz=z+h*.22,key=Math.floor(sx/10)+':'+Math.floor(sz/10);
   if(!shadows.has(key))shadows.set(key,[]);
   shadows.get(key).push([sx,sz,h]);
   const b=mesh(x,z,'canopy'),y=H(x,z),r=.18+h*.027,turn=rand()*6.283;
+  const start=b.p.length/3;
   branch(b,[x,y-.28,z],[x+.13,y+h*.83,z],r,r*.40,'694d39',6);
   for(let l=0;l<6;l++){
    const level=l/5,base=.27+level*.57,spread=h*(.29-.22*level),hi=y+h*(base+.20-.08*level);
@@ -41,6 +42,7 @@ export function makeValeForest(H){
     tri(b,q[k],q[j],top,color(treeColors[(j+l)%4+1]));
    }
   }
+  cutObjects.push({b,start,end:b.p.length/3,x,z,obstacle});
  }
  // Plant irregular rows along trails so the forest reads at walking height,
  // then fill broad intervals with small groves rather than uniform scatter.
@@ -85,13 +87,14 @@ export function makeValeForest(H){
  const {x,z}=VALE_CAMP,y=H(x,z), camp=mesh(x,z,'camp');
  // Built as cloth panels and liveable props, not a flat picture.
  function tent(px,pz){
-  const y=H(px,pz)-.08,A=[px-1.48,y,pz-1.72],B=[px+1.48,y,pz-1.72],C=[px-1.58,y,pz+1.62],D=[px+1.58,y,pz+1.62];
+  const start=camp.p.length/3,y=H(px,pz)-.08,A=[px-1.48,y,pz-1.72],B=[px+1.48,y,pz-1.72],C=[px-1.58,y,pz+1.62],D=[px+1.58,y,pz+1.62];
   const U=[px-.06,y+2.24,pz-1.72],V=[px-.06,y+2.1,pz+1.62];
   for(const [p,q,r,c] of [[A,U,V,'a6a66b'],[A,V,C,'949556'],[U,B,D,'b5ae6f'],[U,D,V,'a4a164'],[V,D,C,'72754d'],[A,B,U,'555b40']])
    tri(camp,p,q,r,color(c));
   branch(camp,[px-.07,y,pz-1.78],U,.06,.041,'69523a',5);
   branch(camp,[px-.07,y,pz+1.67],V,.06,.041,'69523a',5);
-  obstacles.push([px,pz,1.48,'tent']);
+  const obstacle=[px,pz,1.48,'tent'];obstacles.push(obstacle);
+  cutObjects.push({b:camp,start,end:camp.p.length/3,x:px,z:pz,obstacle,open:true});
  }
  tent(x-1.9,z-1.7);
  const fire={x:x+1.35,z:z+.82,y:H(x+1.35,z+.82)};
@@ -104,8 +107,9 @@ export function makeValeForest(H){
   branch(camp,[fire.x+dx,fire.y+.1,fire.z+dz],[fire.x+.03,fire.y+.67,fire.z],.12,.085,'644330',6);
  }
  for(const [px,pz] of [[x+1.1,z+2.75],[x+3.05,z-1.02]]){
-  const h=H(px,pz);branch(camp,[px-.68,h+.15,pz],[px+.81,H(px+.81,pz)+.17,pz+.06],.21,.18,'765437',7);
-  obstacles.push([px,pz,.44,'camp-log']);
+  const start=camp.p.length/3,h=H(px,pz);branch(camp,[px-.68,h+.15,pz],[px+.81,H(px+.81,pz)+.17,pz+.06],.21,.18,'765437',7);
+  const obstacle=[px,pz,.44,'camp-log'];obstacles.push(obstacle);
+  cutObjects.push({b:camp,start,end:camp.p.length/3,x:px,z:pz,obstacle});
  }
  const l=VALE_LAKE, water=mesh(l.x,l.z,'water');
  let ring=[];
@@ -129,5 +133,5 @@ export function makeValeForest(H){
    }
   return shade;
  }
- return {chunks:[...bins.values()],obstacles,fire,pineCount:pinePoints.length,canopyShade};
+ return {chunks:[...bins.values()],obstacles,cutObjects,fire,pineCount:pinePoints.length,canopyShade};
 }
