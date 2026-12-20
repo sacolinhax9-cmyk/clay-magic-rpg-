@@ -4,7 +4,7 @@ import { MODIFIER_DEFS, STAT_DEFS } from './progression.js?v=terra08';
 import { FRAGMENT_DEFS, H } from './world.js?v=029';
 import { getElderDialogue, getQuestStatus } from './story.js?v=029';
 import { createActionBar, HEROES } from './characters.js?v=terra11';
-import { CUSTOM_SKILLS, SKILL_SLOTS } from './dark-blades.js';
+import { CUSTOM_SKILLS, SKILL_SLOTS } from './dark-blades.js?v=laminas24';
 import { sfx } from './audio.js';
 import { questBearing, selectQuestTarget } from './quest-navigation.js?v=029';
 

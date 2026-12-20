@@ -548,7 +548,7 @@ export function createEnemySystem(world, progression, callbacks) {
       tg.t += dt;
       if (tg.arenaSlam) tg.owner.farmSlamRemaining = Math.max(0,tg.duration-tg.t);
       if (tg.t >= tg.duration) {
-        if (tg.onTrigger && tg.owner.alive && !(tg.owner.allyTime>0) && tg.owner.stun <= 0) {
+        if (tg.onTrigger && tg.owner.alive && !(tg.owner.allyTime>0) && tg.owner.stun <= 0 && !tg.owner.darkBladePin) {
           if (!tg.arenaSlam || titan.valid(tg.owner,player)) tg.onTrigger(damagePlayer);
         }
         if (tg.arenaSlam) tg.owner.farmSlamRemaining = null;
@@ -622,6 +622,10 @@ export function createEnemySystem(world, progression, callbacks) {
       e.attackBlend = mix(e.attackBlend, targetAttack, Math.min(1, dt * 8));
       e.strikeBlend = mix(e.strikeBlend, targetStrike, Math.min(1, dt * 14));
 
+      if (e.darkBladePin) {
+        e.moving = e.attackBlend = e.strikeBlend = 0;
+        continue;
+      }
       if(e.gravityHeld){
         e.moving=0;e.attackBlend*=Math.exp(-dt*11);e.strikeBlend=0;e.phase+=dt*5.8;
         continue;

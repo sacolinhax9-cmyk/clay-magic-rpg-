@@ -19,7 +19,7 @@ export const CUSTOM_SKILLS = {
     cooldown: 14.0,
     range: 12.5,
     description:
-      'Abre um domínio de portais sombrios e invoca uma tempestade de espadas de energia negra que perfuram todos os inimigos em área, deixam cortes dimensionais e rompem a casca dura na rajada final.',
+      'Abre 24 portais em três ondas. Do último selo cai uma espada colossal giratória que rompe a casca e imobiliza o alvo por 5 segundos.',
     glyph:
       'M16 3v20m-4-6h8m-4 6v6M7 6l5 14m-5-5 6-2M25 6l-5 14m5-5-6-2M4 17l4 9m20-9-4 9',
   },
@@ -47,10 +47,10 @@ export function getCustomSkillForSlot(equippedSkills, slot, hero = null) {
   return def;
 }
 
-const WAVE_TIMES = [0.50, 0.72, 0.94, 1.16, 1.38, 1.60, 1.84];
-const FINISHER_TIME = 2.12;
-const TOTAL_DURATION = 2.95;
-const SWORD_POOL = 240;
+const WAVE_TIMES = [0, 0.58, 1.16];
+const FINISHER_TIME = 2.18;
+const PIN_DURATION = 5;
+const SWORD_POOL = 25;
 const IMPACT_POOL = 72;
 const EMBER_POOL = 96;
 
@@ -166,88 +166,132 @@ export function createDarkBladesSystem(enemySys, progression, callbacks = {}) {
     );
   }
 
-  function spawnSwordVolley(cast, targets, count, mode = 'halo', giant = false) {
+  function spawnSwordVolley(cast, targets, count, mode) {
+    const giant = mode === 'finisher';
+    const hits = new Set();
     for (let i = 0; i < count; i++) {
       const sw = alloc(swords, () => swordCursor, (v) => { swordCursor = v; });
       const k = cast.seed + i * 2.17 + cast.t * 37.3;
-      const r1 = hash(k);
-      const r2 = hash(k + 19.3);
-      const r3 = hash(k + 57.7);
-
-      let tx, ty, tz;
-      if (targets.length > 0) {
-        const tgt = targets[i % targets.length];
-        const spread = giant ? 0.55 + r2 * 0.9 : 0.55 + tgt.radius * 0.75;
-        const ang = (i * 2.399) + r1 * 0.8;
-        tx = tgt.x + Math.cos(ang) * spread * (0.25 + 0.75 * r2);
-        tz = tgt.z + Math.sin(ang) * spread * (0.25 + 0.75 * r2);
-        ty = H(tx, tz) + (giant ? 0.18 : 0.22 + r3 * tgt.scale * 0.85);
-      } else {
-        const ang = (i * 2.399) + r1;
-        const rad = giant ? 0.6 + r2 * 3.4 : 0.8 + r2 * 6.8;
-        tx = cast.cx + Math.cos(ang) * rad;
-        tz = cast.cz + Math.sin(ang) * rad;
-        ty = H(tx, tz) + 0.14;
-      }
+      const r1 = hash(k), r2 = hash(k + 19.3), r3 = hash(k + 57.7);
+      const target = targets.length ? targets[i % targets.length] : null;
+      const a = i * 2.399 + r1;
+      const radius = giant ? 0 : (target ? target.radius * .62 : 1 + r2 * 3.6);
+      const ox = Math.cos(a) * radius, oz = Math.sin(a) * radius;
+      const tx = (target?.x ?? cast.cx) + ox;
+      const tz = (target?.z ?? cast.cz) + oz;
+      const len = giant ? 4.5 : 1.05 + r1 * .58;
+      const tipHeight = giant ? Math.min(2.75, (target?.scale ?? 0) * .72) - (target ? 0 : .06) : (target?.scale ?? 0) * (.40 + r3 * .30);
+      const ty = H(tx, tz) + tipHeight + (giant ? len * .62 : .52);
 
       let sx, sy, sz;
       if (mode === 'halo') {
-        // Triple-arc Gate-of-Babylon celestial fan behind the caster!
-        const arcLayer = i % 3;
-        const tArc = count > 1 ? (i / (count - 1)) - 0.5 : 0;
-        const fanAng = cast.rot + PI + tArc * (2.3 + arcLayer * 0.35);
-        const fanRad = 1.55 + arcLayer * 0.95 + r2 * 0.35;
-        sx = cast.ox + Math.sin(fanAng) * fanRad;
-        sz = cast.oz + Math.cos(fanAng) * fanRad;
-        sy = cast.oy + 1.35 + arcLayer * 0.88 + Math.cos(tArc * PI) * 1.15 + r3 * 0.35;
-      } else if (mode === 'sky' || giant) {
-        // Spiral ring of dark rifts high in the sky plunging straight down!
-        const skyAng = (i * TAU) / Math.max(1, count) + cast.t * 1.7 + r1 * 0.3;
-        const skyRad = giant ? 0.8 + (i % 3) * 1.15 : 1.2 + r1 * 5.8;
-        sx = tx + Math.cos(skyAng) * skyRad;
-        sz = tz + Math.sin(skyAng) * skyRad;
-        sy = H(tx, tz) + (giant ? 7.6 + r3 * 2.6 : 5.4 + r3 * 3.6);
+        const tArc = i / 7 - .5;
+        const fanAng = cast.rot + PI + tArc * 2.8;
+        sx = cast.ox + Math.sin(fanAng) * 2.5;
+        sz = cast.oz + Math.cos(fanAng) * 2.5;
+        sy = cast.oy + 1.9 + Math.cos(tArc * PI) + (i % 2) * .65;
+      } else if (giant) {
+        sx = tx; sz = tz; sy = H(tx, tz) + 10.4;
+      } else if (mode === 'sky') {
+        sx = tx + Math.cos(a) * (1.4 + r1 * 2);
+        sz = tz + Math.sin(a) * (1.4 + r1 * 2);
+        sy = H(tx, tz) + 5.2 + r3 * 2;
       } else {
-        // Encircling flank rifts surrounding the enemies from all sides!
-        const ringAng = (i * TAU) / Math.max(1, count) + r1 * 0.4;
-        const ringRad = 3.2 + r2 * 2.8;
-        sx = tx + Math.cos(ringAng) * ringRad;
-        sz = tz + Math.sin(ringAng) * ringRad;
-        sy = H(tx, tz) + 2.2 + r3 * 2.4;
+        const flank = (i * TAU) / count + r1 * .24;
+        sx = tx + Math.cos(flank) * (3.2 + r2 * 2.8);
+        sz = tz + Math.sin(flank) * (3.2 + r2 * 2.8);
+        sy = H(tx, tz) + 2.3 + r3 * 2;
       }
 
-      const ddx = tx - sx;
-      const ddy = ty - sy;
-      const ddz = tz - sz;
-      const dlen = Math.hypot(ddx, ddy, ddz) || 1;
-
-      sw.active = true;
-      sw.phase = 'hover';
-      sw.t = 0;
-      sw.hoverDur = giant ? 0.24 + r3 * 0.14 : (mode === 'halo' ? 0.22 + (i / Math.max(1, count)) * 0.36 : 0.16 + r3 * 0.20);
-      sw.flyDur = giant ? 0.17 : 0.16 + r2 * 0.10;
-      sw.stuckDur = giant ? 1.15 : 0.52 + r1 * 0.30;
-      sw.sx = sx; sw.sy = sy; sw.sz = sz;
-      sw.tx = tx; sw.ty = ty; sw.tz = tz;
-      sw.x = sx; sw.y = sy; sw.z = sz;
-      sw.dx = ddx / dlen;
-      sw.dy = ddy / dlen;
-      sw.dz = ddz / dlen;
-      sw.len = giant ? 2.95 + r1 * 0.75 : 1.05 + r1 * 0.58;
-      sw.width = giant ? 0.26 : 0.095 + r2 * 0.035;
-      sw.giant = giant;
-      sw.portalRadius = giant ? 0.92 : 0.36 + r2 * 0.16;
-      sw.seed = r1;
+      Object.assign(sw, {
+        active: true, phase: 'hover', t: 0,
+        hoverDur: giant ? .58 : .18 + r3 * .13,
+        flyDur: giant ? .59 : .18 + r2 * .08,
+        stuckDur: giant ? PIN_DURATION : .48 + r1 * .22,
+        sx, sy, sz, tx, ty, tz, x: sx, y: sy, z: sz, len, giant,
+        width: giant ? .38 : .095 + r2 * .035,
+        portalRadius: giant ? 3.9 : .39 + r2 * .16,
+        seed: r1, target, pinned: null, ox, oz, tipHeight,
+        hits, wave: cast.waveIndex - 1, singleTarget: targets.length === 1,
+      });
+      aim(sw);
     }
+  }
+
+  function canHit(e) {
+    return e?.alive && !(e.allyTime > 0) && (!e.farmGolem || (e.titanEngaged && !e.titanReturning));
+  }
+
+  function aim(sw) {
+    const e = sw.target;
+    if (canHit(e)) {
+      sw.tx = e.x + sw.ox;
+      sw.tz = e.z + sw.oz;
+      sw.ty = H(sw.tx, sw.tz) + (e.hopY || 0) + sw.tipHeight + (sw.giant ? sw.len * .62 : .52);
+    }
+    if (sw.giant) {
+      sw.dx = 0; sw.dy = -1; sw.dz = 0;
+    } else {
+      const dx = sw.tx - sw.sx, dy = sw.ty - sw.sy, dz = sw.tz - sw.sz;
+      const length = Math.hypot(dx, dy, dz) || 1;
+      sw.dx = dx / length; sw.dy = dy / length; sw.dz = dz / length;
+    }
+  }
+
+  function release(sw) {
+    if (sw.pinned) delete sw.pinned.darkBladePin;
+    sw.pinned = null;
+  }
+
+  function land(sw) {
+    const e = sw.target;
+    const tipY = sw.y + sw.dy * sw.len * .62;
+    spawnImpact(sw.x, tipY, sw.z, sw.giant, sw.seed);
+    if (!sw.giant) {
+      if (!canHit(e) || sw.hits.has(e)) return;
+      sw.hits.add(e);
+      const power = progression.getDerivedStats().damageMult;
+      enemySys.applyDamage(e, 22 * (sw.singleTarget ? 1.25 : 1) * power, {
+        color: '#e094ff', addCrack: sw.wave === 2 ? 1 : 0,
+      });
+      if (e.alive) e.stun = Math.max(e.stun ?? 0, e.isBoss ? .18 : .34);
+      return;
+    }
+    sfx.darkBladesFinisher?.();
+    callbacks.onShake?.(.42);
+    if (!canHit(e)) return;
+    const power = progression.getDerivedStats().damageMult;
+    const dmg = enemySys.applyDamage(e, (48 + (e.cracks || 0) * 12) * power, {
+      tag: 'LÂMINAS!', color: '#ff5294', addCrack: 1, breaksShell: true,
+      shellReason: 'Mil Lâminas Negras',
+    });
+    if (dmg > 0 && e.alive) {
+      enemySys.interrupt?.(e, 0);
+      e.familyCast = null;
+      if (e.aiState === 'windup' || e.aiState === 'lunge') e.aiState = 'chase';
+      e.attackBlend = e.strikeBlend = e.moving = 0;
+      e.darkBladePin = true;
+      sw.pinned = e;
+      callbacks.onNotice?.('MIL LÂMINAS NEGRAS · Alvo imobilizado por 5 s!');
+    }
+  }
+
+  const waveModes = ['halo', 'ring', 'sky'];
+  function spawnWave(cast, targets) {
+    const wave = cast.waveIndex++;
+    const shift = (wave * 8) % (targets.length || 1);
+    spawnSwordVolley(cast, targets.slice(shift).concat(targets.slice(0, shift)), 8, waveModes[wave]);
+    if (wave > 0) sfx.darkBladesWave?.(wave);
+    if (wave > 0 && targets.length) callbacks.onShake?.(.09);
   }
 
   function cast(player, preferredTarget = null) {
     if (state.cd > 0 || state.active) return false;
     const def = CUSTOM_SKILLS.mil_laminas;
     const derived = progression.getDerivedStats();
-    const targets = hostilesInRange(player.x, player.z, def.range);
+    const targets = hostilesInRange(player.x, player.z, def.range).filter(canHit);
 
-    let focus = preferredTarget && preferredTarget.alive ? preferredTarget : null;
+    let focus = targets.includes(preferredTarget) && canHit(preferredTarget) ? preferredTarget : null;
     if (!focus && targets.length > 0) {
       focus = targets.slice().sort(
         (a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z)
@@ -267,7 +311,8 @@ export function createDarkBladesSystem(enemySys, progression, callbacks = {}) {
     const activeCast = {
       t: 0,
       waveIndex: 0,
-      finished: false,
+      finisher: null,
+      focus,
       ox: player.x,
       oy: player.y ?? H(player.x, player.z),
       oz: player.z,
@@ -282,8 +327,7 @@ export function createDarkBladesSystem(enemySys, progression, callbacks = {}) {
     state.castCount++;
     player.invuln = Math.max(player.invuln || 0, 0.85);
 
-    // Dramatic opening: 45 obsidian swords emerge from triple-arc floating void portals behind the hero!
-    spawnSwordVolley(activeCast, targets, 45, 'halo', false);
+    spawnWave(activeCast, targets);
     sfx.darkBladesCast?.();
     callbacks.onShake?.(0.22);
     callbacks.onNotice?.('MIL LÂMINAS NEGRAS · Domínio das sombras aberto!');
@@ -293,36 +337,49 @@ export function createDarkBladesSystem(enemySys, progression, callbacks = {}) {
   function update(dt, player) {
     state.cd = Math.max(0, state.cd - dt);
 
-    // Update swords & trigger crisp impact bursts the instant each blade lands!
     for (const sw of swords) {
       if (!sw.active) continue;
       sw.t += dt;
       if (sw.phase === 'hover') {
+        aim(sw);
+        if (sw.giant) {
+          sw.sx = sw.tx;
+          sw.sz = sw.tz;
+          sw.sy = H(sw.tx, sw.tz) + 10.4;
+        }
         const k = clamp(sw.t / sw.hoverDur, 0, 1);
-        const pull = Math.sin(k * PI) * (sw.giant ? 0.65 : 0.28);
+        const pull = sw.giant ? sw.len * .35 * (1 - k) : Math.sin(k * PI) * .28;
         sw.x = sw.sx - sw.dx * pull;
         sw.y = sw.sy - sw.dy * pull;
         sw.z = sw.sz - sw.dz * pull;
         if (sw.t >= sw.hoverDur) {
           sw.phase = 'fly';
-          sw.t = 0;
+          sw.t -= sw.hoverDur;
         }
-      } else if (sw.phase === 'fly') {
+      }
+      if (sw.phase === 'fly') {
+        aim(sw);
         const k = clamp(sw.t / sw.flyDur, 0, 1);
-        const ease = k * k * (2 - k * 0.5);
-        sw.x = mix(sw.sx, sw.tx, clamp(ease, 0, 1));
-        sw.y = mix(sw.sy, sw.ty, clamp(ease, 0, 1));
-        sw.z = mix(sw.sz, sw.tz, clamp(ease, 0, 1));
+        const ease = sw.giant ? k * k * (.75 + .25 * k) : k * k * (2 - k);
+        sw.x = mix(sw.sx, sw.tx, ease);
+        sw.y = mix(sw.sy, sw.ty, ease);
+        sw.z = mix(sw.sz, sw.tz, ease);
         if (k >= 1) {
           sw.phase = 'stuck';
-          sw.t = 0;
-          sw.x = sw.tx;
-          sw.y = sw.ty;
-          sw.z = sw.tz;
-          spawnImpact(sw.tx, sw.ty, sw.tz, sw.giant, sw.seed);
+          sw.t -= sw.flyDur;
+          land(sw);
         }
-      } else {
-        if (sw.t >= sw.stuckDur) sw.active = false;
+      }
+      if (sw.phase === 'stuck') {
+        if (sw.pinned && !canHit(sw.pinned)) release(sw);
+        if (sw.pinned) {
+          aim(sw);
+          sw.x = sw.tx; sw.y = sw.ty; sw.z = sw.tz;
+        }
+        if (sw.t + 1e-9 >= sw.stuckDur) {
+          release(sw);
+          sw.active = false;
+        }
       }
     }
 
@@ -369,60 +426,30 @@ export function createDarkBladesSystem(enemySys, progression, callbacks = {}) {
     }
 
     const def = CUSTOM_SKILLS.mil_laminas;
-    const derived = progression.getDerivedStats();
-
-    // Staggered multi-angle waves: alternating sky rain, encircling flanks, and caster halo!
-    const waveModes = ['sky', 'ring', 'sky', 'halo', 'ring', 'sky', 'ring'];
     while (c.waveIndex < WAVE_TIMES.length && c.t >= WAVE_TIMES[c.waveIndex]) {
-      const idx = c.waveIndex++;
-      const targets = hostilesInRange(c.ox, c.oz, def.range);
-      if (targets.length > 0) {
-        c.cx = mix(c.cx, targets[0].x, 0.5);
-        c.cz = mix(c.cz, targets[0].z, 0.5);
-      }
-      spawnSwordVolley(c, targets, 28, waveModes[idx % waveModes.length], false);
-      const singleBonus = targets.length === 1 ? 1.25 : 1.0;
-      const waveDmg = 11 * singleBonus * derived.damageMult;
-      for (const e of targets) {
-        enemySys.applyDamage(e, waveDmg, {
-          color: '#e094ff',
-          addCrack: idx === 2 ? 1 : 0,
-        });
-        e.stun = Math.max(e.stun, e.isBoss ? 0.18 : 0.44);
-      }
-      sfx.darkBladesWave?.(idx);
-      if (targets.length > 0) callbacks.onShake?.(0.09);
+      spawnWave(c, hostilesInRange(c.ox, c.oz, def.range).filter(canHit));
     }
+    if (!c.finisher && c.t >= FINISHER_TIME) {
+      const valid = hostilesInRange(c.ox, c.oz, def.range + 1).filter(canHit);
+      const focus = valid.includes(c.focus) ? c.focus : valid.reduce((best, e) => {
+        const dist = (obj) => Math.hypot(obj.x - c.cx, obj.z - c.cz);
+        return !best || dist(e) < dist(best) ? e : best;
+      }, null);
+      spawnSwordVolley(c, focus ? [focus] : [], 1, 'finisher');
+      c.finisher = swords[(swordCursor + swords.length - 1) % swords.length];
+    }
+    // The embedded sword outlives the short casting animation.
+    if (c.finisher?.phase === 'stuck' || (c.finisher && !c.finisher.active)) state.active = null;
+  }
 
-    // Grand execution wave: 20 colossal obsidian-crimson greatswords plunge from the sky vortex!
-    if (!c.finished && c.t >= FINISHER_TIME) {
-      c.finished = true;
-      const targets = hostilesInRange(c.ox, c.oz, def.range + 1.0);
-      spawnSwordVolley(c, targets, 20, 'sky', true);
-      const finisherDmg = 48 * derived.damageMult;
-      let hitCount = 0;
-      for (const e of targets) {
-        const bonusCrack = e.cracks > 0 ? e.cracks * 12 * derived.damageMult : 0;
-        enemySys.applyDamage(e, finisherDmg + bonusCrack, {
-          tag: 'LÂMINAS!',
-          color: '#ff5294',
-          addCrack: 1,
-          breaksShell: true,
-          shellReason: 'Mil Lâminas Negras',
-        });
-        e.stun = Math.max(e.stun, e.isBoss ? 0.9 : 1.4);
-        hitCount++;
-      }
-      sfx.darkBladesFinisher?.();
-      callbacks.onShake?.(0.42);
-      if (hitCount > 0) {
-        callbacks.onNotice?.(`MIL LÂMINAS NEGRAS · ${hitCount} inimigo(s) aniquilados pela chuva sombria!`);
-      }
+  function reset() {
+    for (const sw of swords) {
+      release(sw);
+      sw.active = false;
     }
-
-    if (c.t >= TOTAL_DURATION) {
-      state.active = null;
-    }
+    for (const pool of [impacts, embers]) for (const slot of pool) slot.active = false;
+    state.active = null;
+    state.cd = 0;
   }
 
   return {
@@ -432,6 +459,7 @@ export function createDarkBladesSystem(enemySys, progression, callbacks = {}) {
     embers,
     cast,
     update,
+    reset,
   };
 }
 
@@ -540,7 +568,7 @@ export function createDarkBladesVFX(renderer) {
 
   function drawOrientedPortal(ox, oy, oz, s1, s2, radius, alpha, col, spin) {
     if (alpha < 0.03 || radius < 0.04) return;
-    const segs = 10;
+    const segs = radius > 1 ? 40 : 20;
     const center = [ox, oy, oz];
     for (let i = 0; i < segs; i++) {
       const a0 = spin + (i * TAU) / segs;
@@ -575,28 +603,37 @@ export function createDarkBladesVFX(renderer) {
 
   function drawSword3D(sw, time) {
     let alpha = 1.0;
-    if (sw.phase === 'hover') alpha = smooth(0, 0.22, sw.t / sw.hoverDur);
-    else if (sw.phase === 'stuck') alpha = 1 - smooth(0.55, 1.0, sw.t / sw.stuckDur);
-    if (alpha < 0.03) return;
-
+    if (sw.phase === 'hover') alpha = sw.giant ? smooth(.27, .53, sw.t / sw.hoverDur) : smooth(.12, .46, sw.t / sw.hoverDur);
+    else if (sw.phase === 'stuck') alpha = 1 - smooth(sw.stuckDur - (sw.giant ? .4 : .27), sw.stuckDur, sw.t);
     const fx = sw.dx, fy = sw.dy, fz = sw.dz;
-    const [s1, s2] = basisFromDir(fx, fy, fz);
+    const [p1, p2] = basisFromDir(fx, fy, fz);
+    const auraCol = sw.giant ? CRIMSON : (sw.seed > .62 ? CRIMSON : VIOLET);
 
-    const auraCol = sw.giant ? CRIMSON : (sw.seed > 0.62 ? CRIMSON : VIOLET);
-
-    // 1. Floating Void Rift Portal right behind the summoning point while hovering or just launched!
-    if (sw.phase === 'hover' || (sw.phase === 'fly' && sw.t < 0.12)) {
-      const pAlpha = sw.phase === 'hover'
-        ? smooth(0, 0.2, sw.t / sw.hoverDur)
-        : 1 - sw.t / 0.12;
-      const pr = sw.portalRadius * (0.4 + 0.6 * pAlpha);
-      drawOrientedPortal(
-        sw.sx - fx * sw.len * 0.35,
-        sw.sy - fy * sw.len * 0.35,
-        sw.sz - fz * sw.len * 0.35,
-        s1, s2, pr, pAlpha * 0.9, auraCol, time * 5 + sw.seed * 6
-      );
+    if (sw.phase === 'hover' || (sw.phase === 'fly' && sw.t < .20)) {
+      const vis = sw.phase === 'hover' ? smooth(0, sw.hoverDur * .58, sw.t) : 1 - smooth(.02, .20, sw.t);
+      const rad = sw.portalRadius * (.28 + .72 * vis);
+      const spin = time * (sw.giant ? 2.8 : 5) + sw.seed * 6;
+      const x = sw.sx - fx * sw.len * .36;
+      const y = sw.sy - fy * sw.len * .36;
+      const z = sw.sz - fz * sw.len * .36;
+      drawOrientedPortal(x, y, z, p1, p2, rad, vis * .90, auraCol, spin);
+      if (sw.giant) {
+        drawMagicSigil(x, y + .05, z, rad, time * 1.7, vis, CRIMSON);
+        drawGroundRing(x, y + .10, z, rad, rad * 1.16, VIOLET, vis * .8, 48, -spin);
+      }
     }
+    if (alpha <= 0) return;
+    if (sw.giant && sw.phase === 'stuck' && sw.pinned) {
+      const end = 1 - smooth(PIN_DURATION - .4, PIN_DURATION, sw.t);
+      const r = 1.05 + sw.pinned.radius * .85;
+      drawMagicSigil(sw.x, H(sw.x, sw.z) + .10, sw.z, r, time * .8, end * .80, VIOLET);
+    }
+
+    // Complete rolls around the long axis, point-first. Stop spinning at the impact.
+    const roll = sw.giant ? (sw.phase === 'fly' ? 2 * TAU * clamp(sw.t / sw.flyDur, 0, 1) : 0) : 0;
+    const cos = Math.cos(roll), sin = Math.sin(roll);
+    const s1 = p1.map((v, i) => v * cos + p2[i] * sin);
+    const s2 = p2.map((v, i) => v * cos - p1[i] * sin);
 
     // 2. Sculpted Gothic 3D Obsidian Energy Sword (crossed planes for full 360° solidity)
     const L = sw.len;
@@ -725,45 +762,14 @@ export function createDarkBladesVFX(renderer) {
     const c = bladesSys.state.active;
     if (c) {
       const fadeIn = smooth(0, 0.20, c.t);
-      const fadeOut = 1 - smooth(TOTAL_DURATION - 0.65, TOTAL_DURATION, c.t);
-      const env = fadeIn * fadeOut;
+      const env = fadeIn * (1 - smooth(FINISHER_TIME, FINISHER_TIME + .58, c.t));
+      drawMagicSigil(c.ox, H(c.ox, c.oz) + .08, c.oz, 2.55, time, env * .9, VIOLET);
 
-      // 1. Spinning Dark Magic Domain Sigil beneath the caster!
-      drawMagicSigil(c.ox, H(c.ox, c.oz) + 0.08, c.oz, 2.55, time, env * 0.9, VIOLET);
-
-      // 2. Pulsing Crimson Target Domain Sigil around the enemies!
-      const pulse = 1 + Math.sin(time * 12) * 0.06;
-      drawMagicSigil(c.cx, H(c.cx, c.cz) + 0.07, c.cz, 3.6 * pulse, -time * 1.3, env * 0.85, CRIMSON);
-
-      // 3. Colossal Sky Vortex Portal opening overhead before & during the Finisher greatswords!
-      if (c.t > FINISHER_TIME - 0.55) {
-        const skyEnv = smooth(FINISHER_TIME - 0.55, FINISHER_TIME, c.t) * fadeOut;
-        const skyY = H(c.cx, c.cz) + 8.2;
-        drawGroundRing(c.cx, skyY, c.cz, 0.4, 3.8 * skyEnv, OBSIDIAN, skyEnv * 0.92, 28, time * 2.5);
-        drawGroundRing(c.cx, skyY - 0.05, c.cz, 3.5 * skyEnv, 4.4 * skyEnv, CRIMSON, skyEnv * 0.88, 28, -time * 3.0);
-        drawGroundRing(c.cx, skyY - 0.1, c.cz, 2.1 * skyEnv, 2.6 * skyEnv, VIOLET, skyEnv * 0.82, 24, time * 4.0);
-      }
-
-      // 4. Triple expanding finisher shockwaves + dark obsidian eruption pillars!
-      if (c.finished) {
-        const ft = clamp((c.t - FINISHER_TIME) / 0.62, 0, 1);
-        const fy = H(c.cx, c.cz) + 0.10;
-        const r1 = 1.0 + ft * 10.5;
-        const r2 = 0.6 + ft * 7.2;
-        drawGroundRing(c.cx, fy + 0.03, c.cz, r1, r1 + 1.15, CRIMSON, (1 - ft) * 0.95, 34);
-        drawGroundRing(c.cx, fy + 0.02, c.cz, Math.max(0.2, r1 - 0.85), r1, OBSIDIAN, (1 - ft) * 0.92, 34);
-        drawGroundRing(c.cx, fy + 0.04, c.cz, r2, r2 + 0.75, VIOLET, (1 - ft) * 0.88, 28);
-
-        // Rising dark energy pillars around target area
-        const pillarH = (1 - ft) * 5.8;
-        for (let i = 0; i < 6; i++) {
-          const a = (i * TAU) / 6 + ft * 0.8;
-          const px = c.cx + Math.cos(a) * (1.8 + ft * 2.5);
-          const pz = c.cz + Math.sin(a) * (1.8 + ft * 2.5);
-          const w = 0.28 * (1 - ft);
-          pushTri([px - w, fy, pz], [px + w, fy, pz], [px, fy + pillarH, pz], CRIMSON, (1 - ft) * 0.78, (1 - ft) * 0.78, 0.0);
-          pushTri([px, fy, pz - w], [px, fy, pz + w], [px, fy + pillarH * 0.85, pz], OBSIDIAN, (1 - ft) * 0.9, (1 - ft) * 0.9, 0.0);
-        }
+      const sw = c.finisher;
+      if (sw) {
+        const pulse = 1 + Math.sin(time * 12) * .06;
+        const strength = sw.phase === 'hover' ? smooth(0, .3, sw.t) : 1;
+        drawMagicSigil(sw.tx, H(sw.tx, sw.tz) + .08, sw.tz, 1.8 * pulse, -time * 1.3, strength * .83, CRIMSON);
       }
     }
 

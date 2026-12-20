@@ -94,18 +94,61 @@ test('Mil Lâminas Negras summons sword volleys, hits in waves, breaks boss shel
   // Cannot re-cast while active / on cooldown
   assert.equal(blades.cast(player, boss), false);
   assert.ok(blades.state.cd > 0);
-  // Initial volley spawned active 3D swords
-  assert.ok(blades.swords.filter((s) => s.active).length >= 30);
+  assert.equal(blades.swords.filter(s => s.active).length, 8);
+  assert.equal(hits.length, 0);
+  for (let i = 0; i < 230; i++) blades.update(.01, player);
+  const summoned = blades.swords.filter(s => 'target' in s);
+  assert.equal(summoned.length, 25);
+  assert.equal(summoned.filter(s => s.giant).length, 1);
+  assert.deepEqual([0, 1, 2].map(w => summoned.filter(s => !s.giant && s.wave === w).length), [8,8,8]);
+  const giant = summoned.find(s => s.giant);
+  assert.equal(giant.phase, 'hover');
+  assert.ok(giant.portalRadius > 3);
+  assert.equal(hits.length, 3);
+  assert.equal(boss.darkBladePin, undefined);
 
-  // Step through entire duration (waves + finisher)
-  for (let i = 0; i < 60; i++) {
-    blades.update(0.05, player);
-  }
-
-  // 7 rapid waves + 1 heavy finisher = 8 hits
-  assert.equal(hits.length, 8);
+  for (let i = 0; i < 65; i++) blades.update(.01, player);
+  assert.equal(giant.phase, 'fly');
+  assert.equal(hits.length, 3);
+  boss.x += 0.6;
+  while (giant.phase !== 'stuck') blades.update(.01, player);
+  assert.equal(giant.x, boss.x);
+  assert.equal(giant.z, boss.z);
+  assert.deepEqual([giant.dx, giant.dy, giant.dz], [0,-1,0]);
+  assert.equal(hits.length, 4);
+  assert.equal(giant.stuckDur, 5);
+  assert.equal(boss.darkBladePin, true);
+  assert.equal(blades.state.active, null); // casting pose ends on impact, not after the pin
   assert.equal(boss.shellActive, false);
   assert.ok(boss.cracks >= 1);
-  assert.equal(blades.state.active, null);
+  for (let i = 0; i < 499; i++) blades.update(.01, player);
+  assert.equal(giant.active, true);
+  assert.equal(boss.darkBladePin, true);
+  blades.update(.01, player);
+  assert.equal(giant.active, false);
+  assert.equal(boss.darkBladePin, undefined);
   assert.ok(blades.state.cd < CUSTOM_SKILLS.mil_laminas.cooldown);
+});
+
+
+test('the finisher never pins a bystander or ally, and reset releases a pinned enemy', () => {
+  mockStorage();
+  const prog = createProgression();
+  const enemy = (z, allyTime = 0) => ({x:0,z,radius:1,scale:1,stun:0,alive:true,cracks:0,allyTime});
+  const a = enemy(-3), b = enemy(-5), ally = enemy(-2, 10);
+  const hits = [];
+  const system = createDarkBladesSystem({
+    enemies: [a,b,ally], applyDamage(e,power,opts) { hits.push([e,opts]); return power; },
+  }, prog);
+  const player = {x:0,y:0,z:0,rot:Math.PI};
+  system.cast(player, ally);
+  for (let i = 0; i < 240; i++) system.update(1/60, player);
+  assert.equal(a.darkBladePin, true);
+  assert.equal(b.darkBladePin, undefined);
+  assert.equal(ally.darkBladePin, undefined);
+  assert.deepEqual(hits.filter(([, o]) => o.breaksShell).map(([e]) => e), [a]);
+  system.reset();
+  assert.equal(a.darkBladePin, undefined);
+  assert.equal(system.swords.some(s => s.active), false);
+  assert.equal(system.state.cd, 0);
 });
