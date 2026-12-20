@@ -96,7 +96,7 @@ test('Mil Lâminas Negras summons sword volleys, hits in waves, breaks boss shel
   assert.ok(blades.state.cd > 0);
   assert.equal(blades.swords.filter(s => s.active).length, 8);
   assert.equal(hits.length, 0);
-  for (let i = 0; i < 230; i++) blades.update(.01, player);
+  for (let i = 0; i < 294; i++) blades.update(.01, player);
   const summoned = blades.swords.filter(s => 'target' in s);
   assert.equal(summoned.length, 25);
   assert.equal(summoned.filter(s => s.giant).length, 1);
@@ -107,7 +107,7 @@ test('Mil Lâminas Negras summons sword volleys, hits in waves, breaks boss shel
   assert.equal(hits.length, 3);
   assert.equal(boss.darkBladePin, undefined);
 
-  for (let i = 0; i < 65; i++) blades.update(.01, player);
+  for (let i = 0; i < 70; i++) blades.update(.01, player);
   assert.equal(giant.phase, 'fly');
   assert.equal(hits.length, 3);
   boss.x += 0.6;
@@ -142,7 +142,7 @@ test('the finisher never pins a bystander or ally, and reset releases a pinned e
   }, prog);
   const player = {x:0,y:0,z:0,rot:Math.PI};
   system.cast(player, ally);
-  for (let i = 0; i < 240; i++) system.update(1/60, player);
+  for (let i = 0; i < 270; i++) system.update(1/60, player);
   assert.equal(a.darkBladePin, true);
   assert.equal(b.darkBladePin, undefined);
   assert.equal(ally.darkBladePin, undefined);

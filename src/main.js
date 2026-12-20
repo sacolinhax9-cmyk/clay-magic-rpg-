@@ -24,12 +24,12 @@ import { ACTION_DURATION, recoilAt } from './animation-preview.js';
 import { createEnemySystem } from './enemies.js?v=laminas24';
 import { drawArticulatedEnemy } from './enemy_anim.js?v=029';
 import { createCombatSystem } from './combat.js?v=034';
-import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } from './dark-blades.js?v=laminas24';
-import { createUI } from './ui.js?v=laminas24';
+import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } from './dark-blades.js?v=fenda-astral-v8';
+import { createUI } from './ui.js?v=fenda-astral-v8';
 import { createEnxerto } from './enxerto.js?v=034';
 import { loadCogumela } from './cogumela.js?v=terra08';
 import { createStage, makeShrine, SHRINE } from './stage.js?v=ninja20';
-import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=terra12';
+import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=fenda-astral-v8';
 import { ARENA_XP, REGIONS, atmosphereAt, getAllKilns, regionAt } from './overworld.js?v=terra08';
 import { createClimateSystem, createWeatherVFX } from './climate.js';
 import { createEnemyAuraVFX } from './enemy-vfx.js';
@@ -1556,7 +1556,7 @@ async function boot() {
         nexusKitFX(nexus.state,player,time);gl.disable(gl.BLEND);
       }
       trails.render(vp,eye,focus,singularities,graft.state.garden);
-      darkBladesVFX.render(vp, darkBlades, time);
+      darkBladesVFX.render(vp, darkBlades, time, eye);
       enemyVFX.render(vp, visibleEnemies, camX, camZ, eye, time, H);
       weatherVFX.render(vp, camX, lookY, camZ, eye, time, H);
 

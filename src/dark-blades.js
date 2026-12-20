@@ -1,3 +1,4 @@
+import { createAstralMesh, modelSpan, tipY, markColors, sigils, sealAt, sealDust, sealStage, trailWidth, sampleAstral } from './dark-astral/game.mjs';
 import { PI, TAU, clamp, mix, smooth } from './math.js';
 import { H } from './world.js?v=029';
 import { sfx } from './audio.js';
@@ -47,8 +48,8 @@ export function getCustomSkillForSlot(equippedSkills, slot, hero = null) {
   return def;
 }
 
-const WAVE_TIMES = [0, 0.58, 1.16];
-const FINISHER_TIME = 2.18;
+const WAVE_TIMES = [0, 0.72, 1.44];
+const FINISHER_TIME = 2.81;
 const PIN_DURATION = 5;
 const SWORD_POOL = 25;
 const IMPACT_POOL = 72;
@@ -204,8 +205,9 @@ export function createDarkBladesSystem(enemySys, progression, callbacks = {}) {
       }
 
       Object.assign(sw, {
-        active: true, phase: 'hover', t: 0,
-        hoverDur: giant ? .58 : .18 + r3 * .13,
+        active: true, phase: 'hover', t: giant ? 0 : -i * .031,
+        hoverDur: giant ? .74 : .38,
+        id: giant ? 24 : (cast.waveIndex - 1) * 8 + i, emerge: giant ? .30 : .135,
         flyDur: giant ? .59 : .18 + r2 * .08,
         stuckDur: giant ? PIN_DURATION : .48 + r1 * .22,
         sx, sy, sz, tx, ty, tz, x: sx, y: sy, z: sz, len, giant,
@@ -469,10 +471,13 @@ export function createDarkBladesSystem(enemySys, progression, callbacks = {}) {
  * - Sculpted gothic obsidian 3D swords with glowing center energy spines, winged crossguards & pommels
  * - High-speed comet trails & twin X-shaped dimensional slash impacts
  * - Spinning ground & sky dark magic sigils + rising shadow embers
- * All rendered in ONE ultra-fast GPU draw call!
+ * Static sword mesh on the GPU; particle, seal and impact triangles batched together.
  */
 export function createDarkBladesVFX(renderer) {
   const gl = renderer.gl;
+  const mesh = createAstralMesh(gl);
+  const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
+  let eye;
   function compile(kind, code) {
     const sh = gl.createShader(kind);
     gl.shaderSource(sh, code);
@@ -502,7 +507,7 @@ export function createDarkBladesVFX(renderer) {
   const aCol = gl.getAttribLocation(program, 'rgba');
   const uVP = gl.getUniformLocation(program, 'vp');
   const vbo = gl.createBuffer();
-  const MAX_VERTS = 28000;
+  const MAX_VERTS = 65536;
   const data = new Float32Array(MAX_VERTS * 7);
   let cursor = 0;
 
@@ -566,27 +571,6 @@ export function createDarkBladesVFX(renderer) {
     }
   }
 
-  function drawOrientedPortal(ox, oy, oz, s1, s2, radius, alpha, col, spin) {
-    if (alpha < 0.03 || radius < 0.04) return;
-    const segs = radius > 1 ? 40 : 20;
-    const center = [ox, oy, oz];
-    for (let i = 0; i < segs; i++) {
-      const a0 = spin + (i * TAU) / segs;
-      const a1 = spin + ((i + 1) * TAU) / segs;
-      const c0 = Math.cos(a0), sn0 = Math.sin(a0);
-      const c1 = Math.cos(a1), sn1 = Math.sin(a1);
-      const rIn = radius * 0.72;
-      const pIn0 = [ox + (s1[0] * c0 + s2[0] * sn0) * rIn, oy + (s1[1] * c0 + s2[1] * sn0) * rIn, oz + (s1[2] * c0 + s2[2] * sn0) * rIn];
-      const pIn1 = [ox + (s1[0] * c1 + s2[0] * sn1) * rIn, oy + (s1[1] * c1 + s2[1] * sn1) * rIn, oz + (s1[2] * c1 + s2[2] * sn1) * rIn];
-      const pOut0 = [ox + (s1[0] * c0 + s2[0] * sn0) * radius, oy + (s1[1] * c0 + s2[1] * sn0) * radius, oz + (s1[2] * c0 + s2[2] * sn0) * radius];
-      const pOut1 = [ox + (s1[0] * c1 + s2[0] * sn1) * radius, oy + (s1[1] * c1 + s2[1] * sn1) * radius, oz + (s1[2] * c1 + s2[2] * sn1) * radius];
-      // Pitch-black singularity interior
-      pushTri(center, pIn0, pIn1, OBSIDIAN, alpha * 0.94, alpha * 0.85, alpha * 0.85);
-      // Glowing neon violet/crimson portal rim
-      pushQuad(pIn0, pIn1, pOut1, pOut0, col, alpha * 0.9, 0.0);
-    }
-  }
-
   function basisFromDir(fx, fy, fz) {
     const ux = Math.abs(fy) > 0.9 ? 1 : 0;
     const uy = Math.abs(fy) > 0.9 ? 0 : 1;
@@ -601,106 +585,119 @@ export function createDarkBladesVFX(renderer) {
     return [[s1x, s1y, s1z], [s2x, s2y, s2z]];
   }
 
+  const hex = h => h.match(/../g).map(x=>parseInt(x,16)/255);
+  const colors = Object.fromEntries(['fff1ff','dfaaff','9e55f2','c770fb','ffe3fa','9a62e0','eaddff','140822','ae56f5','fff0fd','fbc3e0','ba8af0','d585ff','ffe0fa'].map(h=>[h,hex(h)]));
+  const dot3 = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const plus = (o,u,x,v,y,d,z=0) => o.map((q,i)=>q+u[i]*x+v[i]*y+d[i]*z);
+  function ribbon(a,b,col,alpha,wa,wb=wa){
+    if(alpha<.012)return;
+    const v=b.map((p,i)=>p-a[i]),e=eye.map((p,i)=>p-a[i]);
+    const n=[v[1]*e[2]-v[2]*e[1],v[2]*e[0]-v[0]*e[2],v[0]*e[1]-v[1]*e[0]],l=Math.hypot(...n);
+    if(l<1e-8)return;
+    pushQuad(a.map((p,i)=>p+n[i]*wa/l),a.map((p,i)=>p-n[i]*wa/l),
+      b.map((p,i)=>p-n[i]*wb/l),b.map((p,i)=>p+n[i]*wb/l),col,alpha);
+  }
   function drawSword3D(sw, time) {
-    let alpha = 1.0;
-    if (sw.phase === 'hover') alpha = sw.giant ? smooth(.27, .53, sw.t / sw.hoverDur) : smooth(.12, .46, sw.t / sw.hoverDur);
-    else if (sw.phase === 'stuck') alpha = 1 - smooth(sw.stuckDur - (sw.giant ? .4 : .27), sw.stuckDur, sw.t);
-    const fx = sw.dx, fy = sw.dy, fz = sw.dz;
-    const [p1, p2] = basisFromDir(fx, fy, fz);
-    const auraCol = sw.giant ? CRIMSON : (sw.seed > .62 ? CRIMSON : VIOLET);
-
-    if (sw.phase === 'hover' || (sw.phase === 'fly' && sw.t < .20)) {
-      const vis = sw.phase === 'hover' ? smooth(0, sw.hoverDur * .58, sw.t) : 1 - smooth(.02, .20, sw.t);
-      const rad = sw.portalRadius * (.28 + .72 * vis);
-      const spin = time * (sw.giant ? 2.8 : 5) + sw.seed * 6;
-      const x = sw.sx - fx * sw.len * .36;
-      const y = sw.sy - fy * sw.len * .36;
-      const z = sw.sz - fz * sw.len * .36;
-      drawOrientedPortal(x, y, z, p1, p2, rad, vis * .90, auraCol, spin);
-      if (sw.giant) {
-        drawMagicSigil(x, y + .05, z, rad, time * 1.7, vis, CRIMSON);
-        drawGroundRing(x, y + .10, z, rad, rad * 1.16, VIOLET, vis * .8, 48, -spin);
+    const quiet=!!reduced?.matches;
+    const d=[sw.dx,sw.dy,sw.dz];
+    const [u,v]=basisFromDir(...d);
+    const age=sw.phase==='hover'?sw.t:sw.hoverDur+(sw.phase==='fly'?sw.t:sw.flyDur+sw.t);
+    const fire=sw.hoverDur;
+    const len=sw.len, size=len/modelSpan;
+    const off=len*(.62-.55);
+    const portal=plus([sw.sx,sw.sy,sw.sz],u,0,v,0,d,off);
+    const spec={open:0,emerge:sw.emerge,fire,id:sw.id,hero:sw.giant,final:sw.giant,width:sw.width,origin:portal};
+    const seal=sealAt(spec,age);
+    const point=(a,r,h=0)=>plus(portal,u,Math.cos(a)*r,v,Math.sin(a)*r,d,h);
+    for(const b of sealDust(spec,age,quiet)){
+      const p=point(b.angle,b.radius,b.depth);
+      const c=colors[b.tone===0?'fff1ff':b.tone<4?'dfaaff':'9e55f2'];
+      if(!quiet&&b.tone<5)ribbon(point(b.angle+b.arc,b.radius*(age<sw.emerge?1.038:.966),b.depth*(age<sw.emerge?1.16:.77)),p,c,b.alpha*.48,b.size*.31);
+      const l=plus(p,u,-b.size,v,0,d),r=plus(p,u,b.size,v,0,d);
+      pushTri(l,r,plus(p,u,0,v,b.size*1.5,d),c,b.alpha);
+      pushTri(l,plus(p,u,0,v,-b.size*1.5,d),r,c,b.alpha);
+    }
+    if(seal?.alpha>.018){
+      const {r:R,spin,flare,sweep}=seal;
+      const k=seal.alpha*smooth(.41,.94,clamp(age/sw.emerge,0,1));
+      const accent=colors[sw.giant?'c770fb':'9a62e0'],white=colors[sw.giant?'ffe3fa':'eaddff'];
+      const segs=sw.giant?24:15, glyphs=sw.giant?8:5;
+      const back=plus(portal,u,0,v,0,d,-.075);
+      for(let j=0;j<segs;j++){
+        const a=spin+j*TAU/segs,b=a+TAU/segs;
+        pushTri(back,point(a,.93*R,-.075),point(b,.93*R,-.075),colors['140822'],k*.76);
+        pushQuad(point(a,R),point(b,R),point(b,R*1.75,-.08),point(a,R*1.75,-.08),colors.ae56f5,k*(.16+.16*flare),0);
+        for(const [r,w,c,o,z] of [[R,.075+R*.061,accent,k*.84,.003],[R,.027+R*.019,white,k*(.88+flare*.12),.006],[.70*R,.035+R*.02,accent,k*.83,.004]]){
+          const aa=r===R?a:-2*spin+a,bb=aa+TAU/segs;
+          pushQuad(point(aa,r-w*.5,z),point(bb,r-w*.5,z),point(bb,r+w*.5,z),point(aa,r+w*.5,z),c,o);
+        }
+      }
+      if(sw.giant)for(let band=0;band<3;band++)for(let j=0;j<12;j++){
+        const a=j*TAU/12, fx=sealStage(age*1.08,band,a,fire*1.08,(fire+.23)*1.08);
+        if(fx.body<.04)continue;
+        const theta=a+spin*(band%2?-1:1)*(.8+band*.25),r=(.81+.36*band)*fx.scale*R/1.8;
+        const c=fx.hot>.4?colors.fff0fd:band%2?white:accent;
+        for(let n=0;n<3;n++)ribbon(point(theta+n*.12,r,fx.z*.64),point(theta+(n+1)*.12,r,fx.z*.64),c,k*fx.body*.88,.024+fx.hot*.05);
+      }
+      if(sweep>.62)for(let j=0;j<glyphs;j++){
+        const a=spin+j*TAU/glyphs,delta=sw.giant?.12:.15;
+        const p=point(a-delta,.83*R,.012),q=point(a,.96*R,.012),r=point(a+delta,.83*R,.012);
+        const alpha=k*smooth(.62,1,sweep),w=.0155+R*.0065;
+        ribbon(p,q,white,alpha*.96,w);ribbon(q,r,white,alpha*.96,w);ribbon(r,p,white,alpha*.96,w);
+        if(j%2===0&&!quiet){
+          const drift=.19*smooth(0,.30,age)+.22*flare;
+          ribbon(point(a+.19,R*(1.08+drift)),point(a+.25,R*(1.18+drift)),white,alpha*(.45+flare*.45),.019+R*.006);
+        }
       }
     }
-    if (alpha <= 0) return;
-    if (sw.giant && sw.phase === 'stuck' && sw.pinned) {
-      const end = 1 - smooth(PIN_DURATION - .4, PIN_DURATION, sw.t);
-      const r = 1.05 + sw.pinned.radius * .85;
-      drawMagicSigil(sw.x, H(sw.x, sw.z) + .10, sw.z, r, time * .8, end * .80, VIOLET);
+    if(age<=sw.emerge)return;
+    const alpha=smooth(sw.emerge,sw.emerge+.035,age)*(sw.phase==='stuck'
+      ?1-smooth(sw.stuckDur-(sw.giant?.41:.47),sw.stuckDur,sw.t):1);
+    if(alpha<.015)return;
+    if(sw.giant&&sw.pinned&&sw.phase==='stuck'){
+      drawMagicSigil(sw.x,H(sw.x,sw.z)+.10,sw.z,1.05+sw.pinned.radius*.85,time*.8,alpha*.80,VIOLET);
     }
-
-    // Complete rolls around the long axis, point-first. Stop spinning at the impact.
-    const roll = sw.giant ? (sw.phase === 'fly' ? 2 * TAU * clamp(sw.t / sw.flyDur, 0, 1) : 0) : 0;
-    const cos = Math.cos(roll), sin = Math.sin(roll);
-    const s1 = p1.map((v, i) => v * cos + p2[i] * sin);
-    const s2 = p2.map((v, i) => v * cos - p1[i] * sin);
-
-    // 2. Sculpted Gothic 3D Obsidian Energy Sword (crossed planes for full 360° solidity)
-    const L = sw.len;
-    const W = sw.width;
-    // Slight dramatic vibration while stuck in ground
-    const vib = sw.phase === 'stuck' && sw.t < 0.25 ? Math.sin(sw.t * 60) * 0.03 * (1 - sw.t / 0.25) : 0;
-    const cx = sw.x + s1[0] * vib;
-    const cy = sw.y + s1[1] * vib;
-    const cz = sw.z + s1[2] * vib;
-
-    const tip = [cx + fx * L * 0.62, cy + fy * L * 0.62, cz + fz * L * 0.62];
-    const mid = [cx + fx * L * 0.08, cy + fy * L * 0.08, cz + fz * L * 0.08];
-    const guard = [cx - fx * L * 0.18, cy - fy * L * 0.18, cz - fz * L * 0.18];
-    const pommel = [cx - fx * L * 0.44, cy - fy * L * 0.44, cz - fz * L * 0.44];
-
-    for (const ax of [s1, s2]) {
-      // Wide glowing dark-energy aura sheath
-      const aw = W * 1.85;
-      const gL = [guard[0] - ax[0] * aw, guard[1] - ax[1] * aw, guard[2] - ax[2] * aw];
-      const gR = [guard[0] + ax[0] * aw, guard[1] + ax[1] * aw, guard[2] + ax[2] * aw];
-      const mL = [mid[0] - ax[0] * aw * 1.15, mid[1] - ax[1] * aw * 1.15, mid[2] - ax[2] * aw * 1.15];
-      const mR = [mid[0] + ax[0] * aw * 1.15, mid[1] + ax[1] * aw * 1.15, mid[2] + ax[2] * aw * 1.15];
-      pushQuad(gL, gR, mR, mL, auraCol, alpha * 0.62, alpha * 0.72);
-      pushTri(mL, mR, tip, auraCol, alpha * 0.72, alpha * 0.72, alpha * 0.95);
-
-      // Razor-sharp jet-black obsidian steel core (wide shoulder tapering to needle point)
-      const cw = W * 0.95;
-      const cGL = [guard[0] - ax[0] * cw * 0.85, guard[1] - ax[1] * cw * 0.85, guard[2] - ax[2] * cw * 0.85];
-      const cGR = [guard[0] + ax[0] * cw * 0.85, guard[1] + ax[1] * cw * 0.85, guard[2] + ax[2] * cw * 0.85];
-      const cML = [mid[0] - ax[0] * cw * 1.12, mid[1] - ax[1] * cw * 1.12, mid[2] - ax[2] * cw * 1.12];
-      const cMR = [mid[0] + ax[0] * cw * 1.12, mid[1] + ax[1] * cw * 1.12, mid[2] + ax[2] * cw * 1.12];
-      const cTip = [cx + fx * L * 0.56, cy + fy * L * 0.56, cz + fz * L * 0.56];
-      pushQuad(cGL, cGR, cMR, cML, OBSIDIAN, alpha * 0.98);
-      pushTri(cML, cMR, cTip, OBSIDIAN, alpha * 0.98);
-
-      // Luminous center energy spine running up the black blade!
-      const swW = W * 0.28;
-      const spL = [guard[0] - ax[0] * swW, guard[1] - ax[1] * swW, guard[2] - ax[2] * swW];
-      const spR = [guard[0] + ax[0] * swW, guard[1] + ax[1] * swW, guard[2] + ax[2] * swW];
-      const spTip = [cx + fx * L * 0.44, cy + fy * L * 0.44, cz + fz * L * 0.44];
-      pushTri(spL, spR, spTip, HOT_CORE, alpha * 0.85, alpha * 0.85, 0.0);
-
-      // Winged gothic obsidian crossguard + angled tips
-      const gw = W * 2.65;
-      const wingF = L * 0.08;
-      const wL = [guard[0] - ax[0] * gw + fx * wingF, guard[1] - ax[1] * gw + fy * wingF, guard[2] - ax[2] * gw + fz * wingF];
-      const wR = [guard[0] + ax[0] * gw + fx * wingF, guard[1] + ax[1] * gw + fy * wingF, guard[2] + ax[2] * gw + fz * wingF];
-      const hiltBase = [cx - fx * L * 0.25, cy - fy * L * 0.25, cz - fz * L * 0.25];
-      pushTri(wL, wR, hiltBase, OBSIDIAN, alpha * 0.95);
-      // Glowing hilt gem + tapered grip to pommel
-      const hw = W * 0.65;
-      const hL = [hiltBase[0] - ax[0] * hw, hiltBase[1] - ax[1] * hw, hiltBase[2] - ax[2] * hw];
-      const hR = [hiltBase[0] + ax[0] * hw, hiltBase[1] + ax[1] * hw, hiltBase[2] + ax[2] * hw];
-      pushTri(hL, hR, pommel, auraCol, alpha * 0.92, alpha * 0.92, alpha * 0.55);
+    const rolls=sw.giant&&sw.phase==='fly'?2*TAU*clamp(sw.t/sw.flyDur,0,1):0;
+    const c=Math.cos(rolls),s=Math.sin(rolls);
+    const U=u.map((p,i)=>p*c+v[i]*s), V=v.map((p,i)=>p*c-u[i]*s);
+    const forward=sw.phase==='hover'?off+mix(-.028,len*.55,smooth(sw.emerge,fire-.06,age)):len*.62;
+    const tip=plus(sw.phase==='hover'?[sw.sx,sw.sy,sw.sz]:[sw.x,sw.y,sw.z],U,0,V,0,d,forward);
+    const origin=plus(tip,U,0,V,0,d,-tipY*size);
+    const clip=sw.phase==='stuck'?-10:dot3(portal.map((p,i)=>p-origin[i]),d)/size;
+    const fx=sampleAstral(Math.max(0,age-sw.emerge)+sw.id*.027,age-fire,quiet);
+    mesh.draw(origin,U,d,V,size,clip,alpha,fx);
+    const world=([x,y,z])=>plus(origin,U,x*size,V,z*size,d,y*size);
+    function strokes(p,width,col,opacity,weights){
+      for(let j=1;j<p.length;j++){
+        let a=p[j-1],b=p[j],ap=a[1]>=clip,bp=b[1]>=clip;
+        if(!ap&&!bp)continue;
+        if(ap!==bp){const q=a.map((x,i)=>mix(x,b[i],(clip-a[1])/(b[1]-a[1])));if(ap)b=q;else a=q;}
+        const wid=width*size*.0195;
+        ribbon(world(a),world(b),col,opacity,wid*(weights?.[j-1]??1),wid*(weights?.[j]??1));
+      }
     }
-
-    // 3. Long blazing dark-comet streak trail while flying!
-    if (sw.phase === 'fly') {
-      const tailLen = sw.giant ? 4.4 : 2.35;
-      const tail = [cx - fx * tailLen, cy - fy * tailLen, cz - fz * tailLen];
-      const tw = W * 1.6;
-      const b1 = [guard[0] - s1[0] * tw, guard[1] - s1[1] * tw, guard[2] - s1[2] * tw];
-      const b2 = [guard[0] + s1[0] * tw, guard[1] + s1[1] * tw, guard[2] + s1[2] * tw];
-      const c1 = [guard[0] - s1[0] * tw * 0.55, guard[1] - s1[1] * tw * 0.55, guard[2] - s1[2] * tw * 0.55];
-      const c2 = [guard[0] + s1[0] * tw * 0.55, guard[1] + s1[1] * tw * 0.55, guard[2] + s1[2] * tw * 0.55];
-      pushTri(b1, b2, tail, auraCol, alpha * 0.72, alpha * 0.72, 0.0);
-      pushTri(c1, c2, tail, OBSIDIAN, alpha * 0.85, alpha * 0.85, 0.0);
+    for(const sig of sigils)strokes(sig.p,sig.width,markColors.get(sig),alpha*.86);
+    for(const stroke of fx.strokes){
+      if(!sw.giant&&stroke.p.length<3)continue;
+      const col=stroke.rgb.map(x=>x/255);
+      if(stroke.glow>.07)strokes(stroke.p,stroke.width*(sw.giant?1.65:1.05),col,alpha*stroke.alpha*.26,stroke.weights);
+      strokes(stroke.p,stroke.width*(sw.giant?1:.66),col,alpha*stroke.alpha,stroke.weights);
+    }
+    if(sw.phase==='fly'){
+      const trajectory=(t)=>{
+        const k=clamp(t/sw.flyDur,0,1),g=sw.giant?k*k*(.75+.25*k):k*k*(2-k);
+        return plus([mix(sw.sx,sw.tx,g),mix(sw.sy,sw.ty,g),mix(sw.sz,sw.tz,g)],u,0,v,0,d,len*.62);
+      };
+      for(let j=5;j>0;j--){
+        const a=Math.max(0,sw.t-j*.028),b=Math.max(0,sw.t-(j-1)*.028);
+        if(b-a<.001)continue;
+        const opacity=alpha*(1-j/6);
+        ribbon(trajectory(a),trajectory(b),colors[sw.giant?'fbc3e0':'ba8af0'],opacity*.75,(1-j/7)*(sw.giant?.155:.06));
+        if(sw.giant&&!quiet){
+          const curl=t=>{const f=clamp(t/sw.flyDur,0,1),ang=f*2*TAU*1.45,r=.45+.21*f;return plus(trajectory(t),u,Math.cos(ang)*r,v,Math.sin(ang)*r,d);};
+          ribbon(curl(a),curl(b),colors[j%2?'d585ff':'ffe0fa'],opacity*.73,.025+.07*trailWidth(1-j/6));
+        }
+      }
     }
   }
 
@@ -756,8 +753,11 @@ export function createDarkBladesVFX(renderer) {
     pushTri(f, bot, b, OBSIDIAN, fade * 0.8, fade * 0.5, fade * 0.8);
   }
 
-  function render(vp, bladesSys, time) {
+  function render(vp, bladesSys, time, cameraEye) {
     cursor = 0;
+    eye = cameraEye;
+    if (!bladesSys.swords.some(sw=>sw.active) && !bladesSys.impacts.some(i=>i.active) && !bladesSys.embers.some(e=>e.active)) return;
+    mesh.begin(vp,eye);
 
     const c = bladesSys.state.active;
     if (c) {
@@ -773,10 +773,11 @@ export function createDarkBladesVFX(renderer) {
       }
     }
 
-    // 5. Render all 3D gothic dark swords, impact X-slashes, and rising shadow embers in ONE batch!
+    // Draw depth-tested swords, then translucent arcane effects in one batch.
     for (const sw of bladesSys.swords) {
       if (sw.active) drawSword3D(sw, time);
     }
+    mesh.end();
     for (const imp of bladesSys.impacts) {
       if (imp.active) drawImpact(imp);
     }
@@ -784,7 +785,7 @@ export function createDarkBladesVFX(renderer) {
       if (em.active) drawEmber(em);
     }
 
-    if (cursor === 0) return;
+    if (cursor === 0) { gl.useProgram(renderer.program); return; }
 
     gl.useProgram(program);
     gl.uniformMatrix4fv(uVP, false, vp);
@@ -803,6 +804,8 @@ export function createDarkBladesVFX(renderer) {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
 
+    gl.disableVertexAttribArray(aPos);
+    gl.disableVertexAttribArray(aCol);
     if (renderer.program) gl.useProgram(renderer.program);
   }
 
