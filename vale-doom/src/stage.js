@@ -119,7 +119,7 @@ function buildClearing() {
 
 import { LANCE } from './energia-kit.js?v=energia-rastreio-v57';
 
-export function createStage(renderer, assets, cogumela, world, drawNexus, mageMotion, drawEnergy) {
+export function createStage(renderer, assets, getCogumela, world, drawNexus, mageMotion, drawEnergy) {
   const { gl, U, mesh, draw } = renderer;
   const baseEye = [0, 1.76, 5.3];
   const baseView = look(baseEye, [0, 1.02, 0]);
@@ -183,7 +183,7 @@ export function createStage(renderer, assets, cogumela, world, drawNexus, mageMo
     }
 
     const rigPose=applyHeroStaffClip(pose,time,action||menu.motion,progress,menu.preview,.52);
-    if(menu.preview==='cogumela')cogumela.draw(rigPose,time,action??'portrait',progress);
+    if(menu.preview==='cogumela')getCogumela()?.draw(rigPose,time,action??'portrait',progress,{motion:menu.motion,elapsed:time-menu.motionStarted});
     else if(menu.preview==='nexus')drawNexus(rigPose,time,action,progress,vp,eye);
     else mageMotion(rigPose,time,action,progress);
     return { action, progress, combo:pose.visualCombo, airborne:pose.gaitAir };

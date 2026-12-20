@@ -75,7 +75,7 @@ export function createCharacterMenu(onEquip, isAvailable = () => true) {
   function syncAvailability(){
     const enabled=isAvailable(selected);
     equip.disabled=!enabled;
-    equip.textContent=enabled ? (selected===current?'Continuar com ':'Jogar com ')+HEROES[selected].name : (selected==='energia'?'Carregando Maga de Energia…':'Nexus ainda indisponível');
+    equip.textContent=enabled ? (selected===current?'Continuar com ':'Jogar com ')+HEROES[selected].name : (selected==='energia'?'Carregando Maga de Energia…':selected==='cogumela'?'Carregando Cogumela…':'Nexus ainda indisponível');
   }
   let selected, current;
   let angle = 0;

@@ -39,9 +39,9 @@ import { createCombatSystem } from './combat.js?v=abismo116';
 import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } from './dark-blades.js?v=fenda-astral-v8';
 import { createUI } from './ui.js?v=vale171';
 import { createEnxerto } from './enxerto.js?v=abismo116';
-import { loadCogumela } from './cogumela.js?v=terra08';
-import { createStage, SHRINE } from './stage.js?v=abismo116';
-import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=fenda-astral-v8';
+import { loadCogumela } from './cogumela.js?v=cogumella3-clipes';
+import { createStage, SHRINE } from './stage.js?v=cogumella3-clipes';
+import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=cogumella3-clipes';
 import { ARENA_XP, REGIONS, getAllKilns, regionAt } from './overworld.js?v=pizza02';
 import { createClimateSystem } from './climate.js?v=pizza02';
 import { createEnemyAuraVFX } from './enemy-vfx.js?v=vale10';
@@ -50,6 +50,7 @@ import { createBiomeEnemyModels } from './biome-models.js?v=chefes2';
 import { createExplorerMap } from './explorer-map.js?v=abismo116';
 import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=abismo116';
 import { sfx } from './audio.js';
+import { createValeMusic } from './vale-music.mjs?v=elemental-realms-v1';
 import { loadValeWorld } from './vale-game-world.js?v=abismo116';
 
 
@@ -747,7 +748,7 @@ async function boot() {
       sfx.upgrade();
       ui.refreshBook();
       ui.notice(HEROES[hero].name + ' · ' + HEROES[hero].type, 1500);
-    }, hero => hero==='energia'?!!energyRig:hero !== 'nexus' || original.ready);
+    }, hero => hero==='energia'?!!energyRig:hero==='cogumela'?!!cogumela:hero !== 'nexus' || original.ready);
 
     function openCharacters() {
       if (menu.isOpen || explorer.open) return;
@@ -757,7 +758,7 @@ async function boot() {
       }
       sfx.unlock();
       clearInput();
-      if (!drawStage) drawStage = createStage(renderer, assets, cogumela, world, drawNexus, mageMotion, drawEnergy);
+      if (!drawStage) drawStage = createStage(renderer, assets, () => cogumela, world, drawNexus, mageMotion, drawEnergy);
       menu.open(progression.state.character);
       if(usingEnergy()&&!energyRig)prepareEnergy();
       if(usingNexus())tryEmbeddedNexus();
@@ -1048,7 +1049,16 @@ async function boot() {
       yawVel=0;
       if(cutAim)setCutAim(false);
     }
-    pauseInput=()=>{interruptInput();stopDoom();};
+    const explorationMusic=createValeMusic();
+    const syncMusic=()=>explorationMusic.setAllowed(!graphicsLost && !document.hidden && !sfx.muted && !doom.cast);
+    const unlockMusic=(event)=>{
+      if(!event.isTrusted || (event.type==='keydown' && event.repeat)) return;
+      syncMusic();
+      explorationMusic.gesture();
+    };
+    for(const name of ['pointerup','click','keydown']) document.addEventListener(name,unlockMusic);
+    pauseInput=()=>{interruptInput();stopDoom();explorationMusic.setAllowed(false);};
+    syncMusic();
     window.addEventListener('blur', interruptInput);
     window.addEventListener('pagehide', pauseInput);
     document.addEventListener('visibilitychange', ()=>{
@@ -1183,7 +1193,7 @@ async function boot() {
     let ft = 0,doomFrameMs=16.7;
 
     function frame(ms) {
-      if(graphicsLost || gl.isContextLost()){energyKit.hideVisuals();return;}
+      if(graphicsLost || gl.isContextLost()){explorationMusic.setAllowed(false);energyKit.hideVisuals();return;}
       const actualDt = last ? Math.max(0,(ms-last)/1000) : .016;
       const dt = Math.min(actualDt,.045);
       last = ms;
@@ -1198,6 +1208,7 @@ async function boot() {
       cutLabel.textContent=cutAim?'Trace a linha':cutCd>0?Math.ceil(cutCd)+' s':'';
       cutCd=Math.max(0,cutCd-dt);
       doom.step(dt,ms);
+      syncMusic();
       doomButton.hidden=!usingNexus();
       doomButton.disabled=nativeState!=='ready'||!!doom.cast||doom.cd>0;
       const doomText=doom.cast?'Ativo':doom.cd>0?Math.ceil(doom.cd)+' s':'';
@@ -1757,7 +1768,7 @@ async function boot() {
       // Telemetry hook for automated QA
       const fightTitan=enemySys.enemies.find(e=>e.alive&&e.farmGolem);
       window.__game = {
-        version: 'Clay Magic · Vale e DOOM 100', doomCamera:shot, painting, paintRegion:region, doom:doom.status, valeProps:world.propStats,forestPines:world.pineCount, cutAim,cutCd,cutReports,shake,brokenProps:world.cuttablePillars.brokenCount,fallenProps:world.cuttablePillars.fallenCount,groundScars:groundCuts.length,cutTravel:cutWave?{age:cutWave.age,depth:cutWave.depth}:null,horizonBursts:nexus.state.bursts?.length??0,renderedStaffClip:renderedPlayer.ninja?.clip??null, orbitingCount:[...nexus.state.orbiting].filter(e=>e.gravityHeld&&e.alive).length, portalRemaining:nexus.state.portal?.remaining??0, foldCaptured:nexus.state.fold?.captured.length??0,foldCd:nexus.state.cd.exile,foldPayload:nexus.state.fold?.captured.map(b=>b.kind??'bolt')??[], reflectedBolts:nexus.state.reflected.length, bushContacts:world.bushes.events,bushesMoving:world.bushes.active, titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
+        version: 'Clay Magic · Vale e DOOM 100', doomCamera:shot, painting, paintRegion:region, doom:doom.status, valeProps:world.propStats,forestPines:world.pineCount, cutAim,cutCd,cutReports,shake,brokenProps:world.cuttablePillars.brokenCount,fallenProps:world.cuttablePillars.fallenCount,groundScars:groundCuts.length,cutTravel:cutWave?{age:cutWave.age,depth:cutWave.depth}:null,horizonBursts:nexus.state.bursts?.length??0,renderedStaffClip:renderedPlayer.ninja?.clip??null,cogumelaModel:cogumela?.version??null, orbitingCount:[...nexus.state.orbiting].filter(e=>e.gravityHeld&&e.alive).length, portalRemaining:nexus.state.portal?.remaining??0, foldCaptured:nexus.state.fold?.captured.length??0,foldCd:nexus.state.cd.exile,foldPayload:nexus.state.fold?.captured.map(b=>b.kind??'bolt')??[], reflectedBolts:nexus.state.reflected.length, bushContacts:world.bushes.events,bushesMoving:world.bushes.active, titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
         wizardStatus,energyStatus,energyAction:energyKit.action?.id??null,energyClip:energyKit.action?.clip??null,
         energyCerco:energyKit.tracking,energyCombo:energyKit.action?.step??null,energyHits:energyKit.state.hits,energyLanceImpacts:energyKit.state.lanceHits,
         energyPhase:energyKit.state.phase,energyVisualFrames:energyKit.visualFrames,energyFieldAge:energyKit.fieldAge,energyLevel:energyKit.state.level,energyCasts:{...energyKit.state.casts},energyCd:{...energyKit.state.cd},
@@ -1807,7 +1818,7 @@ async function boot() {
         streamWizard();
         world.streamProps().catch(error=>console.warn('Cenário:',error));
         assets.streamBiomes().catch(error=>console.warn('Inimigos:',error));
-        loadCogumela(renderer).then(model=>{cogumela=model;}).catch(error=>console.warn('Cogumela:',error));
+        loadCogumela(renderer).then(model=>{cogumela=model;if(menu.isOpen&&menu.preview==='cogumela')menu.syncAvailability();}).catch(error=>console.warn('Cogumela:',error));
         if(!arenaPreview)ui.notice('Abra o Grimório para ver inventário, equipamento e feitiços.', 3600);
       }
 
