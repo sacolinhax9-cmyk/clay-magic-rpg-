@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#200b17">
+<title>DOOM • Laboratório Clay Magic</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#20101b;color:#fff5f6;font:16px system-ui,sans-serif}
+main{height:100%;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+header,footer{background:#200b17;padding:9px max(13px,env(safe-area-inset-right)) 9px max(13px,env(safe-area-inset-left));z-index:1}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font-size:clamp(.94rem,3.35vw,1.18rem);margin:.1em 0;letter-spacing:.045em}
+a{color:#fec6d4;font-size:.83rem;font-weight:650;text-align:right}
+canvas{display:block;width:100%;height:100%;touch-action:none;outline-offset:-3px}
+section{flex:1;min-height:0;position:relative}
+.hint{position:absolute;bottom:9px;left:10px;pointer-events:none;margin:0;color:#ffe2db;background:#210b18c9;border-radius:8px;padding:6px 9px;font-size:.75rem}
+footer{position:relative;padding-bottom:max(9px,env(safe-area-inset-bottom));display:flex;justify-content:center;align-items:center;gap:8px 12px;flex-wrap:wrap}
+.controls,.timeline{display:flex;gap:6px;align-items:center}
+button,summary{background:#401729;color:#fff4f6;border:1px solid #a04a63;border-radius:9px;padding:7px 10px;min-height:44px;font-size:.82rem;font-weight:670;cursor:pointer;line-height:1.15;display:inline-flex;align-items:center;justify-content:center}
+[hidden]{display:none!important}
+button[aria-pressed=true],#play{background:#ffb6c9;color:#25101b;border-color:#ffb6c9}
+button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid white}
+button:disabled{opacity:.63;cursor:default}
+details{position:relative}
+summary{list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:'⌃';margin-inline-start:5px}
+details[open] summary::after{content:'⌄'}
+.options{position:absolute;z-index:3;right:0;bottom:calc(100% + 8px);width:min(328px,88vw);padding:9px;background:#240d1cee;border:1px solid #9b5168;border-radius:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#time{accent-color:#fcb0c7;width:clamp(100px,22vw,290px);min-height:26px;margin:0}
+#status{color:#ffc3d3;font-size:.76rem;min-width:10em;text-align:center}
+@media(max-width:580px){.timeline{flex:1 0 100%;padding-inline:4px}#time{flex:1;min-width:65px}#status{min-width:9.8em}.controls{justify-content:center;flex-wrap:wrap}details{position:static}.options{right:max(12px,env(safe-area-inset-right));bottom:calc(100% + 5px)}button,summary{padding-inline:8px}}
+@media(max-width:350px){.controls{gap:4px}.controls>button,summary{padding-inline:6px}}
+@media(max-height:440px) and (orientation:landscape){header,footer{padding-block:5px}.hint{display:none}.options{grid-template-columns:repeat(3,minmax(0,1fr));width:min(520px,88vw)}}
+</style>
+<main>
+<header><h1>DOOM · Colapso Estelar</h1><a href="../">Singularidade anterior</a></header>
+<section><canvas id="view" tabindex="0" aria-label="Visor do DOOM. Use as setas para girar a câmera."></canvas><p class="hint">Arraste para girar a câmera</p></section>
+<footer>
+ <div class="controls">
+  <button id="play" disabled>Conjurar</button><button id="replay-impact" disabled>Rever final</button><button id="pause" disabled>Pausar</button>
+  <details><summary>Opções</summary><div class="options">
+   <button id="mute" aria-pressed="false">Silenciar trilha</button>
+   <button id="near" aria-pressed="false">Perto</button><button id="core" aria-pressed="false">Só núcleo</button>
+   <button id="next-frame" hidden>Avançar quadro</button><button id="compare-core" aria-pressed="false">Ver núcleo v72</button>
+   <button id="film" aria-pressed="true">Câmera de cinema</button><button id="compare-debris" aria-pressed="false">Desligar deformação</button><button id="shake" aria-pressed="false">Tremor</button><button id="reset">Resetar câmera</button><button id="quality" aria-pressed="false">Modo leve</button>
+  </div></details>
+ </div>
+ <div class="timeline"><input id="time" disabled aria-label="Ponto da animação" type="range" min="0" max="17.56" step="0.01" value="5.01"><span id="status" role="status">Vórtice ativo</span></div>
+</footer>
+</main>
+<audio id="soundtrack" src="./doom-trilha-v86.mp3" preload="auto"></audio>
+<script type="module" src="./doom.mjs?v=materia95"></script>
+</html>

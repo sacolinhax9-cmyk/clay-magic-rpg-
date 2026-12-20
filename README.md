@@ -1,3 +1,15 @@
+# Clay Magic · Vale em Quatro Partes
+
+[Jogar a versão atual](https://sacolinhax9-cmyk.github.io/clay-magic-rpg-/vale-doom/) · [Jogar a versão anterior](https://sacolinhax9-cmyk.github.io/clay-magic-rpg-/legacy.html)
+
+A pasta `vale-doom/` contém a versão atual: grimório 3D do laboratório, corrida da Maga, troca de personagens e controle de VFX. A Mesa de Escultura foi retirada. O Grimório reúne inventário, equipamentos, atributos e feitiços; a aba Artefatos está reservada.
+
+Para testar localmente, rode `python3 -m http.server 8080` na raiz e abra `http://localhost:8080/vale-doom/`.
+
+---
+
+A documentação abaixo descreve a versão anterior.
+
 # Clay Magic — Os Moldados (Beta 0.37 · Terra Viva)
 
 - **Ninja da Lua**: katana, combo com os dois clipes aprovados, Corte Traçado de cinco segundos e dash com cambalhota para frente.
