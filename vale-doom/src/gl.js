@@ -115,6 +115,14 @@ mat4 titanBone(float i){
   }
 }
 void main() {
+  if(uMeadowWind.x>2.5){
+    vec3 grass=aPos*vec3(.01,.004,.01);
+    float breeze=.011*sin(grass.x*.31+grass.z*.23-uMeadowWind.y*1.6)+.006*sin(grass.z*.53-uMeadowWind.y*2.2);
+    grass.xz+=vec2(breeze,breeze*.35)*aUV.y;
+    vW=grass; vN=vec3(0.,1.,0.);vLocal=grass;vColor=aColor;vUV=aUV;
+    gl_Position=uVP*vec4(grass,1.);
+    return;
+  }
   vec3 p = aPos;
   vec3 n = aNorm;
 
@@ -290,6 +298,20 @@ void main() {
     if((uAbismoGround.w>0.&&d2<r2)||(uAbismoGround.w<0.&&d2>=r2))discard;
   }
 
+  if(uMeadowWind.x>2.5){
+    float d=length(uEye-vW);
+    float edge=(1.-smoothstep(.02,.13,min(vUV.x,1.-vUV.x)))*smoothstep(.10,.54,vUV.y);
+    float crease=(1.-smoothstep(.019,.13,abs(vUV.x-.43)))*smoothstep(.10,.54,vUV.y);
+    float bevel=smoothstep(.12,.49,vUV.x)*(1.-smoothstep(.58,.9,vUV.x));
+    float art=1.-smoothstep(9.,44.,d);
+    vec3 c=mix(vColor*vec3(.83,.89,.87),vColor*vec3(1.19,1.12,1.10),bevel*.72);
+    c=mix(c,vec3(.10,.165,.096),art*(edge*.50+crease*.18));
+    c*=mix(vec3(.83,.96,1.01),vec3(1.10,1.06,.84),uClareiraSun);
+    c=mix(c,uFogColor,smoothstep(28.,166.,d)*.70);
+    c=mix(c,c*vec3(.64,.29,.42)+vec3(.075,.009,.025),uDoomNight);
+    gl_FragColor=vec4(c,1.);
+    return;
+  }
   if (uMageLegClip.y > .5 && vW.y > uMageLegClip.x) discard;
   highp float cutDistance = dot(uClayCut.xyz, vW - uClayCutOffset) + uClayCut.w;
   if(cutDistance < 0.) discard;
@@ -601,6 +623,16 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
     return m;
   }
 
+  function grassMesh(buffer,indices,distant){
+    const p=gl.createBuffer(),i=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,p);
+    gl.bufferData(gl.ARRAY_BUFFER,buffer,gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,i);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
+    const far=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,far);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,distant,gl.STATIC_DRAW);
+    return {p,i,far,farCount:distant.length,grass:true,count:indices.length};
+  }
+
   let lastFinish = 0, lastValeSurface = false;
   let lastMageLegClip = null, lastTitanSkin=false;
   let cutShift=null;
@@ -620,6 +652,16 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
     try{return run();}finally{modelTransform=previous;}
   }
   function draw(m, matrix, opts = {}) {
+    if(m.grass){
+      gl.bindBuffer(gl.ARRAY_BUFFER,m.p);
+      gl.enableVertexAttribArray(A.aPos);gl.vertexAttribPointer(A.aPos,3,gl.SHORT,false,12,0);
+      gl.disableVertexAttribArray(A.aNorm);gl.vertexAttrib3f(A.aNorm,0,1,0);
+      gl.enableVertexAttribArray(A.aColor);gl.vertexAttribPointer(A.aColor,3,gl.UNSIGNED_BYTE,true,12,6);
+      gl.enableVertexAttribArray(A.aUV);gl.vertexAttribPointer(A.aUV,2,gl.UNSIGNED_BYTE,true,12,9);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,opts.grassFar?m.far:m.i);
+      gl.drawElements(gl.TRIANGLES,opts.grassFar?m.farCount:m.count,gl.UNSIGNED_SHORT,0);
+      return;
+    }
     if(modelTransform)matrix=mul(modelTransform,matrix);
     if (cutShift) {
       matrix=Float32Array.from(matrix);
@@ -739,7 +781,7 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
     setPlane(U.uScenerySideB,sideB,true);
     gl.uniform4f(U.uSceneryCut,range[0],range[1],Math.min(1,Math.max(0,strength)),Math.min(.65,Math.max(.012,width)));
   }
-  return { gl, U, mesh, draw, withModelTransform, clayHalf, beginSceneryCut, endSceneryCut, resize, program: prog };
+  return { gl, U, mesh, grassMesh, draw, withModelTransform, clayHalf, beginSceneryCut, endSceneryCut, resize, program: prog };
 }
 
 export const blank = () => ({ p: [], n: [], c: [], uv: [] });

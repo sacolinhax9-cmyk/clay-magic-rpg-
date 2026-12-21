@@ -1,5 +1,5 @@
-import {clayCrown,clayWood} from './bosque-massinha.mjs?v=bosque-massinha1';
-import {vertex} from './gl.js?v=bosque-massinha1';
+import {clayCrown,clayWood} from './bosque-massinha.mjs?v=campo-permanente1';
+import {vertex} from './gl.js?v=campo-permanente1';
 import {createRng} from './math.js';
 const {sin,cos}=Math,TAU=2*Math.PI;
 const mul=(a,k)=>a.map(v=>v*k),mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);

@@ -1,21 +1,22 @@
-import {worldBounds} from './camera-culling.mjs?v=bosque-massinha1';
+import {prepareWholeWoodland,drawWoodland} from './bosque-campo.mjs?v=campo-permanente1';
+import {worldBounds} from './camera-culling.mjs?v=campo-permanente1';
 import {excavationDelta,excavationSites} from './abismo-ground.mjs';
 import {craterDelta} from './abismo-world.mjs?v=116';
 import {ARENAS,buildArena} from './boss-arenas.mjs?v=v99-live';
 import {buildMeadowFlowers} from './clay-meadow.mjs?v=clareira-viva';
-import {createGrassFootprints,footprint} from './grass-footprints.mjs?v=bosque-massinha1';
+import {createGrassFootprints,footprint} from './grass-footprints.mjs?v=campo-permanente1';
 import {ROCK_FOOTPRINTS} from './rock-footprints-data.mjs?v=campo-sem-vaos';
-import {createClareiraViva} from './clareira-viva.mjs?v=bosque-massinha1';
+import {createClareiraViva} from './clareira-viva.mjs?v=campo-permanente1';
 import {valeCoast} from './vale-sectors.mjs?v=so-mapa96';
 import {makeSnowHut} from './vale-hut.mjs?v=pizza02';
-import {terracotta} from './terracotta.js?v=bosque-massinha1';
+import {terracotta} from './terracotta.js?v=campo-permanente1';
 import { blank, crystal, discRing, ellipsoid, vertex } from './gl.js';
 import { createCuttablePillars } from './cuttable-pillars.js?v=abismo116';
 import { identity, mat } from './math.js';
-import { valeGrade, valePaint, valeReserved, valeRoadDistance, VALE_AREAS, VALE_ROADS, SNOW_TERRACES, VALE_START, VALE_LAKE, TERRAIN_DIVS, valeLakeRadius,valeSetpieceReserved, woodlandFieldMask } from './vale-layout.js?v=bosque-massinha1';
-import {valeDressing} from './vale-dressing.js?v=bosque-massinha1';
-import {makeValeForest,woodlandPine} from './vale-forest.js?v=bosque-massinha1';
-import {valeScenicSites} from './vale-scenography.js?v=bosque-massinha1';
+import { valeGrade, valePaint, valeReserved, valeRoadDistance, VALE_AREAS, VALE_ROADS, SNOW_TERRACES, VALE_START, VALE_LAKE, TERRAIN_DIVS, valeLakeRadius,valeSetpieceReserved, woodlandFieldMask } from './vale-layout.js?v=campo-permanente1';
+import {valeDressing} from './vale-dressing.js?v=campo-permanente1';
+import {makeValeForest,woodlandPine} from './vale-forest.js?v=campo-permanente1';
+import {valeScenicSites} from './vale-scenography.js?v=campo-permanente1';
 import { placeValeProps } from './vale-placement.js?v=pizza02';
 import { loadImageTexture } from './glb.js';
 
@@ -48,6 +49,7 @@ export function valeColor(x,y,z){
   return valePaint(x,z,palette[k].map((c,i)=>Math.min(1,(c+(palette[k+1][i]-c)*(band-k))*v/255)));
 }
 const DIST={tree:93,pine:93,twisted:86,dead:83,bush:49,rock:63,pebble:19,path:24,grass:17,flower:21,petal:17,mushroom:21,plant:19};
+const woodlandTreeKind=new Set(['pine','tree','twisted','dead']);
 const SOLID={tree:.085,pine:.09,twisted:.10,dead:.10,rock:.31};
 const DIR='./assets/vale/';
 const PIGMENT={Leaves_NormalTree:[.57,.77,.28],Leaves_TwistedTree:[.94,.34,.29],Leaves_Pine:[.22,.60,.41],Bark_NormalTree:[.69,.38,.25],Bark_DeadTree:[.70,.48,.34],Bark_TwistedTree:[.60,.31,.21],Rocks:[.64,.60,.65],PathRocks:[.75,.61,.51],Grass:[.56,.73,.25]};
@@ -143,7 +145,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
   async function loadProp(asset){
     // Both procedural and scattered pines share the carved crown. Their
     // transforms and interaction IDs are kept; old cone meshes are not loaded.
-    if(['pine','tree','twisted','dead'].includes(asset.kind)){
+    if(woodlandTreeKind.has(asset.kind)){
       const variant=Math.max(0,Number(asset.name.split('_').at(-1))-1)||0;
       const data=blank();data.scenery=true;
       woodlandPine(data,0,0,0,[7.08,7.14,7.16,10,8.49][variant]??7.2,variant*1.17,variant+({pine:0,tree:1,twisted:2,dead:3}[asset.kind]),()=>0,1);
@@ -181,6 +183,9 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     }
   }}
   if(stream){
+    for(let i=jobs.length-1;i>=0;i--)if(woodlandTreeKind.has(jobs[i].kind)){
+      await loadProp(jobs.splice(i,1)[0]);
+    }
     // Wait until the render loop is live before requesting optional scenery.
     // The first jobs are the actual meshes closest to the entry point.
     const start=()=>Promise.all(Array.from({length:4},worker)).then(()=>{
@@ -190,8 +195,8 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
   }
   await Promise.all(Array.from({length:6},worker));
   return makeWorld(()=>Promise.resolve());
-  function makeWorld(streamProps){
-  const buckets=new Map();
+  async function makeWorld(streamProps){
+  const buckets=new Map(), permanentTrees=placements.filter(q=>woodlandTreeKind.has(q.m.kind));
   const cuttablePillars=createCuttablePillars(renderer,valeGround);
   const forestRanges=new Map();
   const forestChunks=forest.chunks.map(q=>{
@@ -418,7 +423,11 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
 
   let flowers=null,solarFlowers=null;
   const mobile=!!globalThis.matchMedia?.('(pointer:coarse), (max-width:800px)')?.matches;
-  const drawGrass=createClareiraViva(renderer,valeGrade,{mobile,shade:(x,z)=>1-forest.canopyShade(x,z),terrainDivs:TERRAIN_DIVS,...grassFootprints});
+  const fieldShade=(x,z)=>1-forest.canopyShade(x,z);
+  const field=renderer.grassMesh?await prepareWholeWoodland(renderer,grassFootprints,TERRAIN_DIVS,fieldShade,stage):null;
+  const drawGrass=field
+    ? (_x,_z,_view,time,draw,box)=>drawWoodland(renderer,field,time,draw,box,[_x,_z])
+    : createClareiraViva(renderer,valeGrade,{mobile,shade:fieldShade,terrainDivs:TERRAIN_DIVS,...grassFootprints});
   function draw(x,z,frustum=null,time=0){
     const view=(wx,wz,pad)=>{
       if(frustum?.sphere)return frustum.sphere(wx,valeGround(wx,wz)+pad*.36,wz,pad*1.45);
@@ -464,15 +473,15 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
       if(scars.length)setFloorMasks(zones(core.x,core.z,40));
       if(blooms)renderer.draw(blooms,identity,{glow:.028});
     }
-    drawGrass(x,z,frustum?.box?()=>true:view,time,(px,pz,mesh)=>{
+    drawGrass(x,z,frustum?.box?()=>true:view,time,(px,pz,mesh,grassFar)=>{
       if(scars.length)setFloorMasks(zones(px,pz,17));
-      renderer.draw(mesh,identity,{glow:.024});
+      renderer.draw(mesh,identity,{glow:.024,grassFar});
     },frustum?.box);
     if(scars.length)setFloorMasks([]);
     for(const m of landmarks){const v=cuttablePillars.gravityPose(m.cutId)??m;if((v.pose||(view(v.x,v.z,13)&&boxVisible(m.bounds)))&&Math.hypot(x-v.x,z-v.z)<(m.range??56))cuttablePillars.gravityDraw(m.cutId,m.mesh,identity,{});}
     for(const q of forestChunks){
       const dx=q.x-x,dz=q.z-z,dist=Math.hypot(dx,dz);
-      if(dist>=q.range||!boxVisible(q.bounds)||(!frustum?.box&&(!view(q.x,q.z,29)||(dist>=36&&dx*fx+dz*fz<=-.38*dist))))continue;
+      if((q.kind!=='canopy'&&dist>=q.range)||!boxVisible(q.bounds)||(!frustum?.box&&(!view(q.x,q.z,29)||(dist>=36&&dx*fx+dz*fz<=-.38*dist))))continue;
       if(q.ranges.length){
         const missing=q.ranges.filter(o=>cuttablePillars.active(o.id));
         const signature=missing.map(o=>o.id).join(',');
@@ -487,12 +496,19 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     }
     const cx=Math.floor(x/32),cz=Math.floor(z/32), visible=[];
     for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++)for(const q of buckets.get((cx+i)+':'+(cz+j))??[]){
-      const v=cuttablePillars.gravityPose(q.cutId);if(v)continue;
+      const v=cuttablePillars.gravityPose(q.cutId);if(v||woodlandTreeKind.has(q.m.kind))continue;
       const dx=q.x-x,dz=q.z-z,len=Math.hypot(dx,dz);
       if(len>DIST[q.m.kind])continue;
       if(frustum?.sphere?!frustum.sphere(q.x,q.y+q.h*.45,q.z,Math.max(.9,q.h*1.45)):
         (!view(q.x,q.z,Math.max(3.2,q.h))||(len>16&&dx*fx+dz*fz<-.22*len)))continue;
       visible.push([q,len]);
+    }
+    for(const q of permanentTrees){
+      if(cuttablePillars.gravityPose(q.cutId))continue;
+      const r=Math.max(3,q.h*7);
+      if(frustum?.sphere?!frustum.sphere(q.x,q.y+q.h*4,q.z,r):!view(q.x,q.z,r))continue;
+      if(cuttablePillars.split(q.cutId))continue;
+      for(const part of model.get(q.m.name)??[])cuttablePillars.gravityDraw(q.cutId,part.mesh,q.mtx,part.opts);
     }
     for(const q of gravityPlacements){
       const v=cuttablePillars.gravityPose(q.cutId);
