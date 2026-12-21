@@ -1,7 +1,7 @@
 // The sky is a single triangle behind the playable scene. No post-process buffers.
 const palettes={
- core:[1.39,.68,.81,.85], woods:[1.32,.53,.80,.76], ridge:[1.33,.87,.71,.72],
- ruins:[1.34,.72,.65,.91],arena:[1.3,.86,.69,.66],desert:[1.32,.78,.66,.84],
+ core:[1.39,.68,.81,.85], woods:[1.32,.59,.77,.80], ridge:[1.33,.72,.77,.83],
+ ruins:[1.34,.72,.65,.91],arena:[1.3,.72,.76,.79],desert:[1.32,.78,.66,.84],
  porcelain:[1.37,.66,.82,.97],furnace:[1.19,.78,.46,.53],swamp:[1.36,.48,.76,.73],abyss:[1.24,.52,.44,.76]
 }
 export function createInk({gl,U,program},button,lab=false){
@@ -87,11 +87,11 @@ export function createInk({gl,U,program},button,lab=false){
  const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW)
  const basis=new Float32Array(9)
- return (id,dt,view,projection,paint=null,time=0,doom=0)=>{
+ return (id,dt,view,projection,paint=null,time=0,doom=0,customSky=false)=>{
   const target=palettes[id]||palettes.core
   const r=1-Math.exp(-dt*3)
   atmo=atmo?atmo.map((v,i)=>v+(target[i]-v)*r):target.slice()
-  if((mode||paint)&&doom<.36){
+  if(!customSky&&(mode||paint)&&doom<.36){
    gl.useProgram(sky);gl.disable(gl.DEPTH_TEST)
    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0)
    // Invert perspective and rotate camera rays into world space, ignoring translation.

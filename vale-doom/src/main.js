@@ -1,16 +1,19 @@
+import {createCameraCulling} from './camera-culling.mjs?v=bosque-final';
+import {setupClareiraSky,clearingSun} from './clareira-solar.mjs?v=solar1';
 import {createAbismoFX} from './abismo-fx.mjs?v=116';
-import {paintProfile,mixProfile,paintMaterial} from './vale-paint.mjs?v=paint01';
+import {paintProfile,mixProfile,paintMaterial} from './vale-paint.mjs?v=bosque-final';
 import {createDoomCast} from './doom-cast.mjs?v=vale-doom100';
 import {createDoomVisual} from './doom-visual.mjs?v=vale-doom100';
 import {LIFT} from './doom-physics.mjs?v=vale-doom100';
 import {createValeDoomCamera} from './vale-doom-camera.mjs?v=vale100';
-import {loadEnergyRig} from './energia-rig.js?v=grimorio170';
+import {loadEnergyRig} from './energia-rig.js?v=trio1';
+import {loadNewHero} from './herois-rig.mjs?v=trio1';
 import {createEnergyKit,createEnergyFX,ENERGY_SKILLS} from './energia-kit.js?v=energia-rastreio-v57';
 import {createIntent,GRACE} from './combat-input.js';
 import {loadWizard} from './mage2.js?v=ritmo-original';
-import {createInk} from './ink.js?v=paint01';
+import {createInk} from './ink.js?v=bosque-final';
 import {ambientLayer,valeAtmosphere} from './vale-air.js?v=vale171';
-import { VALE_START, VALE_AREAS } from './vale-layout.js?v=pizza02';
+import { VALE_START, VALE_AREAS } from './vale-layout.js?v=bosque-final';
 import { stepValeGround } from './vale-movement.js';
 import {limitCutStroke,screenCut,launchCut,advanceCut,cutSection,propCutWindow,planeNear,CUT_SECONDS,LINE_CUT_COOLDOWN,LINE_CUT_BOSS_DAMAGE} from './ninja-line-cut.js?v=corte58';
 import {applyHeroStaffClip} from './hero-staff-transfer.js?v=ritmo-original';
@@ -26,7 +29,7 @@ import { createNexusKitFX } from './nexus-kit-vfx.js?v=abismo116';
 import { createOriginalNexus } from './nexus-original.js?v=doom-v62';
 import { createNexusCombo } from './nexus-combo.js';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective, smooth } from './math.js';
-import { createRenderer } from './gl.js?v=abismo116';
+import { createRenderer } from './gl.js?v=bosque-final';
 import {loadAllAssets} from './glb.js?v=vale171';
 import { ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, FRAGMENT_DEFS } from './world.js?v=vale171';
 import { createProgression } from './progression.js?v=grimorio170';
@@ -40,7 +43,7 @@ import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } fr
 import { createUI } from './ui.js?v=vale171';
 import { createEnxerto } from './enxerto.js?v=abismo116';
 import { loadCogumela } from './cogumela.js?v=cogumella3-clipes';
-import { createStage, SHRINE } from './stage.js?v=cogumella3-clipes';
+import { createStage, SHRINE } from './stage.js?v=trio1';
 import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=cogumella3-clipes';
 import { ARENA_XP, REGIONS, getAllKilns, regionAt } from './overworld.js?v=pizza02';
 import { createClimateSystem } from './climate.js?v=pizza02';
@@ -51,12 +54,13 @@ import { createExplorerMap } from './explorer-map.js?v=abismo116';
 import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=abismo116';
 import { sfx } from './audio.js';
 import { createValeMusic } from './vale-music.mjs?v=elemental-realms-v1';
-import { loadValeWorld } from './vale-game-world.js?v=abismo116';
+import { loadValeWorld } from './vale-game-world.js?v=bosque-final';
 
 
 const $ = (id) => document.getElementById(id);
 // Start the published beta in the original clearing. Deep links are optional.
 const previewParams=new URLSearchParams(location.search);
+const visualSolar=previewParams.get('visual')==='clareira';
 const desertPreview=previewParams.get('campo')==='deserto';
 const ruinsPreview=previewParams.get('campo')==='ruinas';
 const arenaPreview = !ruinsPreview&&previewParams.get('arena')==='1'&&!previewParams.has('explorar');
@@ -83,12 +87,23 @@ async function boot() {
     setStage('Iniciando motor WebGL de argila…');
     const renderer = createRenderer(canvas,{onContextLost:showGraphicsRecovery});
     const { gl, U } = renderer;
+    renderer.solarPreview=visualSolar;
+    let skySun=null;
+    if(visualSolar){try{skySun=setupClareiraSky(renderer)}catch(e){console.warn("Céu solar indisponível",e)}}
     const ink=createInk(renderer,$("art-mode"),true);
     let painting=true, currentPaint=null;
     $('paint-toggle').onclick=()=>{
       painting=!painting; $('paint-toggle').textContent=painting?'Comparar original':'Ver Vale Pintado';
       $('paint-toggle').setAttribute('aria-pressed',String(!painting));
     };
+    if(visualSolar){
+      const toggle=$('solar-toggle');toggle.hidden=false;
+      toggle.onclick=()=>{
+        renderer.solarPreview=!renderer.solarPreview;
+        toggle.textContent=renderer.solarPreview?'Ver visual atual':'Ver clareira solar';
+        toggle.setAttribute('aria-pressed',String(renderer.solarPreview));
+      };
+    }
     const ambient=ambientLayer(renderer,H,$('vale-vfx'),$('hud-vale-vfx'));
 
     setStage('Montando o Vale de Argila…');
@@ -101,13 +116,20 @@ async function boot() {
     if(previewParams.get('doom')==='1')progression.state.character='nexus';
     if(previewParams.get('energia')==='1'&&!previewParams.has('nexus'))progression.state.character='energia';
     if(previewParams.get('nexus')==='1')progression.state.character='nexus';
-    // The original lightweight mesh keeps the game playable while the optional 12 MB rig downloads.
+    // Stream replacement skins without delaying terrain or gameplay boot.
     const assets=await loadAllAssets(renderer,setStage,{streamBiomes:true});
     if(graphicsLost)return;
     let wizardStatus='pending';
     function streamWizard(){
       wizardStatus='loading';
-      loadWizard(renderer,{signal:AbortSignal.timeout(25000)}).then(wizard=>{
+      loadNewHero(renderer,'mage').then(hero=>{
+        const draw=(p,time,action,progress,a)=>hero.draw(p,time,action,progress,{...a,portrait:!!p.heroPortrait});
+        draw.texture=hero.texture;draw.version=hero.version;
+        return draw;
+      }).catch(error=>{
+        console.warn('Mago 3.0 indisponível; usando o Mago 2.0.',error);
+        return loadWizard(renderer,{signal:AbortSignal.timeout(25000)});
+      }).then(wizard=>{
         assets.wizard=wizard;
         wizardStatus='ready';
       }).catch(error=>{
@@ -134,7 +156,7 @@ async function boot() {
       });
       return energyLoading;
     }
-    const drawEnergy=(p,a)=>energyRig?.draw(p,a);
+    const drawEnergy=(p,a,t,portrait=false)=>energyRig?.draw(p,a,t,portrait);
 
     // Keep procedural biome models only as fallback if any sculpted Blender GLB fails to load
     const fallbackModels = createBiomeEnemyModels(renderer, assets);
@@ -171,7 +193,7 @@ async function boot() {
     function armPurchasedCut(){
       if(!progression.state.lineCutEquipped || ui.isModalOpen || menu.isOpen || explorer.open) return;
       if(cutAim){setCutAim(false);return;}
-      if(cutCd>0 || action || combat.state.ultimate || usingNexus()&&!original.ready)return;
+      if(cutCd>0 || action || combat.state.ultimate || usingNexus()&&!nexusReady())return;
       if(freeLook)setFreeLook(false);
       intent.clear(); nexusCombo.reset();
       zoomPointers.clear();drag=null;pinch=null;yawVel=0;
@@ -303,6 +325,8 @@ async function boot() {
       $('nexus-world-status').textContent=message;
     }
     const original = createOriginalNexus(renderer, assets, nexusMessage);
+    let nexusNew=null;
+    const nexusReady=()=>!!nexusNew||original.ready;
 
     let drawStage = null;
     let action = null;
@@ -385,6 +409,7 @@ async function boot() {
       try{ arenaTitan=await loadArenaTitan(renderer);titanStatus='ready'; }
       catch(error){ titanStatus='error';console.warn('Titã da arena:',error); }
     }
+    let woodlandAir=0;
     let curFog = [0.72, 0.81, 0.69];
     let curSky = [0.72, 0.81, 0.69];
     function fastTravelTo(kiln) {
@@ -721,7 +746,7 @@ async function boot() {
     function jump() {
       if(usingEnergy()&&energyKit.movementLocked)return;
       sfx.unlock();
-      if (combat.state.ultimate || ui.isModalOpen || menu.isOpen || (usingNexus()&&(!original.ready))) return;
+      if (combat.state.ultimate || ui.isModalOpen || menu.isOpen || (usingNexus()&&(!nexusReady()))) return;
       if (!player.gaitAir && player.vy <= 0.05) {
         // Capture the grounded pose before marking the jump as active.
         player.takeoffFrom=takeoffSource(player);
@@ -741,14 +766,14 @@ async function boot() {
       if (!hero || hero === progression.state.character) return;
       progression.state.character = hero;
       energyKit.reset();
-      document.body.toggleAttribute('data-nexus-blocked',hero==='nexus'&&!original.ready);
+      document.body.toggleAttribute('data-nexus-blocked',hero==='nexus'&&!nexusReady());
       progression.save();
       action = null;
       intent.clear(); nexusCombo.reset();
       sfx.upgrade();
       ui.refreshBook();
       ui.notice(HEROES[hero].name + ' · ' + HEROES[hero].type, 1500);
-    }, hero => hero==='energia'?!!energyRig:hero==='cogumela'?!!cogumela:hero !== 'nexus' || original.ready);
+    }, hero => hero==='energia'?!!energyRig:hero==='cogumela'?!!cogumela:hero !== 'nexus' || nexusReady());
 
     function openCharacters() {
       if (menu.isOpen || explorer.open) return;
@@ -780,11 +805,20 @@ async function boot() {
     const webAsset=nexusWeb ? JSON.parse(nexusWeb.textContent) : null;
     const mobileNexus=(nexusWeb??nexusChunks[0])?.dataset.profile==='mobile';
     const nexusLabel=mobileNexus?'Nexus da edição leve':'Nexus original 4K';
-    let nativeState=(webAsset||nexusChunks.length)?'idle':'missing';
-    nexusMessage((webAsset||nexusChunks.length)?nexusLabel+' incluído no jogo.':'Nexus original não incluído. Abra a edição completa do jogo.');
+    let nativeState='idle';
+    nexusMessage('Nexus 3.0 incluído no jogo.');
     async function tryEmbeddedNexus(){
       if(nativeState!=='idle')return;
       nativeState='loading';
+      nexusMessage('Carregando Nexus 3.0…');
+      try{
+        nexusNew=await loadNewHero(renderer,'nexus');
+        nativeState='ready';
+        nexusMessage('Nexus 3.0');
+        if(menu.isOpen)menu.syncAvailability();
+        document.body.removeAttribute('data-nexus-blocked');
+        return;
+      }catch(error){console.warn('Nexus 3.0 indisponível; tentando a edição anterior.',error);}
       const pendingLOD=original.prepareLOD();
       try{
         nexusMessage('Carregando '+nexusLabel+'…');
@@ -822,13 +856,14 @@ async function boot() {
         nexusMessage(nexusLabel+' indisponível: '+String(e.message||e));
       }
       if(menu.isOpen)menu.syncAvailability();
-      document.body.toggleAttribute('data-nexus-blocked',usingNexus()&&!original.ready);
+      document.body.toggleAttribute('data-nexus-blocked',usingNexus()&&!nexusReady());
     }
     if(usingNexus()){
       document.body.setAttribute('data-nexus-blocked','');
       tryEmbeddedNexus();
     }
     function drawNexus(p,t,id,phase,vp,eye){
+      if(nexusNew){nexusNew.draw(p,t,id,phase,{portrait:!!p.heroPortrait});gl.bindTexture(gl.TEXTURE_2D,assets.mageTex);return true;}
       return original.draw(p,t,id,phase,vp,eye,!!doom?.cast||mobileFx||doomFrameMs>31);
     }
 
@@ -881,7 +916,7 @@ async function boot() {
         if(started)ui.flashSkill(id);
         return;
       }
-      if(usingNexus()&&(!original.ready||(id==='ultimate'&&doom.cast)))return;
+      if(usingNexus()&&(!nexusReady()||(id==='ultimate'&&doom.cast)))return;
       if (ui.isModalOpen || menu.isOpen) return;
 
       if(id==='melee'&&!contact){
@@ -1232,7 +1267,7 @@ async function boot() {
 
       const derived = progression.getDerivedStats();
 
-      if (!ui.isModalOpen && !explorer.open && (!isNexus || original.ready)) {
+      if (!ui.isModalOpen && !explorer.open && (!isNexus || nexusReady())) {
         if(isNexus)nexusCombo.update(dt);
         energyKit.update(dt,player,derived,isEnergy&&!!energyRig);
         // Player movement
@@ -1461,6 +1496,7 @@ async function boot() {
       // Smooth per-biome sky & fog atmosphere blending
       const region=regionAt(player.x,player.z).id;
       const atmoBlend = 1 - Math.exp(-dt * 2.4);
+      woodlandAir=mix(woodlandAir,['core','woods','ridge','arena'].includes(region)?1:0,atmoBlend);
       currentPaint=mixProfile(currentPaint,paintProfile(region),atmoBlend);
       const targetAtmo=painting?{fog:currentPaint[1],sky:currentPaint[0]}:valeAtmosphere(region);
       for (let c = 0; c < 3; c++) {
@@ -1473,14 +1509,18 @@ async function boot() {
       const ash=smooth(.6,2.4,dq?.age??0);
       const dome=[mix(.43,.23,ash),mix(.012,.027,ash),mix(.051,.071,ash)];
       const sky=curSky.map((v,i)=>mix(v,dome[i],doomTint));
-      const fog=curFog.map((v,i)=>mix(v,dome[i],doomTint*.84));
+      const solar=renderer.solarPreview?clearingSun(player.x,player.z):0;
+      const fog=curFog.map((v,i)=>mix(mix(v,[.72,.85,.94][i],solar*.80),dome[i],doomTint*.84));
       gl.clearColor(...sky, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      renderer.artMode=ink(region,dt,view,projection,painting?currentPaint:null,time,doomTint);
+      renderer.artMode=ink(region,dt,view,projection,painting?currentPaint:null,time,doomTint,!!skySun&&solar>=.995);
+      skySun?.(view,projection,time,solar,doomTint,dome);
+      gl.uniform1f(U.uClareiraSun,solar*(1-doomTint));
       gl.enable(gl.DEPTH_TEST);
       gl.uniformMatrix4fv(U.uVP, false, vp);
       gl.uniform3fv(U.uEye, eye);
       gl.uniform3fv(U.uFogColor, fog);
+      gl.uniform1f(U.uWoodlandAir,woodlandAir*(1-doomTint));
       gl.uniform1f(U.uDoomNight,doomTint);
       renderer.painted=painting;
       paintMaterial(renderer,painting?currentPaint:null,time,player,ambient.enabled);
@@ -1508,9 +1548,8 @@ async function boot() {
       // never displays a fake slit while the spell passes through its bounds.
       world.overworld.setViewDir?.(camFwdX, camFwdZ);
       const focusDoom=!!dcast&&doomFrameMs>25;
-      const forwardX=camX+doomLookX-eye[0],forwardZ=camZ+doomLookZ-eye[2];
-      const forwardNorm=Math.hypot(forwardX,forwardZ)||1;
-      world.overworld.draw(camX,camZ,focusDoom?{x:eye[0],z:eye[2],fx:forwardX/forwardNorm,fz:forwardZ/forwardNorm,tan:.59*canvas.width/canvas.height+.33}:null,time);
+      const shotCulling=createCameraCulling(vp);
+      world.overworld.draw(camX,camZ,{...shotCulling,heavyDoom:focusDoom},time);
       ambient.draw(regionAt(player.x,player.z).id,player.x,player.z,time,world.campfire,painting);
       gl.bindTexture(gl.TEXTURE_2D, assets.mageTex);
       world.cuttablePillars.draw(time,isVisibleXZ,'debris');
@@ -1536,7 +1575,9 @@ async function boot() {
       const visibleEnemies = [];
       for (const e of enemySys.enemies) {
         if ((!e.alive && !e.dying)||doom.hides(e)) continue;
-        if (!isVisibleXZ(e.x, e.z, e.isBoss ? 72 : 52, e.isBoss ? 14 : 9)) continue;
+        if (Math.hypot(e.x-camX,e.z-camZ)>(e.isBoss?72:52))continue;
+        const radius=e.isBoss?15:4;
+        if(!shotCulling.sphere(e.x,(e.y??H(e.x,e.z))+(e.gravityLift??0)+radius*.60,e.z,radius))continue;
         visibleEnemies.push(e);
         const sr = (e.isBoss ? 1.58 : 0.65) * (e.dying ? 1 + (1 - e.deathTimer / 0.56) * 0.4 : 1);
         const ey = H(e.x, e.z);
@@ -1616,7 +1657,7 @@ async function boot() {
       const staffAction=action?.id;
       const renderedPlayer=applyHeroStaffClip(player,time,staffAction,poseProgress,progression.state.character);
       if (isEnergy&&energyRig) {
-        drawEnergy(player,energyKit.action);
+        drawEnergy(player,energyKit.action,time);
         gl.bindTexture(gl.TEXTURE_2D,assets.mageTex);
       } else if (isNexus) {
         drawNexus(renderedPlayer,time,action?.id,poseProgress,vp,eye);
@@ -1784,7 +1825,7 @@ async function boot() {
         gardenBlooms:blooms.count,gardenCaptures:blooms.groups,
         spellVfxVertices: trails.vertices,
         gait: player.gaitAir ? 'air' : player.land>0 ? 'landing' : player.moving<.08 ? 'idle' : player.gaitRun>.5 ? 'run' : 'walk',
-        phase: player.phase, importedGaitPhase: player.importedGaitPhase, preview: null, nexusLOD:original.lodReady, originalNexus: original.ready&&!mobileNexus, optimizedNexus: original.ready&&mobileNexus, nexusStatus:nativeState, density:nexus.state.density,
+        phase: player.phase, importedGaitPhase: player.importedGaitPhase, preview: null, nexusLOD:original.lodReady, originalNexus: original.ready&&!mobileNexus, optimizedNexus: original.ready&&mobileNexus, nexusStatus:nativeState, heroModelVersions:{mage:assets.wizard?.version??'anterior',energia:energyRig?.version??null,nexus:nexusNew?.version??(original.ready?'anterior':null)}, density:nexus.state.density,
         character: progression.state.character,
         impulse: graft.state.energy,
         reboteCharges: graft.state.reboteCharges,

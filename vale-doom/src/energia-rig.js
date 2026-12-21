@@ -1,5 +1,6 @@
 import { mat, mul, clamp, smooth } from './math.js';
 import { blank, triCols } from './gl.js';
+import { loadNewHero } from './herois-rig.mjs?v=trio1';
 
 const I=mat(), NEUTRAL_R=[0,0,0,1],ZERO=[0,0,0],ONE=[1,1,1];
 const A=(f)=>new URL('../assets/energia-'+f+'?v=grimorio168',import.meta.url);
@@ -128,26 +129,45 @@ export function makeEnergySampler(meta,bin){
     const palms=['RightHandMiddle1','LeftHandMiddle1'].map(name=>world(jointNames[name]??jointNames[name.replace('Middle1','')]));
     return {floor,top,weaponMatrix,palms,hip:world(jointNames.Hips),toe:world(jointNames.LeftToeBase),foot:world(jointNames.LeftFoot)};
   }
-  return {pose,mesh:m,weapon,pp,nn,clips};
+  const pelvisToForward=mat(0,0,0,-Math.PI/2), back=mat(0,0,0,Math.PI/2);
+  const jointIndex=Object.fromEntries(meta.joints.map((i,j)=>[i,j]));
+  const names=meta.joints.map(i=>nodes[i].name?.split(':').at(-1));
+  const inverse=m=>[m[0],m[4],m[8],0,m[1],m[5],m[9],0,m[2],m[6],m[10],0,0,0,0,1];
+  function relativeRotations(){
+    const out={};
+    for(let j=0;j<meta.joints.length;j++){
+      const id=meta.joints[j],parent=jointIndex[parents[id]];
+      const m=Array.from(matrices.subarray(j*16,j*16+16));
+      m[12]=m[13]=m[14]=0;
+      const delta=parent===undefined?m:mul(inverse(matrices.subarray(parent*16,parent*16+16)),m);
+      out[names[j]]=parent===undefined?mul(delta,back):mul(pelvisToForward,mul(delta,back));
+    }
+    return out;
+  }
+  return {pose,mesh:m,weapon,pp,nn,clips,relativeRotations};
 }
 export async function loadEnergyRig(renderer,{signal}={}){
   const {gl}=renderer;
-  const [meta,bin,img]=await Promise.all([
+  const [meta,bin,replacement]=await Promise.all([
     checked(A('rig.json'),'json',signal),checked(A('rig.bin'),'arrayBuffer',signal),
-    checked(A('atlas.webp'),'blob',signal).then(b=>createImageBitmap(b))
+    loadNewHero(renderer,'energia').catch(error=>{console.warn('Maga 3.0 indisponível; usando a anterior.',error);return null;})
   ]);
-  const {pose,mesh,weapon,pp,nn,clips}=makeEnergySampler(meta,bin);
+  const {pose,mesh,weapon,pp,nn,clips,relativeRotations}=makeEnergySampler(meta,bin);
   const rest=pose(null,0),scale=1.72/(rest.top-rest.floor);
-  const gpu=renderer.mesh({p:pp,n:nn,uv:mesh.uv,c:new Float32Array(pp.length).fill(1)},mesh.indices);
   const w=renderer.mesh({...weapon,uv:new Float32Array(weapon.p.length/3*2)});
+  let gpu,texture;
+  if(!replacement){
+    const img=await checked(A('atlas.webp'),'blob',signal).then(b=>createImageBitmap(b));
+    gpu=renderer.mesh({p:pp,n:nn,uv:mesh.uv,c:new Float32Array(pp.length).fill(1)},mesh.indices);
   for(const [b,v] of [[gpu.p,pp],[gpu.n,nn]]){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,v,gl.DYNAMIC_DRAW);}
-  const texture=gl.createTexture();
+    texture=gl.createTexture();
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   img.close();
+  }
   // The lab's lance ribbon follows the real animated weapon, not the player origin.
   const trailGpu=renderer.mesh(blank()), history=[];
   const ident=mat(), trailDark=[.06,.21,.56], trailBright=[.37,.89,1];
@@ -177,23 +197,42 @@ export async function loadEnergyRig(renderer,{signal}={}){
       renderer.draw(trailGpu,ident,{alpha:weight*.73,glow:1.22});
     }finally{gl.depthMask(depth);gl.blendFuncSeparate(src,dst,srcA,dstA);if(!enabled)gl.disable(gl.BLEND);}
   }
-  function draw(player,act){
+  function draw(player,act,time=0,portrait=false){
     const clip=act?.clip;
-    const {floor,weaponMatrix,palms}=pose(clip,act?.sample??0,player,act?.previous,act?.previousT,act?.blend);
-    const model=mat(player.x,player.y-(clip?rest.floor:floor)*scale,player.z,player.rot,scale);
-    lastOccluder={model,positions:pp,indices:mesh.indices,base:[player.x,player.y,player.z]};
-    lastHands=act?.field?{
-      base:[player.x,player.y,player.z],
-      points:palms.map(p=>{const a=mul(model,p);return [a[12],a[13],a[14]];})
-    }:null;
-    for(const [b,v] of [[gpu.p,pp],[gpu.n,nn]]){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferSubData(gl.ARRAY_BUFFER,0,v);}
-    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);
-    renderer.draw(gpu,model,{textured:1,tint:[1,.35,.28],tintAmt:player.hitFlash>0?.62:0,glow:player.invuln>.15?.25:0});
-    if(act?.id==='energyLance'){
-      const wm=mul(model,weaponMatrix);
+    let wm;
+    if(replacement&&!clip){
+      lastOccluder=replacement.draw(player,time,null,0,{portrait});
+      lastHands=null;
+    }else{
+      const {floor,weaponMatrix,palms}=pose(clip,act?.sample??0,player,act?.previous,act?.previousT,act?.blend);
+      const model=mat(player.x,player.y-(clip?rest.floor:floor)*scale,player.z,player.rot,scale);
+      lastOccluder={model,positions:pp,indices:mesh.indices,base:[player.x,player.y,player.z]};
+      lastHands=act?.field?{
+        base:[player.x,player.y,player.z],
+        points:palms.map(p=>{const a=mul(model,p);return [a[12],a[13],a[14]];})
+      }:null;
+      if(replacement){
+        lastOccluder=replacement.draw(player,time,clip,0,{portrait,rotations:relativeRotations()});
+        const hands=['RightHandMiddle1','LeftHandMiddle1'].map(lastOccluder.bone);
+        if(lastHands)lastHands.points=hands.map(a=>[a[12],a[13],a[14]]);
+        if(act?.id==='energyLance'){
+          // Keep the lab's lance orientation and trail. Move them with the
+          // new hand, preserving the original offset from the grip.
+          wm=mul(model,weaponMatrix);
+          const grip=mul(model,palms[0]),dst=hands[0];
+          for(let i=12;i<15;i++)wm[i]+=dst[i]-grip[i];
+        }
+      }else{
+        for(const [b,v] of [[gpu.p,pp],[gpu.n,nn]]){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferSubData(gl.ARRAY_BUFFER,0,v);}
+        gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);
+        renderer.draw(gpu,model,{textured:1,tint:[1,.35,.28],tintAmt:player.hitFlash>0?.62:0,glow:player.invuln>.15?.25:0});
+        wm=mul(model,weaponMatrix);
+      }
+    }
+    if(act?.id==='energyLance'&&wm){
       renderer.draw(w,wm,{glow:.96});
       drawRibbon(wm,act);
     }else if(history.length){history.length=0;prevStep=prevSample=-1;}
   }
-  return {draw,clips,scale,get hands(){return lastHands;},get occluder(){return lastOccluder;}};
+  return {draw,clips,scale,version:replacement?.version??'anterior',get hands(){return lastHands;},get occluder(){return lastOccluder;}};
 }

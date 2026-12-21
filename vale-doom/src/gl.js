@@ -11,7 +11,7 @@ uniform vec3 uNinjaArmL,uNinjaArmR;
 uniform vec4 uHeroWalkBody;
 uniform float uHeroShoulder,uStaffPose;
 uniform float uTitanSkin;
-uniform vec2 uMeadowWind;
+uniform highp vec2 uMeadowWind;
 uniform mat4 uTitanBones[24];
 uniform float uAnim, uMove, uPlayer, uAttack, uStrike, uHurt, uStun;
 varying mediump vec3 vN, vColor, vLocal;
@@ -226,8 +226,8 @@ void main() {
     p=(bone*vec4(p,1.)).xyz;
     n=normalize(mat3(bone)*n);
   }
-  if(uMeadowWind.x>.5){
-    float bend=.072*sin(aPos.x*.22+aPos.z*.19-uMeadowWind.y*1.6)+.027*sin(aPos.z*.37-uMeadowWind.y*2.15);
+  if(uMeadowWind.x>.5&&aUV.x>=2.&&aUV.x<3.01){
+    float bend=.039*sin(aPos.x*.22+aPos.z*.19-uMeadowWind.y*1.6)+.013*sin(aPos.z*.37-uMeadowWind.y*2.15);
     p.x+=bend*aUV.y*aUV.y;
     p.z+=bend*aUV.y*aUV.y*.32;
   }
@@ -251,7 +251,9 @@ uniform sampler2D uTex, uValeClay, uValeCrown;
 uniform float uValeSurface, uValeCrownOn, uValeAlpha;
 uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha, uJelly, uFinish;
 uniform vec3 uEye, uTint, uFogColor,uHaze;
+uniform float uWoodlandAir;
 uniform float uDoomNight;
+uniform float uClareiraSun;
 uniform highp vec4 uAbismoGround;
 uniform highp vec3 uAbismoScars[24];
 uniform int uAbismoCount;
@@ -260,6 +262,7 @@ uniform vec3 uPaintSun,uPaintShade;
 uniform highp vec3 uPaintLamp;
 uniform float uPaintTime;
 uniform vec4 uInk;
+uniform highp vec2 uMeadowWind;
 uniform vec2 uMageLegClip;
 uniform highp vec4 uClayCut;
 uniform highp vec3 uClayCutOffset;
@@ -459,6 +462,35 @@ void main() {
     col = mix(col, crackCol * 1.35, vein * uCrack * 0.9);
   }
 
+  if(uClareiraSun>.002&&uAlpha>.99&&uGlow<.075&&uTintAmt<.04&&uCrack<.012){
+    float area=1.-smoothstep(31.,87.,distance(vW.xz,vec2(-132.,151.)));
+    float sun=smoothstep(-.32,.83,dot(n,normalize(vec3(-.72,.45,.53))));
+    float field=.54+.26*sin(vW.x*.095+sin(vW.z*.101))+.20*sin(vW.z*.162-vW.x*.056);
+    float foliage=smoothstep(.025,.21,base.g-base.r)*smoothstep(.038,.26,base.g-base.b);
+    float daylight=area*uClareiraSun;
+    float value=dot(col,vec3(.213,.715,.072));
+    vec3 colorSun=mix(vec3(.76,.90,1.14),vec3(1.17,1.14,.91),sun);
+    vec3 leaf=mix(vec3(.205,.355,.15),vec3(.77,.96,.28),smoothstep(.03,.80,sun*.72+field*.28));
+    vec3 solarColor=col*colorSun+vec3(.034,.058,.077)*(1.-sun);
+    solarColor=mix(solarColor,leaf*mix(.64,1.06,smoothstep(.16,.71,value)),foliage*.58);
+    col=mix(col,solarColor,daylight);
+  }
+  // Cartoon contours follow leaf geometry, never tint the exposed terrain.
+  if(uMeadowWind.x>.5&&vUV.x>=2.&&uAlpha>.99){
+    float s=fract(vUV.x-.0001), h=clamp(vUV.y,0.,1.);
+    float detail=1.-smoothstep(8.,22.,distance(uEye,vW));
+    float halfTone=smoothstep(.425,.575,s);
+    vec3 dye=mix(col*vec3(.83,.90,.84),col*vec3(1.12,1.08,.98),halfTone);
+    float rim=(1.-smoothstep(.020,.067,min(s,1.-s)))*smoothstep(.07,.32,h);
+    float vein=(1.-smoothstep(.011,.040,abs(s-.5)))*smoothstep(.21,.38,h)*(1.-smoothstep(.73,.92,h));
+    float glint=(1.-smoothstep(.024,.071,abs(s-.84)))*smoothstep(.41,.63,h);
+    col=mix(dye,vec3(.065,.149,.093),detail*(rim*.42+vein*.24));
+    col=mix(col,vec3(.73,.83,.44),glint*detail*.23);
+    // At a distance keep the same silhouettes but quiet high-frequency edges.
+    float distant=smoothstep(21.,77.,distance(uEye,vW));
+    float value=dot(col,vec3(.21,.72,.07));
+    col=mix(col,mix(col,vec3(value*.80,value, value*.71),.29)*.89,distant);
+  }
   float fog = smoothstep(42.0, 140.0, distance(uEye, vW));
   if(uInk.x>.5){
     float dist=distance(uEye,vW);
@@ -471,11 +503,11 @@ void main() {
       col=max(vec3(0.),mix(vec3(value),col,1.13)*painted);
     }
     vec3 air=mix(uHaze,vec3(.72,.82,1.),uInk.x>1.5?.15:0.);
-    col=mix(col,air,veil);
-  }else col = mix(col, uFogColor, fog * 0.85);
+    col=mix(col,air,veil*mix(1.,.75,uWoodlandAir));
+  }else col = mix(col, uFogColor, fog * mix(.85,.61,uWoodlandAir));
   if(uPaint.x>.5){
     float aerial=.07*smoothstep(19.,49.,distance(uEye,vW))+.30*smoothstep(40.,142.,distance(uEye,vW));
-    col=mix(col,uFogColor,aerial*(1.-min(.75,uGlow)));
+    col=mix(col,uFogColor,aerial*(1.-min(.75,uGlow))*mix(1.,.64,uWoodlandAir));
   }
   float cutEdge = step(.5, dot(uClayCut.xyz,uClayCut.xyz)) * (1. - smoothstep(0.,.065,float(cutDistance)));
   col = mix(col, mix(vec3(.65,.30,.16),vec3(1.,.88,.56),smoothstep(.12,.9,uSceneryCut.z)), sceneryRim*.92);
@@ -528,8 +560,8 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
   for (const k of [
     'uVP', 'uModel', 'uMeadowWind', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder','uStaffPose','uNinjaArmL','uNinjaArmR', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
     'uTex', 'uValeClay', 'uValeCrown', 'uValeSurface', 'uValeCrownOn', 'uValeAlpha', 'uTextured', 'uShadow', 'uGlow',
-    'uInk','uHaze','uDoomNight','uAbismoGround','uAbismoCount','uAbismoScars[0]','uPaint','uPaintSun','uPaintShade','uPaintLamp','uPaintTime','uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uFinish', 'uMageLegClip', 'uClayCut', 'uClayCutOffset', 'uTitanSkin', 'uTitanBones[0]',
-    'uScenerySlice', 'uSceneryDepth', 'uScenerySideA', 'uScenerySideB', 'uSceneryCut',
+    'uInk','uHaze','uWoodlandAir','uDoomNight','uAbismoGround','uAbismoCount','uAbismoScars[0]','uPaint','uPaintSun','uPaintShade','uPaintLamp','uPaintTime','uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uFinish', 'uMageLegClip', 'uClayCut', 'uClayCutOffset', 'uTitanSkin', 'uTitanBones[0]',
+    'uClareiraSun', 'uScenerySlice', 'uSceneryDepth', 'uScenerySideA', 'uScenerySideB', 'uSceneryCut',
   ]) {
     U[k] = gl.getUniformLocation(prog, k);
   }

@@ -1,17 +1,21 @@
+import {worldBounds} from './camera-culling.mjs?v=bosque-final';
 import {excavationDelta,excavationSites} from './abismo-ground.mjs';
 import {craterDelta} from './abismo-world.mjs?v=116';
 import {ARENAS,buildArena} from './boss-arenas.mjs?v=v99-live';
-import {buildClayMeadow} from './clay-meadow.mjs?v=v99-live';
+import {buildMeadowFlowers} from './clay-meadow.mjs?v=clareira-viva';
+import {createGrassFootprints,footprint} from './grass-footprints.mjs?v=campo-sem-vaos';
+import {ROCK_FOOTPRINTS} from './rock-footprints-data.mjs?v=campo-sem-vaos';
+import {createClareiraViva} from './clareira-viva.mjs?v=bosque-final';
 import {valeCoast} from './vale-sectors.mjs?v=so-mapa96';
 import {makeSnowHut} from './vale-hut.mjs?v=pizza02';
-import {terracotta} from './terracotta.js';
+import {terracotta} from './terracotta.js?v=bosque-final';
 import { blank, crystal, discRing, ellipsoid, vertex } from './gl.js';
 import { createCuttablePillars } from './cuttable-pillars.js?v=abismo116';
 import { identity, mat } from './math.js';
-import { valeGrade, valePaint, valeReserved, valeRoadDistance, VALE_AREAS, VALE_ROADS, SNOW_TERRACES, VALE_START, VALE_LAKE, TERRAIN_DIVS, valeLakeRadius,valeSetpieceReserved } from './vale-layout.js?v=clareira98';
-import {valeDressing} from './vale-dressing.js?v=pizza02';
-import {makeValeForest} from './vale-forest.js?v=clareira98';
-import {valeScenicSites} from './vale-scenography.js?v=pizza02';
+import { valeGrade, valePaint, valeReserved, valeRoadDistance, VALE_AREAS, VALE_ROADS, SNOW_TERRACES, VALE_START, VALE_LAKE, TERRAIN_DIVS, valeLakeRadius,valeSetpieceReserved, woodlandFieldMask } from './vale-layout.js?v=bosque-final';
+import {valeDressing} from './vale-dressing.js?v=bosque-final';
+import {makeValeForest,woodlandPine} from './vale-forest.js?v=bosque-final';
+import {valeScenicSites} from './vale-scenography.js?v=bosque-final';
 import { placeValeProps } from './vale-placement.js?v=pizza02';
 import { loadImageTexture } from './glb.js';
 
@@ -59,7 +63,7 @@ export function buildValeTerrain(renderer, shade=()=>0){
     const v=blank(), indices=[];v.scenery=true;
     for(let j=0;j<=16;j++)for(let i=0;i<=16;i++)vertex(v,...stamp(-250+(ix+i)*step,-250+(iz+j)*step));
     for(let j=0;j<16;j++)for(let i=0;i<16;i++){const k=j*17+i,x=-250+(ix+i)*step,z=-250+(iz+j)*step;if(valeCoast(x+step*.34,z+step*.34))indices.push(k,k+17,k+1);if(valeCoast(x+step*.67,z+step*.67))indices.push(k+1,k+17,k+18);}
-    if(indices.length)tiles.push({x:-250+(ix+8)*step,z:-250+(iz+8)*step, mesh:renderer.mesh(v,indices)});
+    if(indices.length)tiles.push({x:-250+(ix+8)*step,z:-250+(iz+8)*step, bounds:worldBounds(v.p),mesh:renderer.mesh(v,indices)});
   }
   return tiles;
 }
@@ -100,11 +104,30 @@ export function findValePosition(x,z,collide,clearance=.6){
   }
   return {x,z};
 }
+// Keep every stone placement identical. Retire scattered legacy grass so all
+// grass in the woodland uses the same low, closed, cartoon mesh.
+const stoneProp=new Set(['rock','pebble','path']);
+export function filterValeVegetation(placements,H){
+ return placements.filter(q=>stoneProp.has(q.m.kind)||
+   (q.m.kind!=='grass'&&woodlandFieldMask(q.x,q.z,H(q.x,q.z))));
+}
 export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX=VALE_START.x,startZ=VALE_START.z}={}){
   const manifest=await fetch(DIR+'terrain.json',{signal:AbortSignal.timeout(18000)}).then(r=>{if(!r.ok)throw Error('Catálogo do Vale indisponível');return r.json();});
   terrainScars=[];
-  const placements=placeValeProps(manifest.assets,valeGrade,(x,z)=>valeReserved(x,z)||valeSetpieceReserved(x,z));
-  const forest=makeValeForest(valeGround);
+  const placements=filterValeVegetation(placeValeProps(manifest.assets,valeGrade,(x,z)=>valeReserved(x,z)||valeSetpieceReserved(x,z)),valeGrade);
+  const forest=makeValeForest(valeGround), grassFootprints=createGrassFootprints();
+  const footprintOf=(data,end=data.p.length/3,start=0)=>{
+    const pts=[];
+    for(let i=start*3;i<end*3;i+=3)pts.push([data.p[i],data.p[i+2]]);
+    return footprint(pts);
+  };
+  for(const {data,start,end} of forest.stoneMeshes)grassFootprints.add(footprintOf(data,end,start));
+  for(const q of placements){
+    const hull=ROCK_FOOTPRINTS[q.m.name];
+    if(!hull)continue;
+    const c=Math.cos(q.r)*q.h,s=Math.sin(q.r)*q.h;
+    grassFootprints.add(hull.map(([x,z])=>[q.x+c*x+s*z,q.z-s*x+c*z]));
+  }
   const tiles=buildValeTerrain(renderer,forest.canopyShade);
   const gl=renderer.gl, textures=new Map(), model=new Map(), options=new Map();
   const tex=url=>{if(!textures.has(url))textures.set(url,loadImageTexture(gl,url));return textures.get(url);};
@@ -113,11 +136,23 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     const d=Math.hypot(q.x-startX,q.z-startZ);
     nearest.set(q.m.name,Math.min(nearest.get(q.m.name)??Infinity,d));
   }
-  const jobs=[...manifest.assets].sort((a,b)=>(nearest.get(b.name)??1e6)-(nearest.get(a.name)??1e6));
+  const jobs=manifest.assets.filter(a=>nearest.has(a.name)).sort((a,b)=>(nearest.get(b.name)??1e6)-(nearest.get(a.name)??1e6));
   const get = (url)=>fetch(url,{signal:AbortSignal.timeout(20000)});
   let failed=0;
   const propStats={models:0,objects:placements.length,rendered:0};
   async function loadProp(asset){
+    // Both procedural and scattered pines share the carved crown. Their
+    // transforms and interaction IDs are kept; old cone meshes are not loaded.
+    if(asset.kind==='pine'){
+      const variant=Math.max(0,Number(asset.name.split('_').at(-1))-1)||0;
+      const data=blank();data.scenery=true;
+      woodlandPine(data,0,0,0,[7.08,7.14,7.16,10,8.49][variant]??7.2,variant*1.17,variant);
+      const indices=Uint16Array.from({length:data.p.length/3},(_,i)=>i);
+      const opts={};
+      model.set(asset.name,[{mesh:renderer.mesh(data),opts,geometry:{data,indices}}]);
+      propStats.models=model.size;
+      return;
+    }
 
     const base=DIR+'assets/'+asset.name;
     const [d,bin]=await Promise.all([
@@ -161,7 +196,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
   const forestRanges=new Map();
   const forestChunks=forest.chunks.map(q=>{
     q.data.scenery=true;
-    const chunk={...q,mesh:renderer.mesh(q.data),ranges:[],signature:''};
+    const chunk={...q,bounds:worldBounds(q.data.p),mesh:renderer.mesh(q.data),ranges:[],signature:''};
     forestRanges.set(q.data,chunk.ranges);
     return chunk;
   });
@@ -220,10 +255,12 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
   });
   const arenas=Object.keys(ARENAS).map(id=>{
     const {a,b,e,floor,pieces}=buildArena(id,valeGround);
-    return {a,body:renderer.mesh(take(b,0,floor.body)),edge:renderer.mesh(take(e,0,floor.edge)),
+    if(id==='arena')grassFootprints.add(footprintOf(b,floor.body));
+    return {a,bounds:worldBounds(b.p.slice(0,floor.body*3).concat(e.p.slice(0,floor.edge*3))),body:renderer.mesh(take(b,0,floor.body)),edge:renderer.mesh(take(e,0,floor.edge)),
       pieces:pieces.map(({x,z,stops,body,edge})=>{
         const data=take(b,...body), accents=take(e,...edge);
         const all=Object.fromEntries(Object.keys(data).map(k=>[k,data[k].concat(accents[k])]));
+        if(id==='arena')grassFootprints.add(footprintOf(data));
         const cutId=addBaked(x,z,all,0,all.p.length/3,true);
         cuttablePillars.markGravityExternal(cutId);
         for(const [dx,dz,r] of stops){
@@ -268,8 +305,9 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
   const landmarks=[];
   function addLandmark(x,z,build,range){
     const b=blank();build(b);
+    if(woodlandFieldMask(x,z,valeGrade(x,z)))grassFootprints.add(footprintOf(b));
     const cutId=addBaked(x,z,b);cuttablePillars.markGravityExternal(cutId);
-    landmarks.push({x,z,mesh:renderer.mesh(b),range,cutId});
+    landmarks.push({x,z,bounds:worldBounds(b.p),mesh:renderer.mesh(b),range,cutId});
   }
   const colors=['9dddf8'];
   for(const [r,road] of VALE_ROADS.entries()){
@@ -378,25 +416,30 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     renderer.draw(b.mesh,m,{});
   }
 
-  let meadow=null;
+  let flowers=null,solarFlowers=null;
+  const mobile=!!globalThis.matchMedia?.('(pointer:coarse), (max-width:800px)')?.matches;
+  const drawGrass=createClareiraViva(renderer,valeGrade,{mobile,...grassFootprints});
   function draw(x,z,frustum=null,time=0){
     const view=(wx,wz,pad)=>{
+      if(frustum?.sphere)return frustum.sphere(wx,valeGround(wx,wz)+pad*.36,wz,pad*1.45);
       if(!frustum)return true;
       const dx=wx-frustum.x,dz=wz-frustum.z,forward=dx*frustum.fx+dz*frustum.fz;
       return forward>=-pad&&Math.abs(dx*frustum.fz-dz*frustum.fx)<=pad+Math.max(0,forward)*frustum.tan;
     };
     renderer.draw(sea,identity,{glow:.42});
-    drawCliffs(x,z);
+    const boxVisible=(bounds)=>!frustum?.box||frustum.box(...bounds);
+    drawCliffs(x,z,boxVisible);
     if(renderer.painted&&Math.hypot(x-overlook.x,z-overlook.z)<115&&view(overlook.x,overlook.z,12))overlook.draw();
     const mask=renderer.U.uAbismoGround, scars=terrainScars.filter(t=>Math.hypot(t.x-x,t.z-z)<168&&view(t.x,t.z,t.mask+32));
     const zones=(wx,wz,r)=>scars.filter(t=>Math.abs(t.x-wx)<r+t.mask&&Math.abs(t.z-wz)<r+t.mask);
-    for(const t of tiles)if(Math.hypot(t.x-x,t.z-z)<150&&view(t.x,t.z,26)){
+    const terrainRange=woodlandFieldMask(x,z,valeGrade(x,z))?215:150;
+    for(const t of tiles)if(Math.hypot(t.x-x,t.z-z)<terrainRange&&(frustum?.box?boxVisible(t.bounds):view(t.x,t.z,26))){
       if(scars.length)setFloorMasks(zones(t.x,t.z,500/TERRAIN_DIVS*8+.1));
       renderer.draw(t.mesh,identity,{});
     }
     if(scars.length)setFloorMasks([]);
     for(const q of arenas){
-      if(Math.hypot(q.a.x-x,q.a.z-z)<110&&view(q.a.x,q.a.z,32)){
+      if(Math.hypot(q.a.x-x,q.a.z-z)<110&&(frustum?.box?boxVisible(q.bounds):view(q.a.x,q.a.z,32))){
         if(scars.length)setFloorMasks(zones(q.a.x,q.a.z,34));
         renderer.draw(q.body,identity,{glow:.10});
         renderer.draw(q.edge,identity,{glow:.42});
@@ -417,18 +460,19 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     for(const b of meteorChunks)if(view(b.pos[0],b.pos[2],5)&&Math.hypot(b.pos[0]-x,b.pos[2]-z)<110)drawMeteorChunk(b);
     const core=VALE_AREAS.core;
     if(Math.hypot(core.x-x,core.z-z)<56&&view(core.x,core.z,31)){
-      meadow??=buildClayMeadow(renderer,valeGrade);
-      if(scars.length)setFloorMasks(zones(core.x,core.z,54));
-      if(meadow.blossoms)renderer.draw(meadow.blossoms,identity,{glow:.028});
-      gl.uniform2f(renderer.U.uMeadowWind,1,time);
-      try{renderer.draw(meadow.stems,identity,{glow:.024});}
-      finally{gl.uniform2f(renderer.U.uMeadowWind,0,0);}
+      const blooms=renderer.solarPreview?(solarFlowers??=buildMeadowFlowers(renderer,valeGrade,{solar:1})):(flowers??=buildMeadowFlowers(renderer,valeGrade));
+      if(scars.length)setFloorMasks(zones(core.x,core.z,40));
+      if(blooms)renderer.draw(blooms,identity,{glow:.028});
     }
+    drawGrass(x,z,frustum?.box?()=>true:view,time,(px,pz,mesh)=>{
+      if(scars.length)setFloorMasks(zones(px,pz,17));
+      renderer.draw(mesh,identity,{glow:.024});
+    },frustum?.box);
     if(scars.length)setFloorMasks([]);
-    for(const m of landmarks){const v=cuttablePillars.gravityPose(m.cutId)??m;if((v.pose||view(v.x,v.z,13))&&Math.hypot(x-v.x,z-v.z)<(m.range??56))cuttablePillars.gravityDraw(m.cutId,m.mesh,identity,{});}
+    for(const m of landmarks){const v=cuttablePillars.gravityPose(m.cutId)??m;if((v.pose||(view(v.x,v.z,13)&&boxVisible(m.bounds)))&&Math.hypot(x-v.x,z-v.z)<(m.range??56))cuttablePillars.gravityDraw(m.cutId,m.mesh,identity,{});}
     for(const q of forestChunks){
       const dx=q.x-x,dz=q.z-z,dist=Math.hypot(dx,dz);
-      if(!view(q.x,q.z,29)||dist>=q.range||(dist>=36&&dx*fx+dz*fz<=-.38*dist))continue;
+      if(dist>=q.range||!boxVisible(q.bounds)||(!frustum?.box&&(!view(q.x,q.z,29)||(dist>=36&&dx*fx+dz*fz<=-.38*dist))))continue;
       if(q.ranges.length){
         const missing=q.ranges.filter(o=>cuttablePillars.active(o.id));
         const signature=missing.map(o=>o.id).join(',');
@@ -445,7 +489,9 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++)for(const q of buckets.get((cx+i)+':'+(cz+j))??[]){
       const v=cuttablePillars.gravityPose(q.cutId);if(v)continue;
       const dx=q.x-x,dz=q.z-z,len=Math.hypot(dx,dz);
-      if(!view(q.x,q.z,Math.max(3.2,q.h))||len>DIST[q.m.kind]||(len>16&&dx*fx+dz*fz<-.22*len))continue;
+      if(len>DIST[q.m.kind])continue;
+      if(frustum?.sphere?!frustum.sphere(q.x,q.y+q.h*.45,q.z,Math.max(.9,q.h*1.45)):
+        (!view(q.x,q.z,Math.max(3.2,q.h))||(len>16&&dx*fx+dz*fz<-.22*len)))continue;
       visible.push([q,len]);
     }
     for(const q of gravityPlacements){
@@ -458,7 +504,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
       const parts=model.get(q.m.name);
       if(!parts||cuttablePillars.split(q.cutId))continue;
       const cost=parts.reduce((n,p)=>n+p.mesh.count,0);
-      if(!cuttablePillars.gravityPose(q.cutId)&&elements+cost>(frustum?143000:FRAME_LIMIT))continue;
+      if(!cuttablePillars.gravityPose(q.cutId)&&elements+cost>(frustum?.heavyDoom?143000:FRAME_LIMIT))continue;
       for(const part of parts)cuttablePillars.gravityDraw(q.cutId,part.mesh,q.mtx,part.opts);
       drawn++;elements+=cost;
     }

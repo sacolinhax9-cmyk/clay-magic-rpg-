@@ -9,4 +9,4 @@
       box.append(retry);
     };
     setTimeout(()=>bootError('A prévia demorou para iniciar. Tente recarregar a página.'),30000);
-    import('./main.js?v=elemental-realms-v1').catch(()=>bootError('Não consegui baixar os arquivos do jogo. Tente recarregar a página.'));
+    import('./main.js?v=bosque-final').catch(()=>bootError('Não consegui baixar os arquivos do jogo. Tente recarregar a página.'));
