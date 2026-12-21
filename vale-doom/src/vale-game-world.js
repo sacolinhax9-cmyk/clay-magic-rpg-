@@ -1,21 +1,21 @@
-import {worldBounds} from './camera-culling.mjs?v=bosque-final';
+import {worldBounds} from './camera-culling.mjs?v=bosque-massinha1';
 import {excavationDelta,excavationSites} from './abismo-ground.mjs';
 import {craterDelta} from './abismo-world.mjs?v=116';
 import {ARENAS,buildArena} from './boss-arenas.mjs?v=v99-live';
 import {buildMeadowFlowers} from './clay-meadow.mjs?v=clareira-viva';
-import {createGrassFootprints,footprint} from './grass-footprints.mjs?v=campo-sem-vaos';
+import {createGrassFootprints,footprint} from './grass-footprints.mjs?v=bosque-massinha1';
 import {ROCK_FOOTPRINTS} from './rock-footprints-data.mjs?v=campo-sem-vaos';
-import {createClareiraViva} from './clareira-viva.mjs?v=bosque-final';
+import {createClareiraViva} from './clareira-viva.mjs?v=bosque-massinha1';
 import {valeCoast} from './vale-sectors.mjs?v=so-mapa96';
 import {makeSnowHut} from './vale-hut.mjs?v=pizza02';
-import {terracotta} from './terracotta.js?v=bosque-final';
+import {terracotta} from './terracotta.js?v=bosque-massinha1';
 import { blank, crystal, discRing, ellipsoid, vertex } from './gl.js';
 import { createCuttablePillars } from './cuttable-pillars.js?v=abismo116';
 import { identity, mat } from './math.js';
-import { valeGrade, valePaint, valeReserved, valeRoadDistance, VALE_AREAS, VALE_ROADS, SNOW_TERRACES, VALE_START, VALE_LAKE, TERRAIN_DIVS, valeLakeRadius,valeSetpieceReserved, woodlandFieldMask } from './vale-layout.js?v=bosque-final';
-import {valeDressing} from './vale-dressing.js?v=bosque-final';
-import {makeValeForest,woodlandPine} from './vale-forest.js?v=bosque-final';
-import {valeScenicSites} from './vale-scenography.js?v=bosque-final';
+import { valeGrade, valePaint, valeReserved, valeRoadDistance, VALE_AREAS, VALE_ROADS, SNOW_TERRACES, VALE_START, VALE_LAKE, TERRAIN_DIVS, valeLakeRadius,valeSetpieceReserved, woodlandFieldMask } from './vale-layout.js?v=bosque-massinha1';
+import {valeDressing} from './vale-dressing.js?v=bosque-massinha1';
+import {makeValeForest,woodlandPine} from './vale-forest.js?v=bosque-massinha1';
+import {valeScenicSites} from './vale-scenography.js?v=bosque-massinha1';
 import { placeValeProps } from './vale-placement.js?v=pizza02';
 import { loadImageTexture } from './glb.js';
 
@@ -143,10 +143,10 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
   async function loadProp(asset){
     // Both procedural and scattered pines share the carved crown. Their
     // transforms and interaction IDs are kept; old cone meshes are not loaded.
-    if(asset.kind==='pine'){
+    if(['pine','tree','twisted','dead'].includes(asset.kind)){
       const variant=Math.max(0,Number(asset.name.split('_').at(-1))-1)||0;
       const data=blank();data.scenery=true;
-      woodlandPine(data,0,0,0,[7.08,7.14,7.16,10,8.49][variant]??7.2,variant*1.17,variant);
+      woodlandPine(data,0,0,0,[7.08,7.14,7.16,10,8.49][variant]??7.2,variant*1.17,variant+({pine:0,tree:1,twisted:2,dead:3}[asset.kind]),()=>0,1);
       const indices=Uint16Array.from({length:data.p.length/3},(_,i)=>i);
       const opts={};
       model.set(asset.name,[{mesh:renderer.mesh(data),opts,geometry:{data,indices}}]);
@@ -418,7 +418,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
 
   let flowers=null,solarFlowers=null;
   const mobile=!!globalThis.matchMedia?.('(pointer:coarse), (max-width:800px)')?.matches;
-  const drawGrass=createClareiraViva(renderer,valeGrade,{mobile,...grassFootprints});
+  const drawGrass=createClareiraViva(renderer,valeGrade,{mobile,shade:(x,z)=>1-forest.canopyShade(x,z),terrainDivs:TERRAIN_DIVS,...grassFootprints});
   function draw(x,z,frustum=null,time=0){
     const view=(wx,wz,pad)=>{
       if(frustum?.sphere)return frustum.sphere(wx,valeGround(wx,wz)+pad*.36,wz,pad*1.45);

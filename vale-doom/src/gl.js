@@ -228,8 +228,9 @@ void main() {
   }
   if(uMeadowWind.x>.5&&aUV.x>=2.&&aUV.x<3.01){
     float bend=.039*sin(aPos.x*.22+aPos.z*.19-uMeadowWind.y*1.6)+.013*sin(aPos.z*.37-uMeadowWind.y*2.15);
-    p.x+=bend*aUV.y*aUV.y;
-    p.z+=bend*aUV.y*aUV.y*.32;
+    float sway=uMeadowWind.x>1.5 ? .30*aUV.y : aUV.y*aUV.y;
+    p.x+=bend*sway;
+    p.z+=bend*sway*.32;
   }
   vec4 world = uModel * vec4(p, 1.0);
   vec3 nn = normalize(mat3(uModel) * n);
@@ -490,6 +491,11 @@ void main() {
     float distant=smoothstep(21.,77.,distance(uEye,vW));
     float value=dot(col,vec3(.21,.72,.07));
     col=mix(col,mix(col,vec3(value*.80,value, value*.71),.29)*.89,distant);
+  }
+  if(vUV.x < -1.5 && uFinish>.5 && uAlpha>.99){
+    float silhouette=1.-smoothstep(.13,.35,abs(dot(n,normalize(uEye-vW))));
+    float nearInk=1.-smoothstep(24.,62.,distance(uEye,vW));
+    col=mix(col,col*.37,silhouette*.71*nearInk);
   }
   float fog = smoothstep(42.0, 140.0, distance(uEye, vW));
   if(uInk.x>.5){

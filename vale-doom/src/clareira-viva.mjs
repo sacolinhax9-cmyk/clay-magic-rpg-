@@ -1,79 +1,103 @@
-import {woodlandFieldMask} from './vale-layout.js?v=bosque-final';
-import {blank,vertex} from './gl.js?v=bosque-final';
-import {color,createRng} from './math.js';
+import {woodlandFieldMask} from './vale-layout.js?v=bosque-massinha1';
+import {blank,vertex} from './gl.js?v=bosque-massinha1';
+import {makeGrassCell,sculptGrass} from './bosque-massinha.mjs?v=bosque-massinha1';
 
 export const GRASS_TILE=8;
-const shades=['82a958','a4c657','b6cf64','bcd774','73b56d'].map(color);
-const roots=['345b36','376438','326444'].map(color);
-const mid=['528740','709a46','55a060'].map(color);
-const tileKey=(i,j)=>i+':'+j;
 export const grassMask=woodlandFieldMask;
-
-export function grassTile(i,j,detail,ground,blocked=()=>false,crosses=()=>false){
- const mesh=blank(), loX=i*GRASS_TILE, loZ=j*GRASS_TILE;
- const fast=detail<0;
- detail=Math.max(0,detail);
- if(!grassMask(loX+4,loZ+4,ground(loX+4,loZ+4))&&![[0,0],[8,0],[0,8],[8,8],[4,0],[0,4],[4,8],[8,4]].some(([x,z])=>grassMask(loX+x,loZ+z,ground(loX+x,loZ+z))))return mesh;
- mesh.indices=[];
- // One fixed planting lattice. LOD changes remove lower-priority leaves,
- // never move the ones the player was already looking at.
- const cells=40,step=GRASS_TILE/cells;
- const eligible=(x,z,p)=>grassMask(x,z,ground(x,z))&&!blocked(x,z,p);
- for(let j=0;j<cells;j++)for(let i=0;i<cells;i++){
-   if(fast&&(i%2||j%2))continue;
-   if(!fast&&detail===0&&(i%2||j%2))continue;
-   const {rand}=createRng((Math.imul(1+i+cells*j,187193) ^ Math.imul(zSeed()+64,73856093))>>>0);
-   const bx=loX+(i+.50+(rand()-.5)*.22)*step,bz=loZ+(j+.50+(rand()-.5)*.22)*step;
-   if(!eligible(bx,bz,.021))continue;
-   const direction=(i+j)%2*.81+(rand()-.5)*.85+Math.PI*.5*((i*3+j)%4);
-   const bucket=rand(),sway=.88+.12*Math.sin(bx*.57+Math.sin(bz*.75));
-   const n=fast?3:4;
-   for(let k=0;k<n;k++){
-     const low=fast||k>1, line=k%2, soft=.5+.5*Math.sin(bx*.77+Math.sin(bz*.59)+bz*.31);
-     const a=(low?(.22+.38*soft+line*.46+((i+j)%2)*Math.PI):direction+k*1.75)+(rand()-.5)*(low?.29:.61);
-     const q=Math.cos(a),s=Math.sin(a),off=low?((line-.5)*.13):((line-.5)*.11);
-     const x=bx-s*off,z=bz+q*off;
-     const wide=fast?2.05:detail===0?1.96:1;
-     const height=(low?(fast?.23:.113)+rand()*.06:.21+rand()*.103)*sway;
-     const w=(low?.046+rand()*.010:.022+rand()*.010)*wide;
-     const reach=low?(fast||detail===0?.59:.51)+rand()*.13:.18+rand()*.12;
-     const root=roots[(i+j+k)%roots.length],middle=mid[Math.floor(rand()*mid.length)];
-     const top=shades[Math.floor((bucket*.53+rand()*.46)*shades.length)];
-     if(crosses(x,z,x+q*reach,z+s*reach,w+.016))continue;
-     const normal=[s*.17,.97,-q*.17];
-     const levels=(detail<2||(low&&detail<3))?[[0,0,.73,root],[.52,.57,1,middle],[1,1,0,top]]:
-         (detail<3||k!==0)?[[0,0,.7,root],[.52,.53,1,middle],[.80,.84,.71,top],[1,1,0,top]]:
-        [[0,0,.64,root],[.31,.25,.92,middle],[.52,.52,1,middle],[.8,.86,.73,top],[1,1,0,top]];
-     const data=[];
-     for(const [v,d,spread,c] of levels){
-       const rows=spread?[-1,1]:[0];
-       for(const h of rows){
-         const px=x+q*d*reach-s*h*w*spread,pz=z+s*d*reach+q*h*w*spread;
-         data.push([px,pz,v,h,c]);
-       }
-     }
-     if(!data.every(([px,pz])=>eligible(px,pz,.012)))continue;
-     const first=mesh.p.length/3;
-     for(const [px,pz,v,h,c] of data){
-       vertex(mesh,[px,ground(px,pz)-.015+height*v, pz],normal,c,[2+(h+1)*.5,v]);
-     }
-     for(let l=0;l<levels.length-2;l++){
-       const u=first+2*l;mesh.indices.push(u,u+1,u+2,u+1,u+3,u+2);
-     }
-     const end=first+data.length-1;mesh.indices.push(end-2,end-1,end);
+const tileKey=(i,j)=>i+':'+j;
+const no=()=>false;
+const up=[0,1,0];
+function terrainSurface(H,divs){
+ // Sample the same two triangles as the visible Vale terrain. This prevents
+ // the thin base leaves sinking into a steep slope or hovering over it.
+ if(!divs)return H;
+ const s=500/divs, heights=new Map();
+ const sample=(i,j)=>{
+   const key=i*8192+j;
+   if(!heights.has(key))heights.set(key,H(-250+i*s,-250+j*s));
+   return heights.get(key);
+ };
+ return (x,z)=>{
+   const a=(x+250)/s,b=(z+250)/s,i=Math.floor(a),j=Math.floor(b),u=a-i,v=b-j;
+   const B=sample(i+1,j),C=sample(i,j+1);
+   return u+v<=1 ? sample(i,j)*(1-u-v)+B*u+C*v : sample(i+1,j+1)*(u+v-1)+B*(1-v)+C*(1-u);
+ };
+}
+export function grassTile(i,j,detail,ground,blocked=no,crosses=no,overlapsRect=null,{shade=()=>1,terrainDivs,mobile=false}={}){
+ const mesh=blank(), indices=mesh.indices=[], tx=i*8,tz=j*8;
+ if(![0,4,8].some(a=>[0,4,8].some(b=>grassMask(tx+a,tz+b,ground(tx+a,tz+b)))))return mesh;
+ const H=terrainSurface(ground,terrainDivs);
+ const n=(mobile?[7,9,12,15,17]:[9,11,15,17,19])[Math.min(4,Math.max(0,detail+1))],size=8/n;
+ const high=detail>=2,boundaries=[[0,tx,1],[0,tx+8,-1],[2,tz,1],[2,tz+8,-1]];
+ const potentiallyBlocked=blocked!==no && (!overlapsRect||overlapsRect(tx-.9,tz-.9,tx+8.9,tz+8.9,.075));
+ const midTile=[0,4,8].every(a=>[0,4,8].every(b=>grassMask(tx+a,tz+b,H(tx+a,tz+b))));
+ let guardRock=false;
+ const add=(p,c,h,s)=>vertex(mesh,p,up,c,[2+s,Math.max(0,Math.min(1,h/.017))]);
+ const writer={
+  inkShader:true,groundBasal:true,
+  ribbon(rows,basal){
+   const len=rows[0].points.length, n=mesh.p.length/3;
+   for(const [k,row] of rows.entries())for(let j=0;j<len;j++){
+    add(row.points[j],row.col[j],row.wind, len===2?j:j===1?.5:j===0?0:1);
    }
+   for(let k=0;k<rows.length-1;k++)for(let j=0;j<len-1;j++){
+    const a=n+k*len+j,b=a+len;
+    indices.push(a,a+1,b);
+    if(basal||k!==rows.length-2)indices.push(a+1,b+1,b);
+   }
+   return true;
+  },
+  tri(a,b,c,A,B,C,wa,wb,wc,ia,ib,ic){
+   if((!midTile)&&![a,b,c].every(p=>grassMask(p[0],p[2],H(p[0],p[2]))))return;
+   if(guardRock&&[[a,b],[b,c],[c,a]].some(([u,v])=>crosses(u[0],u[2],v[0],v[2],.003)))return;
+   const n=mesh.p.length/3;
+   add(a,A,wa,ia?(ia-1)/6:.5);add(b,B,wb,ib?(ib-1)/6:.5);add(c,C,wc,ic?(ic-1)/6:.5);
+   indices.push(n,n+1,n+2);
+  }
+ };
+ outer: for(let a=-2;a<n+2;a++)for(let b=-2;b<n+2;b++){
+  const x=tx+(a+.35)*size,z=tz+(b+.35)*size;
+  const cell=makeGrassCell(i*n+a,j*n+b,size,H,shade);
+  const edge=boundaries.filter(([axis,pos,k])=>cell.box.some(p=>(p[axis===0?0:1]-pos)*k<0));
+  if(edge.some(([axis,pos,k])=>cell.box.every(p=>(p[axis===0?0:1]-pos)*k<=0)))continue;
+  if(!midTile&&!grassMask(...cell.center,H(...cell.center)))continue;
+  guardRock=potentiallyBlocked&&(!overlapsRect||overlapsRect(x-size*1.8,z-size*1.8,x+size*1.8,z+size*1.8,.062));
+  if(guardRock&&cell.box.every(q=>blocked(...q,.045))&&blocked(...cell.center,.045))continue;
+  const trim=guardRock ? (x,z)=>blocked(x,z,.055) : !midTile ? (x,z)=>!grassMask(x,z,H(x,z)) : null;
+  const border=edge.length?edge:null;
+  for(const blade of cell.basal)sculptGrass(writer,blade,false,trim,border);
+  if(detail>=0)for(const blade of cell.raised)sculptGrass(writer,blade,high,trim,border);
+  else if(cell.raised.length)sculptGrass(writer,cell.raised[((i*n+a+3*(j*n+b))>>>0)%cell.raised.length],false,trim,border);
+  // With these densities tiles stay inside the WebGL1 16-bit index limit.
+  if(mesh.p.length/3>63900)break outer;
  }
- function zSeed(){return (i+330)*157+j;}
  return mesh;
 }
 
-export function createClareiraViva(renderer,ground,{mobile=false,blocked,crosses}={}){
+export function createClareiraViva(renderer,ground,{mobile=false,blocked,crosses,overlapsRect,shade,terrainDivs,hulls}={}){
  const {gl}=renderer, cache=new Map(), seen=new Map(), heights=new Map();
- let frame=0;
- const range=146, fine=mobile?63:91, middle=mobile?21:33, near=mobile?10:16, close=mobile?6:9;
+ let frame=0, worker=null, current=new Map(), results=[];
+ if(typeof Worker==='function'&&Array.isArray(hulls))try{
+   worker=new Worker(new URL('./bosque-grama-worker.mjs?v=bosque-massinha1',import.meta.url),{type:'module'});
+   worker.postMessage({hulls,terrainDivs,mobile});
+   worker.onmessage=e=>{
+     current.delete(e.data.key);
+     if(e.data.geom)results.push(e.data);
+   };
+   worker.onerror=()=>{worker.terminate();worker=null;current.clear();};
+ }catch{worker=null;}
+ function install(key,detail,geom){
+   const previous=cache.get(key);
+   if(previous)free(previous.mesh);
+   if(geom.p.length){
+     cache.set(key,{mesh:renderer.mesh(geom,geom.indices),vertices:geom.p.length/3,elements:geom.indices.length,detail,frame});
+   }else{cache.delete(key);seen.set(key+':'+detail,true);}
+ }
+ const range=142, fine=mobile?29:45, middle=mobile?16:26, near=mobile?10:15, close=mobile?5.5:9;
  function free(m){if(m&&typeof gl.deleteBuffer==='function')for(const k of ['p','n','c','uv','i'])if(m[k])gl.deleteBuffer(m[k]);}
  return (x,z,view,time,drawChunk,inCamera)=>{
    frame++;
+   for(const {key,detail,geom} of results.splice(0,mobile?3:5))install(key,detail,geom);
    const candidates=[];
    for(let j=Math.floor((z-range)/GRASS_TILE);j<=Math.floor((z+range)/GRASS_TILE);j++)
    for(let i=Math.floor((x-range)/GRASS_TILE);i<=Math.floor((x+range)/GRASS_TILE);i++){
@@ -96,11 +120,12 @@ export function createClareiraViva(renderer,ground,{mobile=false,blocked,crosses
      candidates.push({i,j,px,pz,d,key});
    }
    candidates.sort((a,b)=>a.d-b.d);
-   let builds=mobile?2:4, quick=inCamera?(mobile?7:12):0;
+   let builds=mobile?1:2, quick=inCamera?(mobile?4:7):0;
    const begin=performance.now();
    const queue=[];
    for(const c of candidates){
      let entry=cache.get(c.key);
+     if(entry)entry.frame=frame;
      const detail=c.d<close+(entry?.detail===3?2:0)?3:c.d<near+(entry?.detail===2?3:0)?2:c.d<middle+(entry?.detail===1?4:0)?1:c.d<fine?0:-1;
      // A quick turn gets lightweight real leaf meshes first. Expensive folds
      // replace them gradually; keep recent GPU meshes for a turn back.
@@ -109,24 +134,31 @@ export function createClareiraViva(renderer,ground,{mobile=false,blocked,crosses
      const requested=fast?-1:detail;
      const emptyKey=c.key+':'+requested;
      if(pending&&(builds>0||fast)&&!seen.has(emptyKey)){
-       const geom=grassTile(c.i,c.j,requested,ground,blocked,crosses);
-       if(fast)quick--;else builds--;
-       const spent=performance.now()-begin;
-       if(spent>(mobile?6:10))builds=0;
-       if(spent>(mobile?9:13))quick=0;
-       if(entry)free(entry.mesh);
-       if(geom.p.length){
-         entry={mesh:renderer.mesh(geom,geom.indices),vertices:geom.p.length/3,elements:geom.indices.length,detail:requested,frame};cache.set(c.key,entry);
-       }else{cache.delete(c.key);seen.set(emptyKey,true);entry=null;}
+       if(worker){
+         if(!current.has(c.key)&&current.size+results.length<(mobile?5:8)){
+           const shadows=Array.from({length:9},(_,k)=>shade?.(c.i*8+k%3*4,c.j*8+Math.floor(k/3)*4)??1);
+           current.set(c.key,requested);
+           worker.postMessage({i:c.i,j:c.j,detail:requested,key:c.key,shadows});
+           if(fast)quick--;else builds--;
+         }
+       }else{
+         const geom=grassTile(c.i,c.j,requested,ground,blocked,crosses,overlapsRect,{shade,terrainDivs,mobile});
+         if(fast)quick--;else builds--;
+         const spent=performance.now()-begin;
+         if(spent>(mobile?6:10))builds=0;
+         if(spent>(mobile?9:13))quick=0;
+         install(c.key,requested,geom);
+         entry=cache.get(c.key);
+       }
      }
      if(entry){entry.frame=frame; queue.push([c,entry]);}
    }
    if(queue.length){
-     gl.uniform2f(renderer.U.uMeadowWind,1,time);
+     gl.uniform2f(renderer.U.uMeadowWind,2,time);
      try{
        let vertices=0,elements=0;
        for(const [c,entry] of queue){
-         if(vertices+entry.vertices>(mobile?428000:825000)||elements+entry.elements>(mobile?815000:1590000))continue;
+         if(vertices+entry.vertices>(mobile?269000:505000)||elements+entry.elements>(mobile?497000:990000))continue;
          drawChunk(c.px,c.pz,entry.mesh);vertices+=entry.vertices;elements+=entry.elements;
        }
      }

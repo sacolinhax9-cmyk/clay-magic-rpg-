@@ -1,44 +1,12 @@
+import {clayWoodlandTree} from './bosque-arvores.mjs?v=bosque-massinha1';
 import { blank,ellipsoid,tri } from './gl.js';
 import {branch} from './scenery.js';
 import {color,createRng} from './math.js';
 import {VALE_AREAS,VALE_CAMP,VALE_LAKE,VALE_ROADS,woodlandFieldMask,valeRoadDistance,valeSetpieceReserved} from './vale-layout.js?v=folhas-3d';
 
 const rad=(x,z,a)=>Math.hypot(x-a.x,z-a.z);
-export function woodlandPine(b,x,y,z,h,turn,variant=0){
-  const r=.18+h*.027;
-  branch(b,[x,y-.28,z],[x+.13,y+h*.83,z],r,r*.40,'694d39',6);
-  // Continuous sculpted silhouette: each scalloped bough connects to the
-  // next at its shoulder, rather than leaving floating cone sections.
-  const shape=[[.29,.055],[.27,.22],[.30,.31],[.42,.24],[.49,.16],
-    [.44,.255],[.59,.19],[.64,.13],[.58,.189],[.73,.133],[.78,.087],
-    [.73,.13],[.88,.069],[.98,.012],[1.01,.001]];
-  const sides=9,phase=turn;
-  const rows=shape.map(([level,spread],k)=>Array.from({length:sides},(_,j)=>{
-    const a=phase+j*Math.PI*2/sides;
-    const lobe=1+.12*Math.sin(j*3.91+phase)+.12*Math.cos(j*2.77+k*.39);
-    const tip=Math.max(0,Math.sin(j*2.79+phase+k*.73));
-    const r=h*spread*lobe;
-    return [x+.13*level+r*Math.cos(a),y+h*(level-tip*(k%3===2?.045:.019)),z+r*Math.sin(a)];
-  }));
-  const shades=[
-   ['57613f','687747','819049','929c4f','ad9a4e','bdab65'],
-   ['516a39','677c3e','7d873e','a0964a','aaa34f','b7a95e'],
-   ['62663d','7b7e42','928544','aa934d','c59b56','cfaa63'],
-   ['52654b','6b7c4c','859953','9b9f56','abb15e','b7af6b'],
-   ['656b38','777d3f','91914a','a79a4a','b6a254','c0b066'],
-  ];
-  const shade=shades[variant%shades.length].map(color);
-  for(let k=1;k<rows.length;k++)for(let j=0;j<sides;j++){
-   const next=(j+1)%sides,highlight=Math.round(1.1*Math.sin(j*.63+phase)+.55*Math.cos(k*.72));
-   const lower=shape[k][0]<shape[k-1][0],c=shade[Math.min(5,Math.max(0,(lower?1:3)+highlight+(k>=11?1:0)))];
-   tri(b,rows[k-1][j],rows[k][j],rows[k-1][next],c);
-   tri(b,rows[k][j],rows[k][next],rows[k-1][next],c);
-  }
-  for(let j=0;j<sides;j++){
-    const next=(j+1)%sides,last=rows.at(-1);
-    tri(b,rows[0][j],[x,y+h*.29,z],rows[0][next],shade[0]);
-    tri(b,last[j],last[next],[x+.13,y+h*1.018,z],shade[4]);
-  }
+export function woodlandPine(data,x,y,z,h,turn,variant=0,ground=()=>y,detail=0){
+ return clayWoodlandTree(data,x,z,h,.13+h*.020,variant,ground,detail,Math.floor(turn*8192));
 }
 export function makeValeForest(H){
  const {rand}=createRng(147109), bins=new Map(), shadows=new Map(), obstacles=[], pinePoints=[], cutObjects=[], stoneMeshes=[];
@@ -58,7 +26,7 @@ export function makeValeForest(H){
   shadows.get(key).push([sx,sz,h]);
   const b=mesh(x,z,'canopy'),y=H(x,z),turn=rand()*6.283;
   const start=b.p.length/3;
-  woodlandPine(b,x,y,z,h,turn,Math.round(h*10)%5);
+  woodlandPine(b,x,y,z,h,turn,Math.round(h*10)%5,H,rad(x,z,VALE_AREAS.core)<38?1:0);
   for(let i=0;i<84;i++)rand(); // preserve unchanged prop placement RNG
   cutObjects.push({b,start,end:b.p.length/3,x,z,obstacle});
  }

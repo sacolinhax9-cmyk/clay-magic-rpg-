@@ -14,9 +14,10 @@ export function footprint(points){
 }
 
 export function createGrassFootprints(){
-  const size=6, bins=new Map(), key=(x,z)=>x+':'+z;
+  const size=6, bins=new Map(), hulls=[], key=(x,z)=>x+':'+z;
   function add(hull){
     if(hull.length<3)return;
+    hulls.push(hull);
     const x0=Math.min(...hull.map(p=>p[0]))-.24,x1=Math.max(...hull.map(p=>p[0]))+.24;
     const z0=Math.min(...hull.map(p=>p[1]))-.24,z1=Math.max(...hull.map(p=>p[1]))+.24;
     const edges=hull.map(([x,z],i)=>{
@@ -68,5 +69,5 @@ export function createGrassFootprints(){
     }
     return false;
   }
-  return {add,blocked,crosses,overlapsRect};
+  return {add,blocked,crosses,overlapsRect,hulls};
 }
