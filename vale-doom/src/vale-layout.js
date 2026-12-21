@@ -1,7 +1,7 @@
 import {sampleVale,VALE_SIZE} from './vale-terrain.js';
 import {ATLAS_N,ATLAS_PATCHES} from './vale-codex-samples.js';
 import {VALE_HABITAT_RADIUS} from './vale-encounters.js?v=vale10';
-import {sectorAt,sectorGround,snowCover,radialElevation,valeCoast} from './vale-sectors.mjs?v=pizza02';
+import {sectorAt,sectorGround,snowCover,radialElevation} from './vale-sectors.mjs?v=pizza02';
 export const VALE_ENTRY={x:-132,z:151};
 export const valeHome=(x,z)=>({x:x+VALE_ENTRY.x,z:z+VALE_ENTRY.z});
 export const VALE_START=valeHome(0,1.5);
@@ -77,15 +77,6 @@ export function clearingTurf(x,z){
  const camp=smooth(2.5,4.3,Math.hypot(x-VALE_CAMP.x,z-VALE_CAMP.z));
  const respawn=.46+.54*smooth(.9,4.5,Math.hypot(x-VALE_START.x,z-VALE_START.z));
  return (1-smooth(a.r+.4,a.r+7,d))*lake*camp*respawn;
-}
-// Shared vegetation boundary: never plant in another biome or on submerged ground.
-export function woodlandLand(x,z,y){
- return sectorAt(x,z)==='woodland' && valeRegionId(x,z)!=='porcelain' &&
-   y>2 && valeCoast(x,z) && !(valeLakeRadius(x,z)<1.17 && y<=VALE_LAKE.y);
-}
-// Shared footprint for grass and the visible turf under it.
-export function woodlandFieldMask(x,z,y){
- return woodlandLand(x,z,y)?1:0;
 }
 export function valeSetpieceReserved(x,z){
  return valeLakeRadius(x,z)<1.3||Math.hypot(x-VALE_CAMP.x,z-VALE_CAMP.z)<5.4;
@@ -227,15 +218,18 @@ export function valePaint(x,z,original){
     color=color.map((v,i)=>mix(v,mix(a.colors[0][i],a.colors[1][i],wave)/255,k));
   }
   if(valeIsForest(x,z)){
-    if(woodlandLand(x,z,valeGrade(x,z))){
-      // Exposed earth is clay brown; only the visible blades provide green.
-      const soil=(.83+.21*canopy+.10*wave);
-      color=[.245,.184,.119].map(c=>c*soil);
-    }
+    const grass=smooth(.40,.81,.50+.24*Math.sin(x*.15+z*.13)+.19*Math.cos(z*.29-x*.17)+.11*Math.sin(x*.66+z*.76));
+    color=color.map((v,i)=>mix(v,[.37,.49,.15][i]*(.86+.24*canopy),grass*.68));
     const camp=Math.hypot(x-VALE_CAMP.x,z-VALE_CAMP.z),lake=valeLakeRadius(x,z);
     const bank=1-smooth(1.08,1.26,lake);
     const dirt=Math.max(bank,1-smooth(3.1,5.5,camp));
     color=color.map((v,i)=>mix(v,[.52,.38,.21][i],dirt*.92));
+  }
+  const meadow=clearingTurf(x,z);
+  if(meadow>0){
+    const sun=.50+.27*Math.sin(x*.23+Math.cos(z*.19))+.19*Math.sin(z*.44-x*.26);
+    const leaf=[mix(.22,.63,sun),mix(.35,.69,sun),mix(.13,.25,sun)];
+    color=color.map((v,i)=>mix(v,leaf[i],meadow*.91));
   }
   const {d2}=closestRoad(x,z);
   if(d2<7.2**2){

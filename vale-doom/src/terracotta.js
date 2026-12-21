@@ -26,7 +26,7 @@ function cliff(b,x,z,height,r,seed){
 }
 export function terracotta(renderer,H){
  let sites
- return (x,z,inCamera=()=>true)=>{
+ return (x,z)=>{
   const zone=1-smooth(39,76,Math.hypot(x-144,z+16))
   if(!renderer.artMode||zone<=0)return
   sites??=Array.from({length:15},(_,i)=>{
@@ -43,7 +43,7 @@ export function terracotta(renderer,H){
   for(const {X,Z,Y,h,mesh,thin} of sites){
    if(renderer.artMode===1 && thin)continue
    const far=zone*smooth(27,49,Math.hypot(x-X,z-Z))
-   if(far>.01&&inCamera([X-18,Y-5,Z-18,X+18,Y+h+3,Z+18]))renderer.draw(mesh,mat(X,Y-(1-far)*(h+12),Z))
+   if(far>.01)renderer.draw(mesh,mat(X,Y-(1-far)*(h+12),Z))
   }
  }
 }

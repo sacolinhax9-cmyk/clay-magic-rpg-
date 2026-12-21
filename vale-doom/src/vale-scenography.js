@@ -1,6 +1,6 @@
 import { crystal,ellipsoid,vertex } from './gl.js';
 import { branch } from './scenery.js';
-import { VALE_AREAS,valeRoadDistance,valeReserved,woodlandFieldMask } from './vale-layout.js?v=folhas-3d';
+import { VALE_AREAS,valeRoadDistance,valeReserved } from './vale-layout.js?v=pizza02';
 
 const COLORS={
  core:['60784a','8fbf55','f6ce71'],woods:['4d3c33','376447','a4d76c'],
@@ -12,9 +12,8 @@ const COLORS={
 const angles={core:.22,woods:2.5,arena:3.1,ruins:5.0,ridge:1.1,swamp:2.4,desert:5.8,porcelain:4.1,furnace:4.4,abyss:1.2};
 
 export function valeScenicSites(H){
- const result=[], vegetation=new Set(['core','woods','ridge','swamp']);
+ const result=[];
  for(const [id,a] of Object.entries(VALE_AREAS)){
-  if(id==='swamp')continue; // its old scenic meshes are mushrooms and reeds
   const chosen=[];
   for(let k=0;k<24&&chosen.length<2;k++){
    const t=angles[id]+k*2.39996,r=a.r+14+k%4*2.6;
@@ -22,7 +21,6 @@ export function valeScenicSites(H){
    if(Math.max(Math.abs(x),Math.abs(z))>222||valeReserved(x,z)||valeRoadDistance(x,z)<12||
       Object.values(VALE_AREAS).some(n=>Math.hypot(n.x-x,n.z-z)<n.r+9)||
       chosen.some(n=>Math.hypot(n.x-x,n.z-z)<16))continue;
-   if(vegetation.has(id)&&!woodlandFieldMask(x,z,H(x,z)))continue;
    chosen.push({x,z});
    result.push({id,x,z,range:105,build:b=>sculpt(b,id,x,H(x,z),z,t,H)});
   }
@@ -44,7 +42,16 @@ function sculpt(b,id,x,y,z,t,H){
  };
  switch(id){
  case 'core': case 'woods':
-   // Keep the low shrubs; remove the decorative triple-sphere trees.
+   // Open meadow gets a broad crown; the forest gets taller, denser canopies.
+   for(const [u,w,h] of [[-3,.8,id==='core'?4.2:6.5],[2,-1.8,id==='core'?3.4:5.6]]){
+    const [px,,pz]=P(u,0,w),o=H(px,pz)-y;
+    stem([u,o-.7,w],[u+.38,o+h,w],.65,.23,dark);
+    for(let j=0;j<3;j++){
+     const d=j-1;
+     stem([u,o+h*.52,w],[u+d*1.65,o+h-.4,w+d*.32],.28,.095,dark);
+     pill(u+d*1.58,o+h+.47+(1-Math.abs(d))*.8,w+d*.65,1.55,1.1,1.38,j===1?light:mid);
+    }
+   }
    for(let j=0;j<5;j++)pill(-3+j*1.4,.37,2.8,.81,.47,.74,j%2?mid:light);
    break;
  case 'arena': case 'ruins': {

@@ -1,6 +1,6 @@
 import {branch} from './scenery.js';
 import {crystal,ellipsoid} from './gl.js';
-import {VALE_AREAS,valeRoadDistance,woodlandFieldMask} from './vale-layout.js?v=folhas-3d';
+import {VALE_AREAS,valeRoadDistance} from './vale-layout.js?v=pizza02';
 
 const plans={
  core:{body:'65894a',top:'9aba69',count:10,style:'mounds'},
@@ -24,9 +24,7 @@ export function valeDressing(H){
    const x=a.x+r*Math.cos(angle),z=a.z+r*Math.sin(angle);
    if(valeRoadDistance(x,z)<10||Math.abs(x)>230||Math.abs(z)>230)continue;
    if(Object.values(VALE_AREAS).some(b=>b!==a&&Math.hypot(x-b.x,z-b.z)<b.r+3))continue;
-   const y=H(x,z);
-   if(p.style==='fungi'&&!woodlandFieldMask(x,z,y))continue;
-   const s=(id==='core'||id==='woods'||id==='ridge'?1.1:1.7)+(i%4)*.48;
+   const y=H(x,z),s=(id==='core'||id==='woods'||id==='ridge'?1.1:1.7)+(i%4)*.48;
    const ball=(b,dy,sx,sy,sz,c)=>ellipsoid(b,x,y+dy,z,sx,sy,sz,c,angle,12,7,.09);
    shapes.push({x,z,range:id==='core'?60:92,build(b){
     switch(p.style){
