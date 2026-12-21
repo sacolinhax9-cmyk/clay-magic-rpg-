@@ -178,11 +178,11 @@ export function createStage(renderer, assets, getCogumela, world, drawNexus, mag
         const [clip,len]=move==='spell'?['Rajadas Arcanas',2.98]:['Cerco Arcano',5.37];
         const t=elapsed%(len+.72);if(t<len)a={clip,sample:t};
       }
-      drawEnergy(pose,a);
+      drawEnergy(pose,a,time,true);
       return {action:a?.id??a?.clip??null,progress:a?.sample??0,airborne:pose.gaitAir};
     }
 
-    const rigPose=applyHeroStaffClip(pose,time,action||menu.motion,progress,menu.preview,.52);
+    const rigPose=applyHeroStaffClip({...pose,heroPortrait:true},time,action||menu.motion,progress,menu.preview,.52);
     if(menu.preview==='cogumela')getCogumela()?.draw(rigPose,time,action??'portrait',progress,{motion:menu.motion,elapsed:time-menu.motionStarted});
     else if(menu.preview==='nexus')drawNexus(rigPose,time,action,progress,vp,eye);
     else mageMotion(rigPose,time,action,progress);
