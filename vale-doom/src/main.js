@@ -1939,7 +1939,6 @@ async function boot() {
         const schedule=task=>setTimeout(task,200);
         schedule(async()=>{
           if(graphicsLost)return;
-          if(wizardStatus==='pending')streamWizard();
           await world.streamProps().catch(error=>console.warn('Cenário:',error));
           if(graphicsLost)return;
           await assets.streamSecondary().catch(error=>console.warn('Inimigos secundários:',error));
@@ -1954,9 +1953,10 @@ async function boot() {
 
     // Finish the active skin before the first expensive forest frame.
     setStage('Preparando personagem e animações…');
+    const wizardReady=streamWizard();
     if(usingCogumela())await prepareCogumela();
     else if(usingEnergy())await prepareEnergy();
-    else if(!usingNexus())await streamWizard();
+    await wizardReady;
     if(graphicsLost)return;
     requestAnimationFrame(safeFrame);
   } catch (err) {
