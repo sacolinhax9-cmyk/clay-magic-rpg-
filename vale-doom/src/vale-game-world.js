@@ -1,16 +1,19 @@
+import {loadBosqueTrees} from './vale-blender-trees.js?v=bosque-verde54';
+import {makeBosqueTreePositions,grassSolidFootprints,isBosqueTreePlacement,isLegacyTree,addTrunkFootprint} from './vale-bosque-positions.mjs?v=bosque-verde54';
+import {loadBosqueGrass,planBosque,loadBosquePlan} from './vale-bosque-capim.mjs?v=estavel61';
 import {excavationDelta,excavationSites} from './abismo-ground.mjs';
 import {craterDelta} from './abismo-world.mjs?v=116';
 import {ARENAS,buildArena} from './boss-arenas.mjs?v=v99-live';
-import {buildClayMeadow} from './clay-meadow.mjs?v=v99-live';
+import {buildClayMeadow} from './clay-meadow.mjs?v=capim-tr3';
 import {valeCoast} from './vale-sectors.mjs?v=so-mapa96';
 import {makeSnowHut} from './vale-hut.mjs?v=pizza02';
 import {terracotta} from './terracotta.js';
 import { blank, crystal, discRing, ellipsoid, vertex } from './gl.js';
 import { createCuttablePillars } from './cuttable-pillars.js?v=abismo116';
 import { identity, mat } from './math.js';
-import { valeGrade, valePaint, valeReserved, valeRoadDistance, VALE_AREAS, VALE_ROADS, SNOW_TERRACES, VALE_START, VALE_LAKE, TERRAIN_DIVS, valeLakeRadius,valeSetpieceReserved } from './vale-layout.js?v=clareira98';
+import { valeGrade, valePaint, valeReserved, valeRoadDistance, VALE_AREAS, VALE_ROADS, SNOW_TERRACES, VALE_START, VALE_LAKE, TERRAIN_DIVS, valeLakeRadius,valeSetpieceReserved,valeIsForest } from './vale-layout.js?v=capim-tr3';
 import {valeDressing} from './vale-dressing.js?v=pizza02';
-import {makeValeForest} from './vale-forest.js?v=clareira98';
+import {makeValeForest} from './vale-forest.js?v=capim-tr3';
 import {valeScenicSites} from './vale-scenography.js?v=pizza02';
 import { placeValeProps } from './vale-placement.js?v=pizza02';
 import { loadImageTexture } from './glb.js';
@@ -38,10 +41,10 @@ function readScars(){
   }catch{return [];}
 }
 const palette = [[80,141,100],[128,168,93],[169,182,119],[180,138,101],[198,146,114],[214,172,133]];
-export function valeColor(x,y,z){
+export function valeColor(x,y,z,style){
   const band=Math.min(4.99,Math.max(0,y/90*5.12)), k=Math.floor(band);
   const v=.91+.043*Math.sin(x*.15+Math.sin(z*.081)*1.6)+.032*Math.sin(z*.41+x*.053)+.023*Math.cos(y*.58+x*.03);
-  return valePaint(x,z,palette[k].map((c,i)=>Math.min(1,(c+(palette[k+1][i]-c)*(band-k))*v/255)));
+  return valePaint(x,z,palette[k].map((c,i)=>Math.min(1,(c+(palette[k+1][i]-c)*(band-k))*v/255)),style);
 }
 const DIST={tree:93,pine:93,twisted:86,dead:83,bush:49,rock:63,pebble:19,path:24,grass:17,flower:21,petal:17,mushroom:21,plant:19};
 const SOLID={tree:.085,pine:.09,twisted:.10,dead:.10,rock:.31};
@@ -49,11 +52,11 @@ const DIR='./assets/vale/';
 const PIGMENT={Leaves_NormalTree:[.57,.77,.28],Leaves_TwistedTree:[.94,.34,.29],Leaves_Pine:[.22,.60,.41],Bark_NormalTree:[.69,.38,.25],Bark_DeadTree:[.70,.48,.34],Bark_TwistedTree:[.60,.31,.21],Rocks:[.64,.60,.65],PathRocks:[.75,.61,.51],Grass:[.56,.73,.25]};
 const FRAME_LIMIT=245000;
 
-export function buildValeTerrain(renderer, shade=()=>0){
+export function buildValeTerrain(renderer, shade=()=>0,style){
   const tiles=[], step=500/TERRAIN_DIVS;
   function stamp(x,z){
     const y=valeGround(x,z), a=valeGround(x+.65,z)-valeGround(x-.65,z), b=valeGround(x,z+.65)-valeGround(x,z-.65), d=Math.hypot(a,1.3,b);
-    return [[x,y,z],[-a/d,1.3/d,-b/d],valeColor(x,y,z).map(v=>v*(1-shade(x,z))),[0,0]];
+    return [[x,y,z],[-a/d,1.3/d,-b/d],valeColor(x,y,z,style).map(v=>v*(1-shade(x,z))),[0,0]];
   }
   for(let iz=0;iz<TERRAIN_DIVS;iz+=16) for(let ix=0;ix<TERRAIN_DIVS;ix+=16){
     const v=blank(), indices=[];v.scenery=true;
@@ -100,12 +103,14 @@ export function findValePosition(x,z,collide,clearance=.6){
   }
   return {x,z};
 }
-export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX=VALE_START.x,startZ=VALE_START.z}={}){
-  const manifest=await fetch(DIR+'terrain.json',{signal:AbortSignal.timeout(18000)}).then(r=>{if(!r.ok)throw Error('Catálogo do Vale indisponível');return r.json();});
+export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX=VALE_START.x,startZ=VALE_START.z,noGrass=false}={}){
+  const [manifest,grassFactory,treeFactory,bakedGrass]=await Promise.all([fetch(DIR+'terrain.json',{signal:AbortSignal.timeout(18000)}).then(r=>{if(!r.ok)throw Error('Catálogo do Vale indisponível');return r.json();}),noGrass?null:loadBosqueGrass(renderer).catch(error=>{console.warn('Capim do Bosque indisponível; sem grama substituta.',error);return null;}),loadBosqueTrees(renderer).catch(error=>{console.warn('Árvores aprovadas do Bosque indisponíveis.',error);return null;}),noGrass?null:loadBosquePlan().catch(error=>{console.warn('Primeira tentativa do campo:',error);stage('Reconectando ao arquivo da grama…');return loadBosquePlan().catch(()=>null);})]);
   terrainScars=[];
-  const placements=placeValeProps(manifest.assets,valeGrade,(x,z)=>valeReserved(x,z)||valeSetpieceReserved(x,z));
-  const forest=makeValeForest(valeGround);
-  const tiles=buildValeTerrain(renderer,forest.canopyShade);
+  const allPlacements=placeValeProps(manifest.assets,valeGrade,(x,z)=>valeReserved(x,z)||valeSetpieceReserved(x,z));
+  const placements=allPlacements.filter(q=>(q.m.kind!=='grass'||(!noGrass&&!valeIsForest(q.x,q.z)))&&!isLegacyTree(q));
+  const forest=makeValeForest(valeGround,{skipLegacyGrass:true,collectTrees:true});
+  const groundStyle={bareWoodland:!noGrass};
+  const tiles=buildValeTerrain(renderer,forest.canopyShade,groundStyle);
   const gl=renderer.gl, textures=new Map(), model=new Map(), options=new Map();
   const tex=url=>{if(!textures.has(url))textures.set(url,loadImageTexture(gl,url));return textures.get(url);};
   const nearest=new Map();
@@ -113,7 +118,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     const d=Math.hypot(q.x-startX,q.z-startZ);
     nearest.set(q.m.name,Math.min(nearest.get(q.m.name)??Infinity,d));
   }
-  const jobs=[...manifest.assets].sort((a,b)=>(nearest.get(b.name)??1e6)-(nearest.get(a.name)??1e6));
+  const jobs=[...manifest.assets].filter(m=>!isLegacyTree({m})&&(!noGrass||m.kind!=='grass')).sort((a,b)=>(nearest.get(b.name)??1e6)-(nearest.get(a.name)??1e6));
   const get = (url)=>fetch(url,{signal:AbortSignal.timeout(20000)});
   let failed=0;
   const propStats={models:0,objects:placements.length,rendered:0};
@@ -155,11 +160,11 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
   }
   await Promise.all(Array.from({length:6},worker));
   return makeWorld(()=>Promise.resolve());
-  function makeWorld(streamProps){
+  async function makeWorld(streamProps){
   const buckets=new Map();
   const cuttablePillars=createCuttablePillars(renderer,valeGround);
   const forestRanges=new Map();
-  const forestChunks=forest.chunks.map(q=>{
+  const forestChunks=forest.chunks.filter(q=>q.data.p.length).map(q=>{
     q.data.scenery=true;
     const chunk={...q,mesh:renderer.mesh(q.data),ranges:[],signature:''};
     forestRanges.set(q.data,chunk.ranges);
@@ -214,6 +219,14 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     if(!buckets.has(key))buckets.set(key,[]);
     buckets.get(key).push(q);
   }
+  const bosqueTrees=treeFactory?makeBosqueTreePositions(treeFactory,forest,allPlacements,valeGrade):[];
+  for(const q of bosqueTrees){
+   const v=treeFactory.variants[q.variant],r=v.radius*q.h;
+   q.cutId=cuttablePillars.add(q.x,q.y,q.z,r,q.h,()=>treeFactory.cutData(q),true);
+   cuttablePillars.markGravityExternal(q.cutId);
+   const o=q.obstacle??[q.x,q.z,q.radius,q.kind??'tree'];
+   o.cutId=q.cutId;o.bosqueModel=v.name;obstacles.push(addTrunkFootprint(q,treeFactory,o));
+  }
   const take=(data,from,to)=>({
     p:data.p.slice(from*3,to*3),n:data.n.slice(from*3,to*3),
     c:data.c.slice(from*3,to*3),uv:data.uv.slice(from*2,to*2)
@@ -238,6 +251,14 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     if(!blockerCells.has(key))blockerCells.set(key,[]);
     blockerCells.get(key).push(o);
   }
+  const solidForGrass=grassFactory?grassSolidFootprints(obstacles):[];
+  if(grassFactory&&!bakedGrass&&typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches)throw Error('Não consegui baixar os dados do Bosque. Verifique a conexão e tente novamente.');
+  const plan=grassFactory?(bakedGrass??planBosque(valeGrade,solidForGrass)):null;
+  if(plan)stage('Montando as gramas 3D do Bosque…');
+  const bosqueGrass=plan?await grassFactory.buildAsync(plan,p=>{
+    if(p.done&&p.done%50000===0)stage('Montando grama 3D · '+Math.min(99,Math.round(p.done/p.total*100))+'%');
+    if(p.upload&&p.upload%36===0)stage('Enviando grama 3D à memória gráfica · '+Math.min(99,Math.round(p.upload/p.total*100))+'%');
+  }):null;
   const waterObstacle=[VALE_LAKE.x,VALE_LAKE.z,VALE_LAKE.rx,'water'];
   const shoreObstacle=[0,0,240,'water'];
   function collide(x,z,r=.29){
@@ -329,7 +350,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
       const cut=Math.min(1,Math.max(0,(valeGrade(x,z)-y)*1.9));
       const strata=(.5+.5*Math.sin(y*15+x*2.1+z*.8))*.16;
       const soil=scar.type==='scoop'?[.35+strata,.20+strata*.65,.105+strata*.57]:[.23+strata,.11+strata*.66,.077+strata*.31];
-      const base=valeColor(x,y,z).map(v=>v*(1-forest.canopyShade(x,z)));
+      const base=valeColor(x,y,z,groundStyle).map(v=>v*(1-forest.canopyShade(x,z)));
       vertex(b,[x,y+.016,z],[-dx/d,.15/d,-dz/d],base.map((v,k)=>v*(1-cut)+soil[k]*cut),[0,0]);
     }
     for(let j=0;j<n;j++)for(let i=0;i<n;i++){const k=j*(n+1)+i;indices.push(k,k+n+1,k+1,k+1,k+n+1,k+n+2);}
@@ -350,7 +371,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
   }
   function liftMeteorChunk(scar){
     if(meteorChunks.size>=36){const old=[...meteorChunks].find(q=>q.landed);if(old)releaseMeteorChunk(old);}
-    const b=blank(), c=valeColor(scar.x,scar.y,scar.z);
+    const b=blank(), c=valeColor(scar.x,scar.y,scar.z,groundStyle);
     ellipsoid(b,0,0,0,scar.r*.79,scar.depth*.61,scar.r*.74,[.46,.26,.15],scar.heading,9,5,.23);
     for(let i=0;i<b.p.length;i+=3){
       const edge=b.p[i+1]/scar.depth;
@@ -379,7 +400,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
   }
 
   let meadow=null;
-  function draw(x,z,frustum=null,time=0){
+  function draw(x,z,frustum=null,time=0,grassView=null){
     const view=(wx,wz,pad)=>{
       if(!frustum)return true;
       const dx=wx-frustum.x,dz=wz-frustum.z,forward=dx*frustum.fx+dz*frustum.fz;
@@ -417,14 +438,15 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     for(const b of meteorChunks)if(view(b.pos[0],b.pos[2],5)&&Math.hypot(b.pos[0]-x,b.pos[2]-z)<110)drawMeteorChunk(b);
     const core=VALE_AREAS.core;
     if(Math.hypot(core.x-x,core.z-z)<56&&view(core.x,core.z,31)){
-      meadow??=buildClayMeadow(renderer,valeGrade);
+      meadow??=buildClayMeadow(renderer,valeGrade,{flowersOnly:true});
       if(scars.length)setFloorMasks(zones(core.x,core.z,54));
       if(meadow.blossoms)renderer.draw(meadow.blossoms,identity,{glow:.028});
       gl.uniform2f(renderer.U.uMeadowWind,1,time);
-      try{renderer.draw(meadow.stems,identity,{glow:.024});}
+      try{if(meadow.stems)renderer.draw(meadow.stems,identity,{glow:.024});}
       finally{gl.uniform2f(renderer.U.uMeadowWind,0,0);}
     }
     if(scars.length)setFloorMasks([]);
+    if(bosqueGrass&&grassView)bosqueGrass.draw({...grassView,time,scars});
     for(const m of landmarks){const v=cuttablePillars.gravityPose(m.cutId)??m;if((v.pose||view(v.x,v.z,13))&&Math.hypot(x-v.x,z-v.z)<(m.range??56))cuttablePillars.gravityDraw(m.cutId,m.mesh,identity,{});}
     for(const q of forestChunks){
       const dx=q.x-x,dz=q.z-z,dist=Math.hypot(dx,dz);
@@ -440,6 +462,14 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
         }
       }
       if(q.mesh)renderer.draw(q.mesh,identity,{glow:q.kind==='water'?.10:0,ranges:q.kept});
+    }
+    if(treeFactory){
+      const vGrass=grassView?.frustum;
+      const forestView=vGrass?(wx,wz,pad)=>{
+        const dx=wx-vGrass.x,dz=wz-vGrass.z, f=dx*vGrass.fx+dz*vGrass.fz;
+        return f>=-pad&&Math.abs(dx*vGrass.fz-dz*vGrass.fx)<=pad*(1+vGrass.tan)+Math.max(0,f)*vGrass.tan;
+      }:view;
+      treeFactory.draw(bosqueTrees,x,z,forestView,cuttablePillars);
     }
     const cx=Math.floor(x/32),cz=Math.floor(z/32), visible=[];
     for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++)for(const q of buckets.get((cx+i)+':'+(cz+j))??[]){
@@ -464,7 +494,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     }
     propStats.rendered=drawn;
   }
-  return {isVale:true,campfire:forest.fire,pineCount:forest.pineCount,propStats,streamProps,overworld:{draw,setViewDir(x,z){fx=x;fz=z;}},cuttablePillars,bushes:{events:0,active:0,update(){},draw(){}},
+  return {isVale:true,noGrass,campfire:forest.fire,pineCount:forest.pineCount,propStats,grassStats:bosqueGrass?.stats,treeStats:treeFactory?.stats,streamProps,overworld:{draw,setViewDir(x,z){fx=x;fz=z;}},cuttablePillars,bushes:{events:0,active:0,update(){},draw(){}},
     takeGravity(id){
       const q=placementForGravity.get(id);
       if(q&&!model.get(q.m.name))return false;

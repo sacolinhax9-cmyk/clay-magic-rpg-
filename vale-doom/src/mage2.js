@@ -2,7 +2,7 @@ import {decodeRiggedCharacter,createWeightedSkin} from './ninja-hero.js?v=ritmo-
 import {mat,matTRS,mul,smooth,clamp} from './math.js'
 import {blank,branch,crystal,ellipsoid} from './gl.js'
 import {ninjaGait} from './ninja-gait-20.js'
-import {locomotionAt,combineLocomotion,locomotionMatrices,labJointNames} from './hero-staff-transfer.js?v=ritmo-original'
+import {locomotionAt,combineLocomotion,locomotionMatrices,labJointNames} from './hero-staff-transfer.js?v=locomocao63-raildo'
 
 const ident=mat()
 export function mageFrame(p){
@@ -59,10 +59,10 @@ export async function loadWizard(renderer,{signal}={}){
      const [name,parent,x,y,z]=rig[i]
      let local=angles[i]||ident
      const arm=name==='LeftArm'||name==='RightArm'
-     if(pose?.[name])local=matTRS(0,0,0,...pose[name])
-     if(arm)local=mul(local,matTRS(0,0,0,0,0,name==='LeftArm'?-.36:.42))
-     if(name==='LeftForeArm')local=mul(local,matTRS(0,0,0,-.58,0,0))
-     if(name==='Spine')local=mul(local,matTRS(0,0,0,.022*Math.sin(3*time)-.14*(p.gaitRun||0),0,0))
+     if(pose?.[name])local=pose[name].length===16?pose[name]:matTRS(0,0,0,...pose[name])
+     if(arm&&!p.ninja?.dualStaff)local=mul(local,matTRS(0,0,0,0,0,name==='LeftArm'?-.36:.42))
+     if(name==='LeftForeArm'&&!p.ninja?.dualStaff)local=mul(local,matTRS(0,0,0,-.58,0,0))
+     if(name==='Spine'&&!p.ninja?.dualStaff)local=mul(local,matTRS(0,0,0,.022*Math.sin(3*time)-.14*(p.gaitRun||0),0,0))
      const m=mul(mat(x,y,z),local)
      bones[i]=parent<0?m:mul(bones[parent],m)
    }
@@ -77,7 +77,8 @@ export async function loadWizard(renderer,{signal}={}){
    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex)
    renderer.draw(mesh,model,{textured:1,tint:[1,.35,.28],tintAmt:p.hitFlash>0?.65:0,glow:Math.max(a.flare,p.invuln>.15?.25:0)})
    const hand=bones[slots.LeftHandMiddle1]
-   renderer.draw(staffMesh,mul(model,matTRS(hand[12],hand[13]+.022,hand[14],.12+a.hit*.96-a.load*.46,-a.yaw*.42,-.19-.32*a.hit)),{glow:a.flare})
+   const bone=name=>{const i=slots[name];return i===undefined?null:mul(model,bones[i]);};
+   if(!renderer.importedStaff?.draw(bone,'mage',p,a.flare,tex))renderer.draw(staffMesh,mul(model,matTRS(hand[12],hand[13]+.022,hand[14],.12+a.hit*.96-a.load*.46,-a.yaw*.42,-.19-.32*a.hit)),{glow:a.flare})
  }
  draw.texture=tex
  return draw

@@ -191,7 +191,7 @@ export function valeRoadDistance(x,z){return Math.sqrt(closestRoad(x,z).d2);}
 export function valeReserved(x,z){
   return pads.some(a=>(x-a.x)**2+(z-a.z)**2<(a.r+2)**2)||closestRoad(x,z).d2<7.2**2;
 }
-export function valePaint(x,z,original){
+export function valePaint(x,z,original,{bareWoodland=false}={}){
   const canopy=.5+.28*Math.sin(x*.91+Math.sin(z*.55)*2)+.18*Math.sin(z*.87-x*.38);
   const h=valeBase(x,z);
   const radial=sectorGround(x,z,h);
@@ -219,14 +219,14 @@ export function valePaint(x,z,original){
   }
   if(valeIsForest(x,z)){
     const grass=smooth(.40,.81,.50+.24*Math.sin(x*.15+z*.13)+.19*Math.cos(z*.29-x*.17)+.11*Math.sin(x*.66+z*.76));
-    color=color.map((v,i)=>mix(v,[.37,.49,.15][i]*(.86+.24*canopy),grass*.68));
+    color=color.map((v,i)=>mix(v,bareWoodland?[.46,.332,.206][i]*(.91+.18*canopy):[.37,.49,.15][i]*(.86+.24*canopy),bareWoodland?.77:grass*.68));
     const camp=Math.hypot(x-VALE_CAMP.x,z-VALE_CAMP.z),lake=valeLakeRadius(x,z);
     const bank=1-smooth(1.08,1.26,lake);
     const dirt=Math.max(bank,1-smooth(3.1,5.5,camp));
     color=color.map((v,i)=>mix(v,[.52,.38,.21][i],dirt*.92));
   }
   const meadow=clearingTurf(x,z);
-  if(meadow>0){
+  if(meadow>0&&!bareWoodland){
     const sun=.50+.27*Math.sin(x*.23+Math.cos(z*.19))+.19*Math.sin(z*.44-x*.26);
     const leaf=[mix(.22,.63,sun),mix(.35,.69,sun),mix(.13,.25,sun)];
     color=color.map((v,i)=>mix(v,leaf[i],meadow*.91));

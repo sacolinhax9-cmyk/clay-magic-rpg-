@@ -1,0 +1,5 @@
+Cajado importado para o Clay Magic a partir do arquivo fornecido pelo proprietário, magic staff 3d model.glb.
+Fonte (SHA-256): 5e95de88461f4e86836553d516e6810ca92439e650b57824b8cd124a8852226c.
+Malha mobile derivada por decimação: 23.500 triângulos, 14.312 vértices. Sem remodelagem, vértices/UVs sobreviventes sem quantização.
+Textura JPEG original (SHA-256): ac26f2374607f8d668583eda3816283fe652dcbad096e1c598130747bbae9755.
+Asset do jogo (SHA-256): aa99fae224a8b3068c95ef5028ca8c8e5a3ab7768d7e9fe14606c88d056ec987.

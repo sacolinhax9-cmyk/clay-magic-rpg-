@@ -1,3 +1,4 @@
+import {SLIME_HP,SLIME_DAMAGE,SLIME_COIN,slimeSpawns,slimeInsideForest,advanceSlime,cancelSlimeHop,SLIME_HOP} from './slime-enemy.mjs?v=1';
 import {valeEncounterLimit,valeEncounterSpawn} from './vale-encounters.js?v=vale10';
 import {valeHome} from './vale-layout.js?v=pizza02';
 import { updateFamilyCast, tryFamilyCast } from './family-attacks.js';
@@ -11,6 +12,9 @@ const PROJ_POOL_SIZE = 64;
 const DROP_POOL_SIZE = 42;
 
 export const ENEMY_TEMPLATES = {
+  slime:{kind:'slime',name:'Slime',meshKey:'slime',animStyle:0,maxHp:SLIME_HP,
+    scale:.85,radius:.81,speed:2.2,aggroRange:8.1,attackRange:2.4,
+    damage:SLIME_DAMAGE,clayDrop:SLIME_COIN,tint:[1,1,1],tintAmt:0,respawnTime:25},
   training: {
     kind: 'training',
     name: 'Mago de Treino',
@@ -206,6 +210,15 @@ export function createEnemySystem(world, progression, callbacks) {
       regional('rachado',24.1,-4.5,ruins);
     }
 
+    // Isolated low-level slimes in plantable Bosque Dourado; no old encounters moved.
+    if(world.isVale && callbacks.slimeAvailable?.()!==false){
+      for(const p of slimeSpawns(world)){
+        const e=spawnEnemy('slime',p.x,p.z,3.2);
+        if(!slimeInsideForest(e.x,e.z)){enemies.pop();continue}
+        e.zone={x:e.homeX,z:e.homeZ,r:12,tier:'woodland'};
+        e.slimeT=0;e.slimeWait=.58+(e.id%5)*.28;e.slimeHopping=false;
+      }
+    }
     // Every active family spawns from its own district, including the Mage Ruins.
     for (const biome of (world.isVale ? [ruins,...getOuterBiomes()] : getOuterBiomes())) {
       if (!Array.isArray(biome.encounters)) continue;
@@ -336,6 +349,7 @@ export function createEnemySystem(world, progression, callbacks) {
   // Taking the impulse cancels the prepared attack, including a delayed ground slam.
   function interrupt(enemy, seconds) {
     const attacking = enemy.aiState === 'windup' || enemy.aiState === 'lunge';
+    if(enemy.kind==='slime')cancelSlimeHop(enemy);
     if (attacking) {
       enemy.familyCast = null;
       enemy.aiState = 'chase';
@@ -420,6 +434,8 @@ export function createEnemySystem(world, progression, callbacks) {
       if(to>seal.radius&&to>=from)return false;
     }
     if (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) return false;
+    if(e.kind==='slime'&&world.isVale&&!slimeInsideForest(x,z)&&
+      (slimeInsideForest(e.x,e.z)||Math.hypot(x-e.homeX,z-e.homeZ)>=Math.hypot(e.x-e.homeX,e.z-e.homeZ)))return false;
     if(e.zone){
       const limit=e.farmGolem?TITAN_LEASH.boss:world.isVale&&e.zone.territoryRadius
         ? valeEncounterLimit(e.zone,e.biomeBoss)
@@ -610,6 +626,7 @@ export function createEnemySystem(world, progression, callbacks) {
             e.attackBlend = 0;
             e.strikeBlend = 0;
             e.slamSquash = 0;
+            if(e.kind==='slime')cancelSlimeHop(e);
           }
         }
         continue;
@@ -639,10 +656,12 @@ export function createEnemySystem(world, progression, callbacks) {
       e.strikeBlend = mix(e.strikeBlend, targetStrike, Math.min(1, dt * 14));
 
       if (e.darkBladePin) {
+        if(e.kind==='slime')cancelSlimeHop(e);
         e.moving = e.attackBlend = e.strikeBlend = 0;
         continue;
       }
       if(e.gravityHeld||e.doomHeld){
+        if(e.kind==='slime')cancelSlimeHop(e);
         e.familyCast=null;
         e.moving=0;e.attackBlend*=Math.exp(-dt*11);e.strikeBlend=0;e.phase+=dt*5.8;
         continue;
@@ -654,13 +673,19 @@ export function createEnemySystem(world, progression, callbacks) {
 
       if (updateFamilyCast(e, dt, player, damagePlayer, world)) continue;
       if (e.stun > 0) {
+        if(e.kind==='slime')cancelSlimeHop(e);
         e.moving = mix(e.moving, 0, Math.min(1, dt * 8));
         e.hopY = mix(e.hopY, 0, Math.min(1, dt * 10));
         e.phase += dt * 4.5;
         continue;
       }
 
-      if (e.allyTime > 0) { updateAlly(e,player,dt); continue; }
+      if (e.allyTime > 0) { updateAlly(e,player,dt);if(e.kind==='slime')e.slimeT=((e.slimeT||0)+dt)%SLIME_HOP; continue; }
+      if(e.kind==='slime'){
+        e.slimeGroundY=H(e.x,e.z);
+        advanceSlime(e,player,dt,walk,damagePlayer);
+        continue;
+      }
       if(e.familyRecovery>0){
         e.familyRecovery=Math.max(0,e.familyRecovery-dt);
         e.moving=mix(e.moving,0,Math.min(1,dt*13));

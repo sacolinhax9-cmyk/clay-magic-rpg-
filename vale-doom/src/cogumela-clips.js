@@ -70,8 +70,8 @@ export function createCogumelaClips(gltf, skin, readAccessor) {
 
   return {
     clips,
-    sample(name,seconds){
-      const {tracks,duration}=clips.get(name), time=((seconds%duration)+duration)%duration;
+    sample(name,seconds,{loop=true}={}){
+      const {tracks,duration}=clips.get(name), time=loop?((seconds%duration)+duration)%duration:clamp(seconds,0,duration);
       for(const [id,parent,node] of chain){
         const source=tracks.get(id);
         let t=source?.translation?evaluateTrack(source.translation,time):node.translation??[0,0,0];
@@ -85,9 +85,6 @@ export function createCogumelaClips(gltf, skin, readAccessor) {
           t=[t[0]-mix(begin[0],end[0],phase)+bind[0],t[1],
              t[2]-mix(begin[2],end[2],phase)+bind[2]];
         }
-        // The physics controller already moves the root through the air.
-        if(id===hips && name==='jump' && source?.translation)
-          t=[t[0],Math.min(t[1],node.translation[1]),t[2]];
         world[id]=mul(parent<0?identity:world[parent],node.matrix??localMatrix(t,q,scale));
       }
       return skin.joints.map((id,i)=>mul(world[id],inverse[i]));

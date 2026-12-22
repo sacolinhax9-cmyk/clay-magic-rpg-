@@ -8,8 +8,8 @@ const turf=['52712f','708943','6a863b','9f9d43','a78636'].map(color);
 const roots=['323d20','464020','535025'].map(color);
 const dirt=['8f6948','a07e53','ad905e'];
 const rad=(x,z,a)=>Math.hypot(x-a.x,z-a.z);
-export function makeValeForest(H){
- const {rand}=createRng(147109), bins=new Map(), shadows=new Map(), obstacles=[], pinePoints=[], cutObjects=[];
+export function makeValeForest(H,{skipLegacyGrass=false,collectTrees=false}={}){
+ const {rand}=createRng(147109), bins=new Map(), shadows=new Map(), obstacles=[], pinePoints=[], cutObjects=[], treeSpots=[];
  const mesh=(x,z,kind)=>{
    const cell=kind+':'+Math.floor(x/32)+':'+Math.floor(z/32);
    if(!bins.has(cell))bins.set(cell,{x:32*(Math.floor(x/32)+.5),z:32*(Math.floor(z/32)+.5),kind,data:blank(),range:kind==='detail'?38:kind==='water'?67:93});
@@ -20,7 +20,7 @@ export function makeValeForest(H){
  function pine(x,z,h){
   if(reserved(x,z)||valeRoadDistance(x,z)<6.4||rad(x,z,VALE_AREAS.core)<8.5||slope(x,z)>2.4)return;
   if(pinePoints.some(p=>Math.hypot(x-p[0],z-p[1])<3.15))return;
-  pinePoints.push([x,z]);const obstacle=[x,z,.21+h*.032,'pine'];obstacles.push(obstacle);
+  pinePoints.push([x,z]);const obstacle=[x,z,.21+h*.032,'pine'];if(!collectTrees)obstacles.push(obstacle);
   const sx=x-h*.59,sz=z+h*.68,key=Math.floor(sx/10)+':'+Math.floor(sz/10);
   if(!shadows.has(key))shadows.set(key,[]);
   shadows.get(key).push([sx,sz,h]);
@@ -43,7 +43,10 @@ export function makeValeForest(H){
     tri(b,q[k],q[j],top,color(treeColors[(j+l)%4+1]));
    }
   }
-  cutObjects.push({b,start,end:b.p.length/3,x,z,obstacle});
+  if(collectTrees){
+   treeSpots.push({x,z,h,r:turn,radius:obstacle[2],kind:'pine',obstacle});
+   for(const k of ['p','n','c','uv'])b[k].length=start*(k==='uv'?2:3);
+  }else cutObjects.push({b,start,end:b.p.length/3,x,z,obstacle});
  }
  // Plant irregular rows along trails so the forest reads at walking height,
  // then fill broad intervals with small groves rather than uniform scatter.
@@ -62,12 +65,12 @@ export function makeValeForest(H){
   if(rand()>.57)pine(px+4.4,pz-3.6,5.5+rand()*4);
  }
  function clump(x,z,n,tall){
-  const b=mesh(x,z,'detail'),turn=rand()*6.283,base=roots[Math.floor(rand()*3)];
+  const b=skipLegacyGrass?null:mesh(x,z,'detail'),turn=rand()*6.283,base=roots[Math.floor(rand()*3)];
   for(let j=0;j<n;j++){
    const a=turn+j*2.39996,r=Math.sqrt(rand())*.62,h=(.12+rand()*.51)*tall,s=.035+rand()*.075;
    const px=x+Math.cos(a)*r,pz=z+Math.sin(a)*r,dx=Math.cos(a),dz=Math.sin(a);
    const py=H(px,pz)+.018,tip=turf[Math.floor(rand()*5)];
-   triCols(b,[px-dz*s,py,pz+dx*s],[px+dz*s,py,pz-dx*s],[px+dx*h*.55,py+h,pz+dz*h*.55],base,base,tip);
+   if(b)triCols(b,[px-dz*s,py,pz+dx*s],[px+dz*s,py,pz-dx*s],[px+dx*h*.55,py+h,pz+dz*h*.55],base,base,tip);
   }
  }
  for(let z=-220;z<=225;z+=3.2)for(let x=-220;x<=225;x+=3.2){
@@ -130,5 +133,5 @@ export function makeValeForest(H){
    }
   return shade;
  }
- return {chunks:[...bins.values()],obstacles,cutObjects,fire,pineCount:pinePoints.length,canopyShade};
+ return {chunks:[...bins.values()],obstacles,cutObjects,fire,pineCount:pinePoints.length,canopyShade,treeSpots};
 }

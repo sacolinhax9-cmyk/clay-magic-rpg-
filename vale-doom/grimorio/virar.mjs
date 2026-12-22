@@ -57,7 +57,7 @@ function leafFrom(source,parent) {
  return {group,fold};
 }
 
-export async function mountTurns(g,{change,schedule,initial=0}){
+export async function mountTurns(g,{change,schedule,initial=0,print=true}){
  const nodes=g.parser.json.nodes;
  const get=(suffix)=>g.parser.getDependency('node',nodes.findIndex(n=>n.name==='Folha superior rasgada · '+suffix));
  const [left,right]=await Promise.all([get('-1'),get('1')]);
@@ -71,11 +71,11 @@ export async function mountTurns(g,{change,schedule,initial=0}){
  function rest(l,r){
   right.visible=r===0;
   restingRight.group.visible=r>0;
-  paintSheet(r===0?right:restingRight.group,pages[r][1]);
+  if(print)paintSheet(r===0?right:restingRight.group,pages[r][1]);
   if(r>0)restingRight.fold(0,r);
   left.visible=l===0;
   restingLeft.group.visible=l>0;
-  paintSheet(l===0?left:restingLeft.group,pages[l][0]);
+  if(print)paintSheet(l===0?left:restingLeft.group,pages[l][0]);
   if(l>0)restingLeft.fold(1,l-1);
  }
  rest(count,count);moving.group.visible=false;
@@ -88,7 +88,7 @@ export async function mountTurns(g,{change,schedule,initial=0}){
    transition={from:count,to:next,start:now,duration:matchMedia('(prefers-reduced-motion: reduce)').matches?180:880};
    rest(Math.min(count,next),Math.max(count,next));
    const index=Math.min(count,next);
-   paintSheet(moving.group,pages[index][1],pages[index+1][0]);
+   if(print)paintSheet(moving.group,pages[index][1],pages[index+1][0]);
    moving.group.visible=true;
    moving.fold(delta===1?0:1,Math.min(count,next));
    announce();schedule();return true;

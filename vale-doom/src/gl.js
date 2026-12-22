@@ -260,6 +260,8 @@ uniform vec3 uPaintSun,uPaintShade;
 uniform highp vec3 uPaintLamp;
 uniform float uPaintTime;
 uniform vec4 uInk;
+uniform float uBosqueTree;
+uniform float uBosqueFade;
 uniform vec2 uMageLegClip;
 uniform highp vec4 uClayCut;
 uniform highp vec3 uClayCutOffset;
@@ -425,7 +427,7 @@ void main() {
     }
     col=mix(col,cel,mix(.90,.96,scenery)*(1.-emitPop*.63));
   }
-  if(uPaint.x>.5 && uAlpha>.99 && uGlow<.075 && uCrack<.015){
+  if(uPaint.x>.5 && uBosqueTree<1.5 && uAlpha>.99 && uGlow<.075 && uCrack<.015){
     float scene=max(uValeSurface,step(.5,uFinish)*(1.-step(1.5,uFinish)));
     float sun=dot(n,normalize(vec3(.60,.39,-.70)));
     float wash=smoothstep(-.23,.64,sun);
@@ -479,15 +481,25 @@ void main() {
   }
   float cutEdge = step(.5, dot(uClayCut.xyz,uClayCut.xyz)) * (1. - smoothstep(0.,.065,float(cutDistance)));
   col = mix(col, mix(vec3(.65,.30,.16),vec3(1.,.88,.56),smoothstep(.12,.9,uSceneryCut.z)), sceneryRim*.92);
+  if(uBosqueTree>.5){
+    if(abs(uBosqueFade)>.0001){
+      float b=fract(dot(mod(floor(gl_FragCoord.xy),4.),vec2(.754877,.56984)));
+      if((uBosqueFade>0.&&b>uBosqueFade)||(uBosqueFade<0.&&b<=-uBosqueFade))discard;
+    }
+    float facing=abs(dot(n,normalize(uEye-vW)));
+    float contour=(1.-smoothstep(.035,.18,facing))*(1.-smoothstep(14.,55.,distance(uEye,vW)));
+    col=mix(col,vec3(.085,.118,.064),contour*.56);
+  }
   col=mix(col, col*vec3(.64,.29,.42)+vec3(.075,.009,.025),uDoomNight);
   gl_FragColor = vec4(mix(col,vec3(.75,.91,1.),cutEdge*.88), uAlpha);
 }
 `;
 
 export function createRenderer(canvas, {onContextLost=()=>location.reload()}={}) {
+  const mobile=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches;
   const gl =
-    canvas.getContext('webgl', { alpha: false, antialias: true, powerPreference: 'high-performance' }) ||
-    canvas.getContext('experimental-webgl', { alpha: false, antialias: true });
+    canvas.getContext('webgl', { alpha: false, antialias: !mobile, powerPreference: mobile?'default':'high-performance' }) ||
+    canvas.getContext('experimental-webgl', { alpha: false, antialias: !mobile });
   if (!gl) {
     throw new Error('WebGL indisponível neste navegador.');
   }
@@ -528,7 +540,7 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
   for (const k of [
     'uVP', 'uModel', 'uMeadowWind', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder','uStaffPose','uNinjaArmL','uNinjaArmR', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
     'uTex', 'uValeClay', 'uValeCrown', 'uValeSurface', 'uValeCrownOn', 'uValeAlpha', 'uTextured', 'uShadow', 'uGlow',
-    'uInk','uHaze','uDoomNight','uAbismoGround','uAbismoCount','uAbismoScars[0]','uPaint','uPaintSun','uPaintShade','uPaintLamp','uPaintTime','uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uFinish', 'uMageLegClip', 'uClayCut', 'uClayCutOffset', 'uTitanSkin', 'uTitanBones[0]',
+    'uInk','uBosqueTree','uBosqueFade','uHaze','uDoomNight','uAbismoGround','uAbismoCount','uAbismoScars[0]','uPaint','uPaintSun','uPaintShade','uPaintLamp','uPaintTime','uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uFinish', 'uMageLegClip', 'uClayCut', 'uClayCutOffset', 'uTitanSkin', 'uTitanBones[0]',
     'uScenerySlice', 'uSceneryDepth', 'uScenerySideA', 'uScenerySideB', 'uSceneryCut',
   ]) {
     U[k] = gl.getUniformLocation(prog, k);
@@ -602,6 +614,8 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
     if(skin)gl.uniformMatrix4fv(U['uTitanBones[0]'],false,opts.titanSkin);
     gl.uniformMatrix4fv(U.uModel, false, matrix);
     gl.uniform1f(U.uPlayer, opts.player || 0);
+    gl.uniform1f(U.uBosqueTree,Number(opts.bosqueTree)||0);
+    gl.uniform1f(U.uBosqueFade,opts.bosqueFade||0);
     if((opts.player||0)>=4.5){
       const walk=opts.walkBody;
       const hem=opts.mageHem;
@@ -666,20 +680,21 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
     }
   }
 
-  function resize(factor=1) {
+  // On Android browser chrome and slow frame-time feedback can cause a new
+  // drawing buffer every frame. Only allocate after a stable size, inside the render frame.
+  let pendingSize='', pendingSince=0, firstResize=true;
+  function resize(factor=1, now=performance.now()) {
     if(!Number.isFinite(factor))factor=1;
-    const scale = Math.min(
-      window.devicePixelRatio || 1,
-      1.2,
-      Math.sqrt(1080000 / Math.max(1, window.innerWidth * window.innerHeight))
-    )*factor;
-    const w = Math.max(1, Math.round(window.innerWidth * scale));
-    const h = Math.max(1, Math.round(window.innerHeight * scale));
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-      gl.viewport(0, 0, w, h);
-    }
+    const cssW=window.innerWidth, cssH=window.innerHeight;
+    const scale=Math.min(window.devicePixelRatio||1,mobile?1:1.2,
+       Math.sqrt((mobile?640000:1080000)/Math.max(1,cssW*cssH)))*factor;
+    const w=Math.max(1,Math.round(cssW*scale)),h=Math.max(1,Math.round(cssH*scale));
+    if(canvas.width===w&&canvas.height===h){pendingSize='';firstResize=false;return false;}
+    const key=w+':'+h;
+    if(key!==pendingSize){pendingSize=key;pendingSince=now;}
+    if(!firstResize&&now-pendingSince<200)return false;
+    canvas.width=w;canvas.height=h;gl.viewport(0,0,w,h);
+    pendingSize='';firstResize=false;return true;
   }
 
   function endSceneryCut() {

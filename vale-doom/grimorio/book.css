@@ -80,3 +80,40 @@
 .grimorio-footer{margin-top:9px}
 .grimorio-body .book-page{min-height:0}
 @media(max-width:640px){#hud #btn-altar-quick,#hud #hud-characters,#hud #hud-vale-vfx{min-width:82px;font-size:.8rem;padding:5px 8px}#hud .hud-right{gap:4px}#hud .hud-right kbd{display:none}#grimorio-hint{font-size:.78rem}}
+
+/* The original cover and the live controls occupy one book, not two panels. */
+#altar-modal:not(.hidden){padding:4px;overflow:auto}
+.grimorio-card.modal-card{width:min(100%,1220px,calc((100dvh - 8px)*1.5));max-height:none;padding:0;border:0;border-radius:0;overflow:visible;background:none;box-shadow:none}
+#grimorio-stage{width:100%;aspect-ratio:3/2;overflow:visible;isolation:isolate}
+#grimorio-stage>img,#grimorio-stage>canvas{object-fit:fill;pointer-events:none}
+#grimorio-stage>img{filter:drop-shadow(1px 9px 7px #100906b5)}
+#grimorio-stage>canvas{z-index:0}
+.book-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#grimorio-stage #altar-close{position:absolute;z-index:4;right:4.2%;top:5.6%;width:44px;height:44px;display:grid;place-items:center;background:#402620;border:1px solid #cb9863;color:#fff2d6;border-radius:10px}
+.grimorio-tabs{position:absolute;z-index:3;top:7.5%;left:9%;right:12%;margin:0;gap:clamp(2px,1vw,8px)}
+.grimorio-tabs button{min-width:0;padding:2px;min-height:44px;border-bottom:1px solid #ae8054;border-radius:9px 9px 6px 6px}
+.grimorio-body{position:absolute;z-index:2;inset:19% 9.4% 14.5%;margin:0;border:0;border-radius:0;overflow:hidden}
+.grimorio-content,.grimorio-content .book-spread{height:100%}
+.grimorio-content .book-spread{grid-template-columns:repeat(2,minmax(0,1fr));gap:8%;align-items:stretch}
+.grimorio-content .book-spread::after{display:none}
+.grimorio-content .book-page,.grimorio-content .book-page:nth-child(2){min-height:0;background:none;border:0;box-shadow:none;border-radius:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#967148 transparent;padding:4px 8px 7px;touch-action:pan-y}
+.folio-heading{margin-bottom:8px;padding-bottom:5px}
+.grimorio-content .folio-heading h3{font-size:clamp(1rem,2.45vw,2.2rem)}
+.grimorio-footer{position:absolute;z-index:3;left:8.4%;right:8.4%;bottom:9.3%;margin:0;color:#543323;font-weight:bold}
+#altar-modal .grimorio-footer button{width:46px;min-height:44px;font:700 1.6rem/.9 Georgia,serif;background:#4e3528}
+#book-page-number{background:#ead1a7d9;border-radius:20px;padding:3px 12px}
+#grimorio-stage.is-turning .grimorio-body{visibility:hidden}
+#grimorio-stage:focus-within .book-page{scroll-padding-block:8px}
+@media(max-width:640px){
+ .grimorio-card.modal-card{width:100%}
+ #grimorio-stage{min-height:min(420px,65dvh)}
+ .grimorio-tabs{left:6.8%;right:19%;gap:2px}
+ .grimorio-tabs button{min-height:44px;font-size:clamp(.62rem,2.55vw,.92rem);overflow-wrap:anywhere}
+ #grimorio-stage #altar-close{right:4.7%}
+ .grimorio-body{inset:22% 8.4% 19%}
+ .grimorio-content .book-spread{gap:6%}
+ .grimorio-content .book-page,.grimorio-content .book-page:nth-child(2){padding:4px 4px 8px}
+ .grimorio-content .book-controls,.grimorio-content .forge-grid,.grimorio-content .inventory-slots{grid-template-columns:minmax(0,1fr)}
+ .folio-heading small{font-size:.56rem;letter-spacing:.06em}
+ .grimorio-footer{bottom:7.8%}
+}

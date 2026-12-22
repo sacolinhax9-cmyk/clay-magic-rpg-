@@ -257,11 +257,11 @@ export function createUI(progression, callbacks) {
     for(const e of enemySys.enemies){
       if(!e.alive||e.isBoss)continue;
       liveIds.add(e.id);
-      const p=projectToScreen(e.x,H(e.x,e.z)+(e.gravityLift||0)+e.scale*1.18,e.z,vp,w,h);
-      if(!p||p.depth>22||p.x<cardWidth/2||p.x>w-cardWidth/2||p.y<51||p.y>h-68)continue;
+      const p=projectToScreen(e.x,H(e.x,e.z)+(e.gravityLift||0)+(e.kind==='slime'?(e.slimeTop??e.scale*1.317+.20):e.scale*1.18),e.z,vp,w,h);
+      if(!p||p.depth>(e.kind==='slime'?31:22)||p.x<cardWidth/2||p.x>w-cardWidth/2||p.y<51||p.y>h-68)continue;
       const targeted=e.id===targetId, preparing=e.aiState==='windup'||e.aiState==='lunge';
       // Unhurt enemies away from the current fight do not need a nameplate.
-      if(!targeted&&!preparing&&e.hp>=e.maxHp)continue;
+      if(e.kind!=='slime'&&!targeted&&!preparing&&e.hp>=e.maxHp)continue;
       const score=(targeted?1000:0)+(preparing?500:0)-p.depth-(enemyBarEls.get(e.id)?.hidden===false?-3:0);
       candidates.push({e,p,score,targeted,preparing});
     }
@@ -286,8 +286,8 @@ export function createUI(progression, callbacks) {
       }
       el.hidden=false;
       el.classList.toggle('targeted',targeted);
-      el.style.opacity=targeted||preparing?'1':'.78';
-      const name=preparing?'▲ '+e.name:e.name;
+      el.style.opacity=targeted||preparing||e.kind==='slime'?'1':'.78';
+      const name=(preparing?'▲ ':'')+e.name+(e.kind==='slime'?' · '+Math.ceil(e.hp)+' PV':'');
       if(el._name.textContent!==name)el._name.textContent=name;
       const width=Math.max(0,e.hp/e.maxHp*100).toFixed(1)+'%';
       if(el._fill.style.width!==width)el._fill.style.width=width;
@@ -305,7 +305,7 @@ export function createUI(progression, callbacks) {
   }
 
   const chapters = ['bag','xp','skills','bake'];
-  let altarSection='bag', altarTrigger=null, book=null, bookLoading=null, bookEntry=null;
+  let altarSection='bag', altarTrigger=null;
   function chooseAltarSection(section, animate=true) {
     const to=chapters.indexOf(section);
     if(to<0 || (animate && section===altarSection))return;
@@ -313,23 +313,16 @@ export function createUI(progression, callbacks) {
     for(const name of chapters) {
       const selected=section===name;
       $('altar-tab-'+name).setAttribute('aria-pressed',String(selected));
-      $('altar-pane-'+name).hidden=!selected;
+      const spread=$('altar-pane-'+name);
+      spread.hidden=!selected;
+      if(selected) for(const folio of spread.querySelectorAll('.book-page'))folio.scrollTop=0;
     }
     const prev=$('book-prev'),next=$('book-next');
     // Keep keyboard focus usable on the first and last folio.
     prev.setAttribute('aria-disabled',String(to===0));
     next.setAttribute('aria-disabled',String(to===chapters.length-1));
     $('book-page-number').textContent=(to+1)+' / '+chapters.length;
-    book?.show(to);
-  }
-  function bookHit(target) {
-    const [kind,key]=target.split(':');
-    const node=kind==='ability' ? $('altar-xp-grid').querySelector('[data-stat="'+key+'"]')
-      : kind==='extra' ? $('altar-skills-grid').children[Number(key)] : $(target);
-    if(!node||node.hidden||node.disabled)return;
-    if(node.tagName==='DETAILS')node.open=true;
-    node.scrollIntoView({block:'nearest'});
-    (node.matches('button,summary')?node:node.querySelector('button:not(:disabled),summary'))?.focus({preventScroll:true});
+
   }
   for(const name of chapters) $('altar-tab-'+name).onclick=()=>chooseAltarSection(name);
   $('book-prev').onclick=()=>chooseAltarSection(chapters[chapters.indexOf(altarSection)-1]);
@@ -428,21 +421,38 @@ export function createUI(progression, callbacks) {
     renderInventory();
     renderSkillSwap();
     renderXP();
-    const d=progression.getDerivedStats(), xp=progression.playerXP;
-    const state=progression.state, hero=HEROES[state.character];
+    const d=progression.getDerivedStats();
     $('altar-summary').textContent='Vida máxima: '+d.maxHp+' PV · Dano de feitiço: '+Math.round(d.damageMult*100)+'%';
-    bookEntry={
-      coins:state.coins,fragments:$('count').textContent,hero:hero.name,
-      equipped:[['Golpe básico',$('book-equipped-base').textContent],['Slot F',$('book-equipped-ultimate').textContent],['Slot G',$('book-equipped-cut').textContent]],
-      attributes:Object.entries(PLAYER_STATS).map(([id,st])=>[id,st.label,state.playerXp.stats[id]+' / '+st.cap]),
-      points:xp.pointsAvailable+' pontos disponíveis',health:'Vida máxima: '+d.maxHp+' PV',
-      spells:Object.values(hero.skills).map(sk=>sk.name),
-      extras:[['Corte Traçado',state.lineCutPurchased?'Desbloqueado':LINE_CUT_PRICE+' moedas'],
-        ['Lâminas Sombrias',state.darkBladesPurchased?'Desbloqueado':DARK_BLADES_PRICE+' moedas']],
-    };
-    book?.update(bookEntry);
+
   }
 
+  const grimoire=$('grimorio-v2');
+  function grimoireState(){
+    const attrs=Array.from($('altar-xp-grid').children, card=>({
+      title:card.querySelector('.fc-title').textContent,
+      rank:card.querySelector('.fc-lvl').textContent,
+      disabled:card.querySelector('.xp-one').disabled
+    }));
+    const spells=Array.from($('altar-skills-grid').children, card=>({
+      title:card.querySelector('h3').textContent,label:card.querySelector('button').textContent.trim(),
+      disabled:card.querySelector('button').disabled
+    }));
+    const equipped=['book-equipped-base','book-equipped-ultimate','book-equipped-cut'].map(id=>$(id).textContent);
+    return {attrs,spells,equipped,points:progression.playerXP.pointsAvailable,
+      level:progression.playerXP.level,coins:progression.state.coins,
+      fragments:progression.fragmentCount(),protected:progression.saveProtected};
+  }
+  const grimoireAPI={state:grimoireState,exit:()=>closeModals(),fallback(){
+    grimoire.hidden=true;
+    $('grimorio-original-controls').hidden=false;
+    $('grimorio-v2-card').classList.add('grimorio-fallback');
+  },action(type,index){
+    if(activeModal!=='altar'||!Number.isInteger(index)||index<0)return null;
+    renderAltarModal();
+    const selector=type==='attribute'?'#altar-xp-grid .xp-one':type==='spell'?'#altar-skills-grid button':null;
+    if(selector)document.querySelectorAll(selector)[index]?.click();
+    return grimoireState();
+  }};
   function openAltar(rest=false) {
     altarTrigger=document.activeElement;
     activeModal='altar';
@@ -452,10 +462,9 @@ export function createUI(progression, callbacks) {
     $('hud').inert=true;
     chooseAltarSection('bag',false);
     $('altar-modal').querySelector('.grimorio-card').scrollTop=0;
-    if(!bookLoading)bookLoading=import('../grimorio/book.mjs?v=170').then(({mountBook})=>{
-      book=mountBook($('grimorio-stage'),bookHit,bookEntry);
-      book.show(chapters.indexOf(altarSection));
-    }).catch(()=>{bookLoading=null;});
+    grimoire.clayGrimoire=grimoireAPI;
+    if(!grimoire.getAttribute('src'))grimoire.src='./grimorio-v2/index.html?v=book58';
+    else grimoire.contentWindow?.clayBook?.open();
     $('altar-close').focus({preventScroll:true});
     sfx.talk();
   }
@@ -508,6 +517,7 @@ export function createUI(progression, callbacks) {
     const wasBook=activeModal==='altar';
     activeModal = null;
     $('altar-modal').classList.add('hidden');
+    if(wasBook)grimoire.contentWindow?.clayBook?.reset();
     $('dialogue-modal').classList.add('hidden');
     if(wasBook)$('hud').inert=false;
     if(wasBook)(altarTrigger?.id==='btn-altar-quick'?altarTrigger:$('btn-altar-quick')).focus({preventScroll:true});

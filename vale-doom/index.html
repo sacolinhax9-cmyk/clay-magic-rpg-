@@ -4,11 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <link rel="icon" href="data:," />
-  <title>Clay Magic · Grimório do Vale</title>
+  <title>Clay Magic · Grimório do Vale · v63 Raildo</title>
   <link rel="stylesheet" href="./styles.css?v=pizza02" />
   <style>#dash.needs-enxerto .skill-body small{color:#ffd99e} #dash.needs-enxerto .skill-body svg{opacity:.55}</style>
-<link rel="stylesheet" href="./grimorio/book.css?v=171"><script type="importmap">{"imports":{"three":"./grimorio/vendor/three.module.min.js","three/addons/":"./grimorio/vendor/addons/"}}</script>
-</head>
+<link rel="stylesheet" href="./grimorio/book.css?v=folio1"><script type="importmap">{"imports":{"three":"./grimorio/vendor/three.module.min.js","three/addons/":"./grimorio/vendor/addons/"}}</script>
+<style>#altar-modal{padding:0;backdrop-filter:none;-webkit-tap-highlight-color:transparent}#grimorio-v2-card{width:100%;max-width:none;height:100%;max-height:100dvh;padding:0;position:relative;overflow:hidden;background:#152023;border-radius:0}#grimorio-v2{display:block;width:100%;height:100%;border:0;outline:0;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}#grimorio-v2-card>#altar-close{position:absolute;right:calc(6px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));z-index:2;-webkit-tap-highlight-color:transparent}#grimorio-v2-card.grimorio-fallback{width:min(1200px,100%);height:auto;max-height:100dvh}#grimorio-original-controls[hidden],#grimorio-v2[hidden]{display:none}#grimorio-v2-card.grimorio-fallback{overflow:auto}#book-game-settings{pointer-events:auto}#book-game-settings:not([open]){padding:.35rem .5rem;background:rgba(24,38,31,.9);border:1px solid rgba(255,232,174,.34);border-radius:10px;color:#fff2ce;font:700 12px system-ui;cursor:pointer}#book-game-settings>summary{cursor:pointer;list-style:none}#book-game-settings[open] .book-controls button{margin:3px}#book-game-settings[open]{background:#1d272a;color:#ffe5ad;max-height:60dvh;overflow:auto;padding:.45rem .65rem;pointer-events:auto}</style></head>
 <body>
 
   <canvas id="game"></canvas>
@@ -81,6 +81,43 @@
       <div class="hud-right">
         <button id="btn-altar-quick" class="tool-btn" type="button" aria-haspopup="dialog" title="Abrir Grimório (M)">Grimório <kbd>M</kbd></button>
         <button id="hud-characters" class="tool-btn" type="button" aria-haspopup="dialog" aria-keyshortcuts="P" title="Trocar personagem (P)">Personagens <kbd>P</kbd></button>
+                <button id="open-explorer-map" class="tool-btn" type="button" aria-controls="explorer-map" aria-haspopup="dialog" aria-expanded="false">Mapa do Vale</button>
+              <details class="book-details" id="book-game-settings"><summary>Ajustes do jogo</summary>
+                <div class="book-controls">
+                  <div id="book-energy-level"></div>
+                  <button id="btn-hide-missions" type="button" aria-pressed="false">Ocultar missões no HUD</button>
+                  <button id="btn-freelook" type="button" title="Ativar câmera livre no computador">Câmera livre</button>
+                  <button id="settings" type="button">Centralizar câmera</button>
+                  <button id="btn-audio" type="button">Som ligado</button>
+                  <button id="art-mode" type="button">Arte · Ilustrado</button>
+                  <button id="ink-toggle" type="button" aria-controls="ink-options" aria-expanded="false">Ajustar sombras</button>
+                  <button id="vale-vfx" type="button" aria-pressed="true">VFX: ligado</button>
+                </div>
+                <div hidden id="ink-options">
+    <label for="ink-soft">Suavidade das sombras</label>
+    <button class="tool-btn" id="ink-close" aria-label="Fechar ajustes">×</button>
+    <input type="range" min="0" max="100" value="35" id="ink-soft">
+    <small>Modos Leve e Ilustrado</small>
+  </div>
+                <details class="book-details" aria-label="Controles do laboratório"><summary>Visual do Vale e biomas</summary>
+ <div>
+ <label>Visitar bioma
+ <select id="paint-zones">
+  <option value="">Escolha uma área</option>
+  <optgroup label="Bosque Dourado"><option value="core">Clareira</option><option value="woods">Bosque</option><option value="ridge">Colinas</option>
+  <option value="arena">Arena</option></optgroup>
+  <optgroup label="Terras do Brejo"><option value="swamp">Pântano</option></optgroup>
+  <optgroup label="Terras de Brasa"><option value="desert">Deserto</option><option value="furnace">Fornalha</option></optgroup>
+  <optgroup label="Domínio Arcano"><option value="ruins">Ruínas</option><option value="abyss">Abismo</option></optgroup>
+  <optgroup label="Montanha central"><option value="porcelain">Pico nevado</option></optgroup>
+ </select></label>
+ <a href="./atlas/" style="color:#ffe1a1">Abrir atlas sem 3D</a>
+ <button type="button" id="paint-toggle" aria-pressed="false">Comparar original</button>
+ </div>
+</details>
+                <small id="fps"></small>
+                <button type="button" id="altar-reset-save">Reiniciar progresso</button>
+              </details>
         <button id="hud-vale-vfx" class="tool-btn" type="button" aria-pressed="true" title="Efeitos visuais">VFX: ligado</button>
       </div>
     </header>
@@ -174,7 +211,7 @@
         <div id="hero-class"></div>
         <h1 id="hero-title"></h1>
         <p id="hero-bio"></p>
-        <a href="./assets/locomocao/CREDITOS.txt" style="color:inherit;font-size:.78rem" target="_blank" rel="noopener">Animações · Raildo e GDQuest · Créditos e licenças</a>
+        <a href="./assets/locomocao/CREDITOS.txt" target="_blank" rel="noopener" style="color:inherit;font-size:.78rem">Animações · Raildo e GDQuest · Créditos e licenças</a>
       </div>
       <ol id="skill-list"></ol>
       <div class="nexus-options">
@@ -186,26 +223,19 @@
   </dialog>
 
   <div id="altar-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="grimorio-title">
-    <div class="modal-card grimorio-card">
-      <header class="grimorio-head">
-        <div><small>CLAY MAGIC · VALE DE ARGILA</small><h2 id="grimorio-title">Grimório</h2></div>
-        <button id="altar-close" type="button" aria-label="Fechar grimório" class="close-btn">✕</button>
-      </header>
+    <div class="modal-card grimorio-card" id="grimorio-v2-card">
+      <button id="altar-close" type="button" aria-label="Fechar grimório" class="close-btn">✕</button>
+      <iframe id="grimorio-v2" title="Grimório tridimensional"></iframe>
+      <div hidden id="grimorio-original-controls">
+      <div id="grimorio-stage" aria-label="Folhas interativas do grimório">
+        <img id="grimorio-still" src="./grimorio/livro-frontal.webp" width="1152" height="768" alt="" aria-hidden="true">
+        <h2 id="grimorio-title" class="book-sr-only">Grimório</h2>
+
       <nav class="grimorio-tabs" aria-label="Capítulos do grimório">
         <button type="button" id="altar-tab-bag" aria-controls="altar-pane-bag" aria-pressed="true">Inventário</button>
         <button type="button" id="altar-tab-xp" aria-controls="altar-pane-xp" aria-pressed="false">Atributos</button>
         <button type="button" id="altar-tab-skills" aria-controls="altar-pane-skills" aria-pressed="false">Feitiços</button>
         <button type="button" id="altar-tab-bake" aria-controls="altar-pane-bake" aria-pressed="false">Artefatos</button>
-      </nav>
-      <figure class="grimorio-figure">
-        <div id="grimorio-stage" aria-label="Grimório original do laboratório">
-          <img id="grimorio-still" src="./grimorio/livro-aberto.webp" width="1040" height="660" alt="Capa de couro original aberta com páginas gastas e rasgadas">
-          <div id="grimorio-flat" hidden aria-hidden="true"><canvas></canvas><canvas></canvas></div>
-        </div>
-        <figcaption id="grimorio-hint">Use as abas ou vire a folha. Os controles do capítulo ficam no próprio Grimório.</figcaption>
-      </figure>
-      <nav class="grimorio-footer" aria-label="Virar páginas">
-        <button id="book-prev" type="button">Página anterior</button><span id="book-page-number" aria-live="polite">1 / 4</span><button id="book-next" type="button">Próxima página</button>
       </nav>
       <div class="grimorio-body">
         <div class="grimorio-content" id="grimorio-pages">
@@ -216,50 +246,16 @@
                 <div class="inventory-slot"><span class="item-shard" aria-hidden="true">◆</span><strong>Fragmentos de missão</strong><b id="count">0 / 8</b><small>Progresso da história</small></div>
               </div>
               <ul id="book-quest-items" class="book-quest-items" aria-label="Fragmentos de missão encontrados"></ul>
-              <details class="book-details" id="book-game-settings"><summary>Ajustes do jogo</summary>
-                <div class="book-controls">
-                  <button id="btn-hide-missions" type="button" aria-pressed="false">Ocultar missões no HUD</button>
-                  <button id="btn-freelook" type="button" title="Ativar câmera livre no computador">Câmera livre</button>
-                  <button id="settings" type="button">Centralizar câmera</button>
-                  <button id="btn-audio" type="button">Som ligado</button>
-                  <button id="art-mode" type="button">Arte · Ilustrado</button>
-                  <button id="ink-toggle" type="button" aria-controls="ink-options" aria-expanded="false">Ajustar sombras</button>
-                  <button id="vale-vfx" type="button" aria-pressed="true">VFX: ligado</button>
-                </div>
-                <div hidden id="ink-options">
-    <label for="ink-soft">Suavidade das sombras</label>
-    <button class="tool-btn" id="ink-close" aria-label="Fechar ajustes">×</button>
-    <input type="range" min="0" max="100" value="35" id="ink-soft">
-    <small>Modos Leve e Ilustrado</small>
-  </div>
-                <details class="book-details" aria-label="Controles do laboratório"><summary>Visual do Vale e biomas</summary>
- <div>
- <label>Visitar bioma
- <select id="paint-zones">
-  <option value="">Escolha uma área</option>
-  <optgroup label="Bosque Dourado"><option value="core">Clareira</option><option value="woods">Bosque</option><option value="ridge">Colinas</option>
-  <option value="arena">Arena</option></optgroup>
-  <optgroup label="Terras do Brejo"><option value="swamp">Pântano</option></optgroup>
-  <optgroup label="Terras de Brasa"><option value="desert">Deserto</option><option value="furnace">Fornalha</option></optgroup>
-  <optgroup label="Domínio Arcano"><option value="ruins">Ruínas</option><option value="abyss">Abismo</option></optgroup>
-  <optgroup label="Montanha central"><option value="porcelain">Pico nevado</option></optgroup>
- </select></label>
- <a href="./atlas/" style="color:#ffe1a1">Abrir atlas sem 3D</a>
- <button type="button" id="paint-toggle" aria-pressed="false">Comparar original</button>
- </div>
-</details>
-                <small id="fps"></small>
-                <button type="button" id="altar-reset-save">Reiniciar progresso</button>
-              </details>
+
             </div>
             <div class="book-page"><header class="folio-heading"><small>Conjunto ativo</small><h3>Equipamentos</h3></header>
               <div class="folio-character"><strong id="book-equipped-hero"></strong><span id="book-equipped-class"></span>
-                <button id="characters" type="button" aria-haspopup="dialog">Trocar personagem</button>
+                <button id="characters" type="button" hidden aria-haspopup="dialog">Trocar personagem</button>
               </div>
               <dl class="book-equipped"><div><dt>Golpe básico</dt><dd id="book-equipped-base"></dd></div><div><dt>Slot F</dt><dd id="book-equipped-ultimate"></dd></div><div><dt>Slot G</dt><dd id="book-equipped-cut"></dd></div></dl>
               <div class="book-controls">
                 <button id="book-open-spells" type="button">Gerenciar feitiços</button>
-                <button id="open-explorer-map" type="button" aria-controls="explorer-map" aria-haspopup="dialog" aria-expanded="false">Mapa do Vale</button>
+
               </div>
             </div>
           </section>
@@ -273,7 +269,7 @@
           </section>
           <section id="altar-pane-skills" class="book-spread" aria-label="Feitiços" hidden>
             <div class="book-page"><header class="folio-heading"><small>Magias do personagem</small><h3>Feitiços</h3></header>
-              <p id="altar-skills-hint"></p><ul id="book-native-spells" class="book-quest-items"></ul><div id="book-energy-level"></div>
+              <p id="altar-skills-hint"></p><ul id="book-native-spells" class="book-quest-items"></ul>
             </div>
             <div class="book-page"><header class="folio-heading"><small>Compra e equipamento</small><h3>Feitiços extras</h3></header>
               <p><strong id="altar-coins">0</strong> moedas · Ganhe moedas ao vencer inimigos.</p>
@@ -285,6 +281,11 @@
             <div class="book-page" aria-hidden="true"><span class="folio-watermark">◇</span></div>
           </section>
         </div>
+      </div>
+      <nav class="grimorio-footer" aria-label="Virar páginas">
+        <button id="book-prev" type="button" aria-label="Página anterior"><span aria-hidden="true">‹</span></button><span id="book-page-number" aria-live="polite">1 / 4</span><button id="book-next" type="button" aria-label="Próxima página"><span aria-hidden="true">›</span></button>
+      </nav>
+      </div>
       </div>
     </div>
   </div>
@@ -319,6 +320,6 @@
   </div>
 
   <script type="application/json" id="nexus-web-manifest" data-profile="mobile">{"count":12,"size":10543676}</script>
-  <script type="module" src="./src/vale-boot.js?v=raildo17"></script>
+  <script type="module" src="./src/vale-boot.js?v=locomocao63-raildo"></script>
 </body>
 </html>

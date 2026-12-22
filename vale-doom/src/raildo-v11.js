@@ -1,11 +1,11 @@
 import {parseGLB} from './glb.js';
-import {createCogumelaClips} from './cogumela-clips.js?v=raildo17';
+import {createCogumelaClips} from './cogumela-clips.js?v=locomocao63-raildo';
 import {clamp} from './math.js';
 
 const files=new Map();
 function motion(name){
   if(!files.has(name)){
-    const url=new URL('../assets/locomocao/'+name+'.glb',import.meta.url);
+    const url=new URL('../assets/locomocao/'+name+'.glb?v=63-raildo',import.meta.url);
     files.set(name,parseGLB(url).catch(error=>{files.delete(name);throw error}));
   }
   return files.get(name);
@@ -36,7 +36,7 @@ export async function attachLocomotion(raw,authored,original=false){
       authored.clips.set(name,clip);
     }
   }
-
+  authored.raildo=true;
 }
 
 export function locomotionKey(p,action,preview){
@@ -76,7 +76,7 @@ export function mantle(raw,base){
   }
   const result=base.slice(),previous=base.slice();
   let state;
-  return (key,time,fade)=>{
+  return (key,time,fade,strength=1)=>{
     if(state!==key){previous.set(result);state=key}
     result.set(base);
     const track=tracks[key];
@@ -86,7 +86,7 @@ export function mantle(raw,base){
       const u=(t-times[i-1])/(times[i]-times[i-1]);
       const count=shapes.length;
       for(let s=0;s<count;s++){
-        const weight=values[(i-1)*count+s]*(1-u)+values[i*count+s]*u;
+        const weight=strength*(values[(i-1)*count+s]*(1-u)+values[i*count+s]*u);
         if(Math.abs(weight)<.00001)continue;
         const {indices,values:d}=shapes[s];
         for(let j=0;j<indices.length;j++){

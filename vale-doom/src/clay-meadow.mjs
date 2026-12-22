@@ -38,9 +38,9 @@ export function ribbon(v,shift=0){
 export function meadowBreeze(x,z,time){
  return .072*Math.sin(x*.22+z*.19-time*1.6)+.027*Math.sin(z*.37-time*2.15);
 }
-export function buildClayMeadow(renderer,ground){
+export function buildClayMeadow(renderer,ground,{flowersOnly=false}={}){
  const stems=blank(),blossoms=blank();
- const list=meadowBlades(ground);
+ const list=flowersOnly?[]:meadowBlades(ground);
  for(const b of list){
   const r=ribbon(b),weights=[0,0,.53,.53,1],pal=[b.root,b.root,b.mid,b.mid,b.tip];
   const n=[b.s*.27,.92,-b.q*.27];
@@ -59,5 +59,5 @@ export function buildClayMeadow(renderer,ground){
    ellipsoid(blossoms,px,y+h+.026,pz,.049,.032,.048,'e2a447',0,5,3);
   }
  }
- return {stems:renderer.mesh(stems),blossoms:blossoms.p.length?renderer.mesh(blossoms):null};
+ return {stems:stems.p.length?renderer.mesh(stems):null,blossoms:blossoms.p.length?renderer.mesh(blossoms):null};
 }

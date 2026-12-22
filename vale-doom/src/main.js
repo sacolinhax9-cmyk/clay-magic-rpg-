@@ -1,20 +1,27 @@
+import {advanceRpgGait} from './rpg-motion.mjs?v=locomocao63-raildo';
+import {loadSlime,drawSlime} from './slime-enemy.mjs?v=1';
+import {cameraMoveVector,runFacing,updateDirectionalRun} from './corrida-direcional.mjs?v=locomocao63-raildo';
+import {beginCastVisual,advanceCastVisual,castPosePacket,withCastPose,energyCastVisual} from './conjuracao.mjs?v=locomocao63-raildo';
 import {createAbismoFX} from './abismo-fx.mjs?v=116';
 import {paintProfile,mixProfile,paintMaterial} from './vale-paint.mjs?v=paint01';
 import {createDoomCast} from './doom-cast.mjs?v=vale-doom100';
 import {createDoomVisual} from './doom-visual.mjs?v=vale-doom100';
 import {LIFT} from './doom-physics.mjs?v=vale-doom100';
 import {createValeDoomCamera} from './vale-doom-camera.mjs?v=vale100';
-import {loadEnergyRig} from './energia-rig.js?v=raildo17';
-import {loadNewHero} from './herois-rig.mjs?v=raildo17';
+import {loadEnergyRig} from './energia-rig.js?v=locomocao63-raildo';
+import {loadNewHero} from './herois-rig.mjs?v=locomocao63-raildo';
 import {createEnergyKit,createEnergyFX,ENERGY_SKILLS} from './energia-kit.js?v=energia-rastreio-v57';
 import {createIntent,GRACE} from './combat-input.js';
-import {loadWizard} from './mage2.js?v=ritmo-original';
+import {loadWizard} from './mage2.js?v=locomocao63-raildo';
 import {createInk} from './ink.js?v=paint01';
 import {ambientLayer,valeAtmosphere} from './vale-air.js?v=vale171';
 import { VALE_START, VALE_AREAS } from './vale-layout.js?v=pizza02';
 import { stepValeGround } from './vale-movement.js';
 import {limitCutStroke,screenCut,launchCut,advanceCut,cutSection,propCutWindow,planeNear,CUT_SECONDS,LINE_CUT_COOLDOWN,LINE_CUT_BOSS_DAMAGE} from './ninja-line-cut.js?v=corte58';
-import {applyHeroStaffClip} from './hero-staff-transfer.js?v=ritmo-original';
+import {applyHeroStaffClip} from './hero-staff-transfer.js?v=locomocao63-raildo';
+import {loadImportedStaff} from './cajado-importado.mjs?v=cast1';
+import {usingDualStaff,staffActionDuration,collectStaffCues} from './bastao-duplo-relogio.mjs?v=locomocao63-raildo';
+import {createStaffTaps} from './bastao-toques.mjs';
 import { createFamilyFX } from './family-attacks.js';
 import { createTitanArenaFX } from './titan-arena-fx.js?v=terra08';
 import { createGravityOptics } from './gravity-optics.js?v=abismo116';
@@ -27,22 +34,22 @@ import { createNexusKitFX } from './nexus-kit-vfx.js?v=abismo116';
 import { createOriginalNexus } from './nexus-original.js?v=doom-v62';
 import { createNexusCombo } from './nexus-combo.js';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective, smooth } from './math.js';
-import { createRenderer } from './gl.js?v=abismo116';
+import { createRenderer } from './gl.js?v=estavel61';
 import {loadAllAssets} from './glb.js?v=vale171';
 import { ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, FRAGMENT_DEFS } from './world.js?v=vale171';
 import { createProgression } from './progression.js?v=grimorio170';
 import { createTraining } from './training.js?v=terra08';
 import { MELEE_CONTACT } from './melee-pose.js';
-import { ACTION_DURATION, recoilAt } from './animation-preview.js?v=ritmo-original';
-import { createEnemySystem } from './enemies.js?v=grimorio170';
+import { ACTION_DURATION, recoilAt } from './animation-preview.js?v=locomocao63-raildo';
+import { createEnemySystem } from './enemies.js?v=slime57';
 import { drawArticulatedEnemy } from './enemy_anim.js?v=abismo116';
 import { createCombatSystem } from './combat.js?v=abismo116';
 import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } from './dark-blades.js?v=fenda-astral-v8';
-import { createUI } from './ui.js?v=vale171';
+import { createUI } from './ui.js?v=book58';
 import { createEnxerto } from './enxerto.js?v=abismo116';
-import { loadCogumela } from './cogumela.js?v=raildo17';
-import { createStage, SHRINE } from './stage.js?v=raildo17';
-import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=raildo17';
+import { loadCogumela } from './cogumela.js?v=locomocao63-raildo';
+import { createStage, SHRINE } from './stage.js?v=locomocao63-raildo';
+import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=cogumella3-clipes';
 import { ARENA_XP, REGIONS, getAllKilns, regionAt } from './overworld.js?v=pizza02';
 import { createClimateSystem } from './climate.js?v=pizza02';
 import { createEnemyAuraVFX } from './enemy-vfx.js?v=vale10';
@@ -51,13 +58,19 @@ import { createBiomeEnemyModels } from './biome-models.js?v=chefes2';
 import { createExplorerMap } from './explorer-map.js?v=abismo116';
 import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=abismo116';
 import { sfx } from './audio.js';
-import { createValeMusic } from './vale-music.mjs?v=elemental-realms-v1';
-import { loadValeWorld } from './vale-game-world.js?v=abismo116';
+import { createValeMusic } from './vale-music.mjs?v=mix5';
+import { loadValeWorld } from './vale-game-world.js?v=otimizada-v1';
 
 
 const $ = (id) => document.getElementById(id);
 // Start the published beta in the original clearing. Deep links are optional.
 const previewParams=new URLSearchParams(location.search);
+const liteMode=previewParams.get('leve')==='1'||previewParams.get('v')==='otimizada-v1';
+if(liteMode){
+  document.title='Clay Magic · V1 – Otimizada';
+  const sub=document.querySelector('.hud-left .sub');if(sub)sub.textContent='V1 – OTIMIZADA · SEM GRAMAS';
+  const title=document.querySelector('#loading h1');if(title)title.textContent='Clay Magic — V1 Otimizada';
+}
 const desertPreview=previewParams.get('campo')==='deserto';
 const ruinsPreview=previewParams.get('campo')==='ruinas';
 const arenaPreview = !ruinsPreview&&previewParams.get('arena')==='1'&&!previewParams.has('explorar');
@@ -95,7 +108,7 @@ async function boot() {
     setStage('Montando o Vale de Argila…');
     const startX = desertPreview ? VALE_AREAS.desert.x : ruinsPreview ? REGIONS.ruins.x - 1.35 : arenaPreview ? REGIONS.arena.x : VALE_START.x;
     const startZ = desertPreview ? VALE_AREAS.desert.z+9 : ruinsPreview ? REGIONS.ruins.z + 4 : arenaPreview ? REGIONS.arena.z + 4.12 : VALE_START.z;
-    const world = await loadValeWorld(renderer,setStage,{stream:true,startX,startZ});
+    const world = await loadValeWorld(renderer,setStage,{stream:true,startX,startZ,noGrass:liteMode});
     if(graphicsLost)return;
     world.fragments=FRAGMENT_DEFS.map(f=>({...f,y:H(f.x,f.z)}));
     const progression = createProgression();
@@ -103,8 +116,11 @@ async function boot() {
     if(previewParams.get('energia')==='1'&&!previewParams.has('nexus'))progression.state.character='energia';
     if(previewParams.get('nexus')==='1')progression.state.character='nexus';
     // Stream replacement skins without delaying terrain or gameplay boot.
-    const assets=await loadAllAssets(renderer,setStage,{streamBiomes:true});
+    const [assets,slimeRig]=await Promise.all([loadAllAssets(renderer,setStage,{streamBiomes:true}),loadSlime(renderer).catch(error=>{console.warn('Slime indisponível:',error);return null})]);
+    assets.slime=slimeRig;
     if(graphicsLost)return;
+    loadImportedStaff(renderer).then(staff=>{if(!graphicsLost)renderer.importedStaff=staff;})
+      .catch(error=>console.warn('Cajado importado indisponível:',error));
     let wizardStatus='pending';
     function streamWizard(){
       wizardStatus='loading';
@@ -123,7 +139,12 @@ async function boot() {
         console.warn('Mago 2.0 indisponível; usando modelo leve:',error);
       });
     }
-    let cogumela=null, energyRig=null, energyLoading=null, energyStatus='idle';
+    let cogumela=null, cogumelaLoading=null, cogumelaFailed=false, energyRig=null, energyLoading=null, energyStatus='idle';
+    function prepareCogumela(){
+      if(cogumela||cogumelaLoading||cogumelaFailed||graphicsLost)return cogumelaLoading;
+      cogumelaLoading=loadCogumela(renderer).then(model=>{if(graphicsLost)return null;cogumela=model;if(menu.isOpen&&menu.preview==='cogumela')menu.syncAvailability();return model;}).catch(error=>{cogumelaFailed=true;console.warn('Cogumela:',error);ui.notice('Não consegui carregar a Cogumela. Reabra a seleção para tentar novamente.',3200);}).finally(()=>cogumelaLoading=null);
+      return cogumelaLoading;
+    }
     const usingEnergy=()=>progression.state.character==='energia';
     function prepareEnergy(){
       if(energyLoading)return energyLoading;
@@ -315,8 +336,9 @@ async function boot() {
     const nexusReady=()=>!!nexusNew||original.ready;
 
     let drawStage = null;
-    let action = null;
-    let meleeImpacts = 0;
+    let action = null, castVisual = null;
+    const staffTaps=createStaffTaps();
+    let meleeImpacts = 0, staffReturnCues=0;
     const nexusCombo = createNexusCombo();
     const training = createTraining(progression, got=>{
       if(got){healPlayerFull();sfx.fragment();}
@@ -491,7 +513,7 @@ async function boot() {
       if (player.hp <= 0) {
         stopDoom();
         energyKit.reset();
-        action=null;
+        action=null;castVisual=null;
         intent.clear(); nexusCombo.reset();
         nexus.clearTransient();
         // Respawn at a clear point in the Vale; keep RPG progress.
@@ -511,6 +533,7 @@ async function boot() {
     document.body.classList.toggle('arena-quick-preview', arenaPreview);
     let previewOpening = arenaPreview;
     enemySys = createEnemySystem(world, progression, {
+      slimeAvailable:()=>!!assets.slime,
       energyContainment:e=>energyKit.containment(e),
       titanOpening: choices => {
         if (!previewOpening || !choices.includes('titan-fissure')) return null;
@@ -563,7 +586,7 @@ async function boot() {
         } else {
           const amount = enemy.xpReward || (enemy.kind === 'rachado' ? 24 : enemy.kind === 'errante' ? 12 : 0);
           const xp = progression.awardXP(amount);
-          ui?.notice(`${enemy.name} derrotado!${enemy.clayDrop ? " · +"+enemy.clayDrop+" moedas" : ""}${xp.gained ? ' · +'+xp.gained+' XP' : ''}${levelNotice(xp)}`);
+          ui?.notice(`${enemy.name} derrotado!${enemy.clayDrop ? " · +"+enemy.clayDrop+(enemy.clayDrop===1?" moeda":" moedas") : ""}${xp.gained ? ' · +'+xp.gained+' XP' : ''}${levelNotice(xp)}`);
         }
       },
     });
@@ -657,7 +680,7 @@ async function boot() {
         combat.reset();
         darkBlades.reset();
         cutCd=0;cutWave=null;groundCuts.length=0;cutReports=null;world.cuttablePillars.clear?.();cutHalves=new WeakMap();setCutAim(false);
-        action = null;
+        action = null;castVisual=null;
         enemySys.populateForest();
         const start=world.findSpawn(startX,startZ,.55);
         player.x=start.x;player.z=start.z;player.y=H(start.x,start.z);
@@ -751,9 +774,10 @@ async function boot() {
       if (!hero || hero === progression.state.character) return;
       progression.state.character = hero;
       energyKit.reset();
+      $('book-energy-level').hidden=hero!=='energia';
       document.body.toggleAttribute('data-nexus-blocked',hero==='nexus'&&!nexusReady());
       progression.save();
-      action = null;
+      action = null;castVisual=null;player.run8=null;
       intent.clear(); nexusCombo.reset();
       sfx.upgrade();
       ui.refreshBook();
@@ -769,7 +793,9 @@ async function boot() {
       sfx.unlock();
       clearInput();
       if (!drawStage) drawStage = createStage(renderer, assets, () => cogumela, world, drawNexus, mageMotion, drawEnergy);
+      cogumelaFailed=false;
       menu.open(progression.state.character);
+      if(usingCogumela())prepareCogumela();
       if(usingEnergy()&&!energyRig)prepareEnergy();
       if(usingNexus())tryEmbeddedNexus();
     }
@@ -785,6 +811,7 @@ async function boot() {
       sfx.tone(486,635,.08,'sine',.037);
     };
     $('book-energy-level').append(energyLevelBtn);
+    $('book-energy-level').hidden=!usingEnergy();
     const nexusChunks=[...document.querySelectorAll('script.nexus-embedded')];
     const nexusWeb=document.getElementById('nexus-web-manifest');
     const webAsset=nexusWeb ? JSON.parse(nexusWeb.textContent) : null;
@@ -867,12 +894,38 @@ async function boot() {
       if(!usingNexus()&&!usingCogumela() && (combat.state.ultimate || (id==='dash'&&!combat.state.dashCharges)))return Infinity;
       const cd=usingNexus()?nexus.state.cd[id]:usingCogumela()?graft.state.cd[id]:
         id==='dash'?combat.state.dashLock:combat.state.meleeCD;
-      return Math.max(cd||0,id==='melee'&&action?.id==='melee'?(1-action.progress)*durations.melee:0);
+      if(id==='melee'&&action?.staffTap)return Math.max(0,action.remaining);
+      return Math.max(cd||0,id==='melee'&&action?.id==='melee'?(1-action.progress)*staffActionDuration(action,durations.melee):0);
+    }
+    function staffCooldown(hero){
+      return (hero==='cogumela'?graft.state.cd.melee:hero==='nexus'?nexus.state.cd.melee:combat.state.meleeCD)||0;
+    }
+    function staffAllowed(hero){
+      return !combat.state.ultimate && (hero!=='nexus'||(nexusReady()&&!nexus.state.fields.some(f=>f.id==='ultimate'&&f.t<.75)));
+    }
+    function acceptStaffTap(hero){
+      if(!staffAllowed(hero))return;
+      if(action&&!action.staffTap)staffTaps.reset();
+      // The movement vector owns yaw while running. Auto-face the target only at rest.
+      if(!action?.staffTap&&!getMoveInputDir()&&(player.moving||0)<.13){
+        const n=hero==='nexus'?nexus.meleeTarget(player):enemySys.enemies.filter(e=>e.alive&&!(e.allyTime>0)&&
+          Math.abs(player.y-H(e.x,e.z))<e.scale+.1&&Math.hypot(e.x-player.x,e.z-player.z)<2.25)
+          .sort((a,b)=>Math.hypot(a.x-player.x,a.z-player.z)-Math.hypot(b.x-player.x,b.z-player.z))[0];
+        if(n){
+          const x=n.x-player.x,z=n.z-player.z,d=Math.hypot(x,z);
+          if(d>.01&&(hero==='nexus'||!world.tracePath(player.x,player.z,x/d,z/d,Math.max(0,d-n.radius),{radius:.08,curY:player.y}).hitObstacle))player.rot=Math.atan2(x,z);
+        }
+      }
+      const result=staffTaps.press(hero,staffCooldown(hero));
+      if(result.frame)action=result.frame;
+      if(result.accepted){castVisual=null;sfx.tone(280,390,.032,'triangle',.036);ui.flashSkill('melee');}
     }
     function pressSkill(id){
       if(usingEnergy()&&id==='melee'){if(!ui.isModalOpen&&!menu.isOpen&&!explorer.open&&!cutAim)useSkill(id);return;}
       if(ui.isModalOpen||menu.isOpen||explorer.open||cutAim)return;
-      // Nexus already accepts a second tap during wind-up. Keep its native timing.
+      const actor=progression.state.character;
+      if(id==='melee'&&usingDualStaff(actor)){intent.clear();acceptStaffTap(actor);return;}
+      // Non-staff abilities keep their own input buffering.
       if(usingNexus()){
         if(id==='melee'){
           intent.clear();
@@ -944,10 +997,12 @@ async function boot() {
       if (ok) {
         if(!contact){
           if(hero==='nexus')nexusCombo.reset();
+          staffTaps.reset();
           action = { id, progress: 0 };
         }
         else meleeImpacts++;
         const f=hero==='nexus'?nexus.state.fields.findLast(e=>e.id===id):null;
+        if(!contact)castVisual=customSkill?.id==='mil_laminas'?null:beginCastVisual(hero,id,f);
         let tx=target?.x??player.x+Math.sin(player.rot)*2.5;
         let tz=target?.z??player.z+Math.cos(player.rot)*2.5;
         if(id==='dash'){tx=f?.endX??player.x;tz=f?.endZ??player.z;}
@@ -1055,7 +1110,8 @@ async function boot() {
     function clearInput() {
       keys.clear();
       runPointers.clear();
-      intent.clear(); nexusCombo.reset();
+      intent.clear(); nexusCombo.reset(); staffTaps.reset();
+      if(action?.staffTap)action=null;
       joyId = null;
       player.pivot = null;
       joyX = joyY = 0;
@@ -1204,7 +1260,7 @@ async function boot() {
       targetDist = clamp(targetDist + e.deltaY * 0.0075, 4.0, 16.5);
     };
 
-    window.addEventListener('resize', renderer.resize);
+    // Resize only while drawing; an Android resize outside the game loop clears the framebuffer.
     renderer.resize();
 
     // ---- MAIN LOOP ----
@@ -1212,14 +1268,17 @@ async function boot() {
     let frames = 0;
     let ft = 0,doomFrameMs=16.7;
 
+    function safeFrame(ms){
+      try{frame(ms);}catch(error){console.error('Falha no quadro:',error);showGraphicsRecovery();}
+    }
     function frame(ms) {
-      if(graphicsLost || gl.isContextLost()){explorationMusic.setAllowed(false);energyKit.hideVisuals();return;}
+      if(graphicsLost || gl.isContextLost()){explorationMusic.setAllowed(false);energyKit.hideVisuals();if(!graphicsLost)showGraphicsRecovery();return;}
       const actualDt = last ? Math.max(0,(ms-last)/1000) : .016;
       const dt = Math.min(actualDt,.045);
       last = ms;
       const time = ms / 1000;
       doomFrameMs=.92*doomFrameMs+.08*Math.min(85,actualDt*1000);
-      renderer.resize(doom?.cast?(doomFrameMs>41?.60:doomFrameMs>27?.77:.9):1);
+      renderer.resize(doom?.cast?(doomFrameMs>41?.60:doomFrameMs>27?.77:.9):1,ms);
       if(cutAim&&(!progression.state.lineCutEquipped||ui.isModalOpen||explorer.open||menu.isOpen))setCutAim(false);
       cutButton.hidden=!progression.state.lineCutEquipped;
       cutButton.disabled=!cutAim&&cutCd>0;
@@ -1236,15 +1295,16 @@ async function boot() {
       if (menu.isOpen) {
         doomVisual.hide();
         energyKit.hideVisuals();
-        intent.clear();nexusCombo.reset();
+        intent.clear();nexusCombo.reset();staffTaps.reset();if(action?.staffTap)action=null;
         if(menu.preview==='nexus')tryEmbeddedNexus();
         if(menu.preview==='energia'&&energyStatus==='idle')prepareEnergy();
+        if(menu.preview==='cogumela'&&!cogumela)prepareCogumela();
         const previewFrame=drawStage(menu, time);
         if (window.__game) { window.__game.modalOpen = true; window.__game.preview=menu.preview; window.__game.previewMotion=menu.motion; window.__game.previewFrame=previewFrame; window.__game.originalNexus=original.ready&&!mobileNexus; window.__game.optimizedNexus=original.ready&&mobileNexus; window.__game.nexusStatus=nativeState; }
-        requestAnimationFrame(frame);
+        requestAnimationFrame(safeFrame);
         return;
       }
-      if(ui.isModalOpen||explorer.open){intent.clear();nexusCombo.reset();}
+      if(ui.isModalOpen||explorer.open){intent.clear();nexusCombo.reset();staffTaps.reset();if(action?.staffTap)action=null;}
       if(action?.accent && (action.accent.left-=dt)<=0)delete action.accent;
       const mushroom = usingCogumela();
       const isNexus = usingNexus();
@@ -1264,14 +1324,13 @@ async function boot() {
           iz /= len;
           len = 1;
         }
-        const wx = ix * Math.cos(yaw) - iz * Math.sin(yaw);
-        const wz = -ix * Math.sin(yaw) - iz * Math.cos(yaw);
+        const {x:wx,z:wz}=cameraMoveVector(ix,iz,yaw);
         const sprint = running();
         const baseSpd = sprint ? 6.2 : 3.45;
         const speed = baseSpd * derived.moveSpeedMult * (climate?.state?.speedMult ?? 1);
         const sm = 1 - Math.exp(-dt * 12);
 
-        const canPivot = !action && !combat.state.ultimate;
+        const canPivot = (!action || action.staffTap) && !combat.state.ultimate;
         const pivot = updatePivot(player,wx,wz,dt,canPivot,derived.moveSpeedMult);
         const drive = pivot?.acceleration ?? 1, response = pivot?.speedResponse ?? sm;
         player.vx = mix(player.vx, wx * speed * drive, response);
@@ -1303,10 +1362,10 @@ async function boot() {
         if (!world.collide(nx, player.z, 0.29, player.y)) player.x = nx;
         if (!world.collide(player.x, nz, 0.29, player.y)) player.z = nz;
 
-        if (len > 0.08 && action?.id!=='melee' && !(isEnergy&&energyKit.holdsAim)) {
-          const target = Math.atan2(wx, wz);
-          const diff = Math.atan2(Math.sin(target - player.rot), Math.cos(target - player.rot));
-          player.rot += pivot?.rotation ?? diff * sm;
+        if (len > 0.08 && (action?.id!=='melee'||action.staffTap) && !(isEnergy&&energyKit.holdsAim)) {
+          const target=runFacing(sprint&&!player.gaitAir,len,yaw,Math.atan2(wx,wz));
+          const diff=Math.atan2(Math.sin(target-player.rot),Math.cos(target-player.rot));
+          player.rot+=(sprint&&!player.gaitAir&&len>.28?null:pivot?.rotation)??diff*sm;
         }
 
 
@@ -1314,6 +1373,10 @@ async function boot() {
         const groundY = world.groundHeight(player.x, player.z, player.y);
         const inAir=stepValeGround(player,groundY,dt,{wasGrounded});
         updateGait(player,player.x-oldX,player.z-oldZ,dt,inAir,sprint,derived.moveSpeedMult,usingEnergy() ? .8 : undefined);
+        updateDirectionalRun(player,progression.state.character,{dx:player.x-oldX,dz:player.z-oldZ,dt,sprint,inAir,
+          blocked:action?.id==='dash'||!!combat.state.ultimate||(isEnergy&&energyKit.movementLocked)});
+        advanceRpgGait(player,progression.state.character,{dx:player.x-oldX,dz:player.z-oldZ,dt,sprint,inAir,
+          blocked:action?.id==='dash'||!!combat.state.ultimate||(isEnergy&&energyKit.movementLocked)});
 
         player.invuln = Math.max(0, player.invuln - dt);
         player.hitFlash = Math.max(0, player.hitFlash - dt);
@@ -1355,13 +1418,38 @@ async function boot() {
         explorer.updateRegion();
 
         // Update combat & enemies
-        if (action) {
-          action.progress += dt / durations[action.id];
-          if(action.id==='melee'&&!action.hit&&action.progress>=MELEE_CONTACT){
-            action.hit=true;
-            if(action.hero===progression.state.character){
+        const actor=progression.state.character;
+        if((action?.staffTap||(!action&&staffTaps.pending))&&usingDualStaff(actor)){
+          if(!staffAllowed(actor)){staffTaps.reset();if(action?.staffTap)action=null;}
+          else{
+            const accent=action?.accent, prevSerial=action?.serial;
+            const beat=staffTaps.step(dt,actor,staffCooldown(actor));
+            action=beat.frame;
+            if(action&&prevSerial===action.serial&&accent)action.accent=accent;
+            for(const cue of beat.contacts){
+              const walking=!!getMoveInputDir()||(player.moving||0)>.13, facing=player.rot;
               resolvingMelee=true;
-              try{useSkill('melee',true);}finally{resolvingMelee=false;}
+              try{useSkill('melee',true);}finally{resolvingMelee=false;if(walking)player.rot=facing;}
+              if(cue.phase==='volta')staffReturnCues++;
+            }
+          }
+        }else if (action) {
+          action.progress += dt / staffActionDuration(action,durations[action.id]);
+          if(action.id==='melee'){
+            const cues=usingDualStaff(action.hero)?collectStaffCues(action):
+              (!action.hit&&action.progress>=MELEE_CONTACT?[{phase:'ida'}]:[]);
+            for(const cue of cues){
+              if(cue.phase==='ida')action.hit=true;
+              if(action.hero!==progression.state.character)continue;
+              if(cue.phase==='ida'){
+                resolvingMelee=true;
+                try{useSkill('melee',true);}finally{resolvingMelee=false;}
+              }else{
+                // Visual return contact only: keep existing combat damage, combo pickups and cooldowns.
+                staffReturnCues++;
+                const x=player.x+Math.sin(player.rot)*1.2,z=player.z+Math.cos(player.rot)*1.2;
+                trails.admit(action.hero,'melee',[player.x,player.y,player.z],[x,H(x,z),z],player.rot);
+              }
             }
           }
           if (action.progress >= 1) action = null;
@@ -1369,6 +1457,7 @@ async function boot() {
         combat.update(dt, player, !mushroom && !isNexus && !isEnergy);
         darkBlades.update(dt, player);
         nexus.update(dt, player, isNexus);
+        castVisual=advanceCastVisual(castVisual,dt,actor);
         trails.update(dt);
         graft.update(dt, player, mushroom);
         blooms.update(dt,graft.state.garden,enemySys.enemies);
@@ -1530,7 +1619,8 @@ async function boot() {
       const focusDoom=!!dcast&&doomFrameMs>25;
       const forwardX=camX+doomLookX-eye[0],forwardZ=camZ+doomLookZ-eye[2];
       const forwardNorm=Math.hypot(forwardX,forwardZ)||1;
-      world.overworld.draw(camX,camZ,focusDoom?{x:eye[0],z:eye[2],fx:forwardX/forwardNorm,fz:forwardZ/forwardNorm,tan:.59*canvas.width/canvas.height+.33}:null,time);
+      const groundFrustum={x:eye[0],z:eye[2],fx:forwardX/forwardNorm,fz:forwardZ/forwardNorm,tan:.59*canvas.width/canvas.height+.33};
+      world.overworld.draw(camX,camZ,focusDoom?groundFrustum:null,time,{vp,eye,fog,night:doomTint,frustum:groundFrustum,walker:player});
       ambient.draw(regionAt(player.x,player.z).id,player.x,player.z,time,world.campfire,painting);
       gl.bindTexture(gl.TEXTURE_2D, assets.mageTex);
       world.cuttablePillars.draw(time,isVisibleXZ,'debris');
@@ -1633,17 +1723,20 @@ async function boot() {
 
       // Hold only the striking pose. Simulation, inputs and cooldowns keep advancing.
       const poseProgress=action?.accent?.at??action?.progress;
-      const staffAction=action?.id;
-      const renderedPlayer=applyHeroStaffClip(player,time,staffAction,poseProgress,progression.state.character);
+      const conjuration=castPosePacket(castVisual);
+      const reportedConjuration=isEnergy?castPosePacket(energyCastVisual(energyKit.action)):conjuration;
+      const staffAction=conjuration?.id??action?.id;
+      const renderedPlayer=withCastPose(applyHeroStaffClip(player,time,action?.id,poseProgress,progression.state.character),conjuration);
       if (isEnergy&&energyRig) {
         drawEnergy(player,energyKit.action,time);
         gl.bindTexture(gl.TEXTURE_2D,assets.mageTex);
       } else if (isNexus) {
-        drawNexus(renderedPlayer,time,action?.id,poseProgress,vp,eye);
+        drawNexus(renderedPlayer,time,staffAction,poseProgress,vp,eye);
       } else if (mushroom && cogumela) {
-        cogumela.draw(renderedPlayer, time, action?.id, poseProgress);
+        cogumela.draw(renderedPlayer, time, staffAction, poseProgress);
+        if(renderer.importedStaff)gl.bindTexture(gl.TEXTURE_2D,assets.mageTex);
       } else {
-        mageMotion(renderedPlayer,time,action?.id,poseProgress);
+        mageMotion(renderedPlayer,time,staffAction,poseProgress);
       }
 
       // Visible Enemies Only (Frustum & Distance Culled — huge FPS win!)
@@ -1651,9 +1744,14 @@ async function boot() {
         const rig = isSandColossus(e) ? assets.colosso : assets[e.meshKey] || assets.errante;
         const pose=e.gravityLift>0?{...e,hopY:(e.hopY||0)+e.gravityLift}:e;
         const dtx=doom.enemyTransform(e);
+        const drawMob=(p,t)=>{
+          if(e.kind==='slime'){
+            if(assets.slime)drawSlime(renderer,assets.slime,p,H(p.x,p.z));
+          }else drawArticulatedEnemy(renderer,rig,p,t);
+        };
         if(dtx)renderer.withModelTransform(dtx,()=>{
           if(e.farmGolem&&arenaTitan)drawArenaTitan(renderer,arenaTitan,{...pose,dying:false},time);
-          else drawArticulatedEnemy(renderer,rig,{...pose,dying:false},time);
+          else drawMob({...pose,dying:false},time);
         });
         else if (e.farmGolem && arenaTitan) drawArenaTitan(renderer,arenaTitan,pose,time);
         else {
@@ -1663,9 +1761,9 @@ async function boot() {
             for(const sign of [-1,1]){
               const shift=split.plane.slice(0,3).map(n=>n*sign*gap);
               shift[1]+=.09*Math.sin(age*8)-.75*age*age;
-              renderer.clayHalf(split.plane,sign,shift,()=>drawArticulatedEnemy(renderer,rig,{...pose,dying:false,moving:0,attackBlend:0,strikeBlend:0},split.born));
+              renderer.clayHalf(split.plane,sign,shift,()=>drawMob({...pose,dying:false,moving:0,attackBlend:0,strikeBlend:0},split.born));
             }
-          }else drawArticulatedEnemy(renderer,rig,pose,time);
+          }else drawMob(pose,time);
         }
         if (e.dying) continue;
 
@@ -1788,13 +1886,15 @@ async function boot() {
       // Telemetry hook for automated QA
       const fightTitan=enemySys.enemies.find(e=>e.alive&&e.farmGolem);
       window.__game = {
-        version: 'Clay Magic · Vale e DOOM 100', doomCamera:shot, painting, paintRegion:region, doom:doom.status, valeProps:world.propStats,forestPines:world.pineCount, cutAim,cutCd,cutReports,shake,brokenProps:world.cuttablePillars.brokenCount,fallenProps:world.cuttablePillars.fallenCount,groundScars:groundCuts.length,cutTravel:cutWave?{age:cutWave.age,depth:cutWave.depth}:null,horizonBursts:nexus.state.bursts?.length??0,renderedStaffClip:renderedPlayer.ninja?.clip??null,cogumelaModel:cogumela?.version??null, orbitingCount:[...nexus.state.orbiting].filter(e=>e.gravityHeld&&e.alive).length, portalRemaining:nexus.state.portal?.remaining??0, foldCaptured:nexus.state.fold?.captured.length??0,foldCd:nexus.state.cd.exile,foldPayload:nexus.state.fold?.captured.map(b=>b.kind??'bolt')??[], reflectedBolts:nexus.state.reflected.length, bushContacts:world.bushes.events,bushesMoving:world.bushes.active, titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
+        version: liteMode?'Clay Magic · V1 – Otimizada':'Clay Magic · Vale v63 · Raildo v11', optimizedNoGrass:liteMode, doomCamera:shot, painting, paintRegion:region, doom:doom.status, valeProps:world.propStats,forestPines:world.pineCount, cutAim,cutCd,cutReports,shake,brokenProps:world.cuttablePillars.brokenCount,fallenProps:world.cuttablePillars.fallenCount,groundScars:groundCuts.length,cutTravel:cutWave?{age:cutWave.age,depth:cutWave.depth}:null,horizonBursts:nexus.state.bursts?.length??0,renderedStaffClip:renderedPlayer.ninja?.clip??null,cogumelaModel:cogumela?.version??null, orbitingCount:[...nexus.state.orbiting].filter(e=>e.gravityHeld&&e.alive).length, portalRemaining:nexus.state.portal?.remaining??0, foldCaptured:nexus.state.fold?.captured.length??0,foldCd:nexus.state.cd.exile,foldPayload:nexus.state.fold?.captured.map(b=>b.kind??'bolt')??[], reflectedBolts:nexus.state.reflected.length, bushContacts:world.bushes.events,bushesMoving:world.bushes.active, titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
+        conjuration: reportedConjuration?.phase??null,
+        conjurationSource: reportedConjuration?.source??null,
         wizardStatus,energyStatus,energyAction:energyKit.action?.id??null,energyClip:energyKit.action?.clip??null,
         energyCerco:energyKit.tracking,energyCombo:energyKit.action?.step??null,energyHits:energyKit.state.hits,energyLanceImpacts:energyKit.state.lanceHits,
         energyPhase:energyKit.state.phase,energyVisualFrames:energyKit.visualFrames,energyFieldAge:energyKit.fieldAge,energyLevel:energyKit.state.level,energyCasts:{...energyKit.state.casts},energyCd:{...energyKit.state.cd},
         region: regionAt(player.x,player.z).name, arenaXP: progression.state.arenaXp, playerLevel: progression.playerXP.level, totalXP: progression.playerXP.totalXp, playerPoints: progression.playerXP.pointsAvailable,
         farmGolemAlive: enemySys.enemies.some(e=>e.farmGolem&&e.alive), mapOpen:explorer.open,
-        meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,
+        meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, staffReturnCues, staffBeat:action?.staffTap?action.beat:null, nextStaffBeat:staffTaps.next, importedStaff:!!renderer.importedStaff, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,
         titanArena:fightTitan?{x:fightTitan.x,z:fightTitan.z,hp:fightTitan.hp,engaged:!!fightTitan.titanEngaged,returning:!!fightTitan.titanReturning}:null,
         titanAttacks:(enemySys.titanAttacks??[]).map(a=>({kind:a.kind,phase:a.phase,x:a.x,z:a.z,locked:!!a.locked,projectile:!!a.projectile,rockState:a.boulderStopped??null,cue:a.kind==='titan-boulder'?(a.phase!=='windup'?a.phase:a.progress<.36?'reach':a.progress<.46?'grip':a.progress<.80?'lift':'throw'):a.phase,origin:a.launch??null})),
         danger:enemySys.telegraphs.map(t=>[t.x,t.z,t.r,t.t,t.duration,!!t.training]),
@@ -1803,6 +1903,7 @@ async function boot() {
         abismo:meteorCue?.scene?.report()??null, nexusFields:nexus.state.fields.map(f=>[f.id,Number(f.t.toFixed(2))]),
         gardenBlooms:blooms.count,gardenCaptures:blooms.groups,
         spellVfxVertices: trails.vertices,
+        directionalRun:player.run8?.weight>0?{a:player.run8.a,b:player.run8.b,mix:player.run8.mix,phase:player.run8.phase,cadence:player.run8.cadence,speed:player.run8.speed,weight:player.run8.weight}:null,
         gait: player.gaitAir ? 'air' : player.land>0 ? 'landing' : player.moving<.08 ? 'idle' : player.gaitRun>.5 ? 'run' : 'walk',
         phase: player.phase, importedGaitPhase: player.importedGaitPhase, preview: null, nexusLOD:original.lodReady, originalNexus: original.ready&&!mobileNexus, optimizedNexus: original.ready&&mobileNexus, nexusStatus:nativeState, heroModelVersions:{mage:assets.wizard?.version??'anterior',energia:energyRig?.version??null,nexus:nexusNew?.version??(original.ready?'anterior':null)}, density:nexus.state.density,
         character: progression.state.character,
@@ -1822,6 +1923,7 @@ async function boot() {
         fragments: progression.fragmentCount(),
         act: progression.state.quest.act,
         enemiesAlive: enemySys.enemies.filter((e) => e.alive).length,
+        slimesAlive:enemySys.enemies.filter(e=>e.kind==='slime'&&e.alive).length,
         bossAlive: enemySys.enemies.some((e) => e.isBoss && e.alive),
         castCount: active.castCount,
         dashCharges: combat.state.dashCharges,
@@ -1832,20 +1934,27 @@ async function boot() {
       const loading = $('loading');
       if (loading) {
         loading.remove();
-        assets.streamSecondary();
-        if(window.requestIdleCallback)requestIdleCallback(()=>doomVisual.warm(),{timeout:1800});
-        if(usingEnergy())prepareEnergy();
-        streamWizard();
-        world.streamProps().catch(error=>console.warn('Cenário:',error));
-        assets.streamBiomes().catch(error=>console.warn('Inimigos:',error));
-        loadCogumela(renderer).then(model=>{cogumela=model;if(menu.isOpen&&menu.preview==='cogumela')menu.syncAvailability();}).catch(error=>console.warn('Cogumela:',error));
+        // Prioritize the active hero, then stream scenery and enemies without overlapping
+        // every large decoder and GPU allocation on the first frame.
+        const schedule=task=>setTimeout(task,200);
+        schedule(async()=>{
+          if(usingCogumela())await prepareCogumela();
+          else if(usingEnergy())await prepareEnergy();
+          if(graphicsLost)return;
+          streamWizard();
+          await world.streamProps().catch(error=>console.warn('Cenário:',error));
+          if(graphicsLost)return;
+          await assets.streamSecondary().catch(error=>console.warn('Inimigos secundários:',error));
+          if(!graphicsLost)await assets.streamBiomes().catch(error=>console.warn('Inimigos:',error));
+        });
+        if(window.requestIdleCallback)requestIdleCallback(()=>{if(!graphicsLost)doomVisual.warm();},{timeout:5000});
         if(!arenaPreview)ui.notice('Abra o Grimório para ver inventário, equipamento e feitiços.', 3600);
       }
 
-      requestAnimationFrame(frame);
+      requestAnimationFrame(safeFrame);
     }
 
-    requestAnimationFrame(frame);
+    requestAnimationFrame(safeFrame);
   } catch (err) {
     const el = $('loading');
     if (el) {

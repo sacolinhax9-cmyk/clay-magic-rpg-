@@ -1,6 +1,7 @@
+import {castPosePacket,energyCastVisual,withCastPose} from './conjuracao.mjs?v=locomocao63-raildo';
 import { mat, mul, clamp, smooth } from './math.js';
 import { blank, triCols } from './gl.js';
-import { loadNewHero } from './herois-rig.mjs?v=raildo17';
+import { loadNewHero } from './herois-rig.mjs?v=locomocao63-raildo';
 
 const I=mat(), NEUTRAL_R=[0,0,0,1],ZERO=[0,0,0],ONE=[1,1,1];
 const A=(f)=>new URL('../assets/energia-'+f+'?v=grimorio168',import.meta.url);
@@ -212,7 +213,8 @@ export async function loadEnergyRig(renderer,{signal}={}){
         points:palms.map(p=>{const a=mul(model,p);return [a[12],a[13],a[14]];})
       }:null;
       if(replacement){
-        lastOccluder=replacement.draw(player,time,clip,0,{portrait,rotations:relativeRotations()});
+        const casting=portrait?null:castPosePacket(energyCastVisual(act));
+        lastOccluder=replacement.draw(withCastPose(player,casting),time,clip,0,{portrait,rotations:relativeRotations()});
         const hands=['RightHandMiddle1','LeftHandMiddle1'].map(lastOccluder.bone);
         if(lastHands)lastHands.points=hands.map(a=>[a[12],a[13],a[14]]);
         if(act?.id==='energyLance'){

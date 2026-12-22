@@ -1,7 +1,7 @@
 import {valeHome} from './vale-layout.js?v=pizza02';
-import {applyHeroStaffClip} from './hero-staff-transfer.js?v=ritmo-original';
+import {applyHeroStaffClip} from './hero-staff-transfer.js?v=locomocao63-raildo';
 import { registerCutGLB } from './glb.js?v=terra12';
-import { previewFrame } from './animation-preview.js?v=ritmo-original';
+import { previewFrame } from './animation-preview.js?v=locomocao63-raildo';
 import { H } from './world.js?v=abismo116';
 import { blank, branch, crystal, discRing, ellipsoid, vertex } from './gl.js';
 import { color, createRng, identity, look, mat, mul, perspective, TAU } from './math.js';
@@ -182,7 +182,7 @@ export function createStage(renderer, assets, getCogumela, world, drawNexus, mag
       return {action:a?.id??a?.clip??null,progress:a?.sample??0,airborne:pose.gaitAir};
     }
 
-    const rigPose=applyHeroStaffClip({...pose,heroPortrait:true},time,action||menu.motion,progress,menu.preview,.52);
+    const rigPose=applyHeroStaffClip({...pose,heroPortrait:true},time,action||(menu.motion==='melee'?null:menu.motion),progress,menu.preview,.52);
     if(menu.preview==='cogumela')getCogumela()?.draw(rigPose,time,action??'portrait',progress,{motion:menu.motion,elapsed:time-menu.motionStarted});
     else if(menu.preview==='nexus')drawNexus(rigPose,time,action,progress,vp,eye);
     else mageMotion(rigPose,time,action,progress);

@@ -1,4 +1,5 @@
 import { clamp, smooth, TAU } from './math.js';
+import { HERO_STAFF_MELEE } from './hero-staff-transfer.js?v=locomocao63-raildo';
 import { ninjaGait } from './ninja-gait-20.js';
 import { landingSource, takeoffSource } from './locomotion.js?v=ritmo-original';
 
@@ -13,11 +14,10 @@ export function previewFrame(id, elapsed, angle = 0, hero = 'mage') {
   const air=jump&&t<fly;
   const landAge=jump&&!air?t-fly:1;
   const visualRecoil=id==='hit'?recoilAt(t):0;
-  const duel=(hero==='mage'||hero==='nexus')&&id==='melee';
-  const repeat=duel?seconds%2.52:seconds%1.72;
-  const visualCombo=duel?Math.min(2,Math.floor(repeat/.72)):0;
-  const actionTime=duel?repeat-.72*visualCombo:repeat;
-  const duration=ACTION_DURATION[id]||0;
+  const dualStaff=id==='melee'&&(hero==='mage'||hero==='nexus'||hero==='cogumela');
+  const actionTime=seconds%(dualStaff?HERO_STAFF_MELEE.duration+.36:1.72);
+  const visualCombo=0;
+  const duration=dualStaff?HERO_STAFF_MELEE.duration:ACTION_DURATION[id]||0;
   const action=!movementIds.has(id)&&duration&&actionTime<duration?id:null;
   const pivotAge=seconds%1.92;
   const facing=angle+(id==='pivot'?Math.floor(seconds/1.92)*Math.PI:0);
@@ -25,7 +25,7 @@ export function previewFrame(id, elapsed, angle = 0, hero = 'mage') {
   const pose={
     x:0,z:0,rot:facing+turn,y:air?6.28*t*(fly-t):0,vy:air?6.28*(fly-2*t):0,
     moving:walk||run?1:id==='pivot'?1-smooth(.46,.59,pivotAge)+smooth(.66,.81,pivotAge)*(1-smooth(1.03,1.34,pivotAge)):0,
-    gaitRun:run?1:0,gaitAir:air,gaitAirAge:air?t:0,land:Math.max(0,1-landAge/.24),landAge,
+    rpgPreviewElapsed:seconds,gaitRun:run?1:0,gaitAir:air,gaitAirAge:air?t:0,land:Math.max(0,1-landAge/.24),landAge,
     gaitTurn:id==='pivot'?.24*smooth(.49,.57,pivotAge)*(1-smooth(.69,.83,pivotAge)):0,
     pivot:id==='pivot'&&pivotAge>=.52&&pivotAge<.75?{age:pivotAge-.52,x:.16*Math.sin(facing),z:.16*Math.cos(facing),side:-1,sign:1,strength:.65}:null,
     phase:seconds*(run?15.9:walk?13.3:0)+(id==='pivot'?Math.min(.48,pivotAge)*12+Math.max(0,pivotAge-.71)*12:0),

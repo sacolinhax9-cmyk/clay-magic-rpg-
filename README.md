@@ -2,7 +2,7 @@
 
 [Jogar a versão atual](https://sacolinhax9-cmyk.github.io/clay-magic-rpg-/vale-doom/) · [Jogar a versão anterior](https://sacolinhax9-cmyk.github.io/clay-magic-rpg-/legacy.html)
 
-A pasta `vale-doom/` contém a versão atual: grimório 3D do laboratório, corrida da Maga, troca de personagens e controle de VFX. A Mesa de Escultura foi retirada. O Grimório reúne inventário, equipamentos, atributos e feitiços; a aba Artefatos está reservada.
+A pasta `vale-doom/` usa a revisão 63 de Clay Magic · Prévia de melhorias (fonte Sites `4be62cb6f46d416db1d90ef671dd8493bcd2cc41`). Os quatro heróis usam Raildo v11 na caminhada e corrida frontais e no salto, com repouso de GDQuest Sophia. Os deslocamentos laterais e para trás mantêm os clipes direcionais da v63. O movimento de Sophia é de uso não comercial. Consulte os [créditos e licenças](vale-doom/assets/locomocao/CREDITOS.txt).
 
 Para testar localmente, rode `python3 -m http.server 8080` na raiz e abra `http://localhost:8080/vale-doom/`.
 

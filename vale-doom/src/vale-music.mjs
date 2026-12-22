@@ -1,4 +1,4 @@
-const track = new URL('../assets/elemental-realms-v1.mp3', import.meta.url);
+const track = new URL('../assets/elemental-realms-v1.mp3?v=mix5', import.meta.url);
 
 export function createValeMusic(audio = new Audio()) {
   audio.preload = 'none';
