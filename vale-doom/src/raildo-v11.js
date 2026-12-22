@@ -1,43 +1,4 @@
-import {parseGLB} from './glb.js';
-import {createCogumelaClips} from './cogumela-clips.js?v=locomocao63-raildo';
 import {clamp} from './math.js';
-
-const files=new Map();
-function motion(name){
-  if(!files.has(name)){
-    const url=new URL('../assets/locomocao/'+name+'.glb?v=63-raildo',import.meta.url);
-    files.set(name,parseGLB(url).catch(error=>{files.delete(name);throw error}));
-  }
-  return files.get(name);
-}
-
-// Keep the destination skeleton, bind matrices and limb lengths. The two
-// motion libraries use the same Mixamo local axes but different node indices.
-export async function attachLocomotion(raw,authored,original=false){
-  const {gltf,readAccessor}=raw, skin=gltf.skins[0];
-  const ids=new Map(gltf.nodes.map((n,i)=>[n.name,i]));
-  const sources=await Promise.all([original?raw:motion('raildo-v11'),motion('sophia-idle')]);
-  const names={walk:'walk',run_loop:'run',jump:'jump',Idle:'look_around'};
-  for(const source of sources){
-    const animations=source.gltf.animations.filter(a=>names[a.name]).map(a=>({
-      ...a,name:names[a.name],channels:a.channels.filter(c=>c.target.path!=='weights').map(c=>{
-        const node=ids.get(source.gltf.nodes[c.target.node].name);
-        if(node===undefined)throw Error('Osso ausente: '+source.gltf.nodes[c.target.node].name);
-        return {...c,target:{...c.target,node}};
-      })
-    }));
-    const mapped=createCogumelaClips({...gltf,animations},{...skin,inverseBindMatrices:-1},
-      i=>i===-1?readAccessor(skin.inverseBindMatrices):source.readAccessor(i));
-    for(const [name,clip] of mapped.clips){
-      const hips=ids.get('mixamorig:Hips'),track=clip.tracks.get(hips).translation;
-      const bind=gltf.nodes[hips].translation;
-      const origin=[.00191656,.50026047,.00958353];
-      track.values=track.values.map((v,k)=>bind[k%3]+(v-origin[k%3])*bind[1]/origin[1]);
-      authored.clips.set(name,clip);
-    }
-  }
-  authored.raildo=true;
-}
 
 export function locomotionKey(p,action,preview){
   if(action&&action!=='portrait')return null;

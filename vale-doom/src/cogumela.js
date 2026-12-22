@@ -1,9 +1,8 @@
-import {attachLocomotion,mantle} from './raildo-v11.js?v=63';
-import {rpgJumpActive,sampleRpgJump} from './rpg-motion.mjs?v=locomocao63-raildo';
-import {applyDirectionalGait} from './corrida-direcional.mjs?v=locomocao63-raildo';
-import {castBasePalette,composeCastPalette} from './conjuracao.mjs?v=locomocao63-raildo';
-import {sampleStaffCompatibleLocomotion,overlayStaffOnAuthoredGait,preserveStaffLowerDuringFade,selectStaffGaitKey} from './hero-staff-transfer.js?v=locomocao63-raildo';
-import { cogumelaClipFor, createCogumelaClips } from './cogumela-clips.js?v=locomocao63-raildo';
+import {mantle} from './raildo-v11.js?v=63-run4';
+import {rpgJumpActive,sampleRpgJump} from './rpg-motion.mjs?v=locomocao63-raildo4';
+import {castBasePalette,composeCastPalette} from './conjuracao.mjs?v=locomocao63-raildo4';
+import {sampleStaffCompatibleLocomotion,overlayStaffOnAuthoredGait,preserveStaffLowerDuringFade,selectStaffGaitKey} from './hero-staff-transfer.js?v=locomocao63-raildo4';
+import { cogumelaClipFor, createCogumelaClips } from './cogumela-clips.js?v=locomocao63-raildo4';
 import { applyCogumelaSteps } from './cogumela-step.js?v=033';
 import { nexusMotion, walkTorso } from './locomotion.js';
 import { meleePose } from './melee-pose.js';
@@ -303,13 +302,8 @@ export function skinMesh(p, n, joints, weights, palette, positions, normals, sol
 
 export async function loadCogumela(renderer) {
   try {
-    return await loadModel(renderer,'./assets/locomocao/cogumela-v11.glb?v=63-raildo',true,'5.0',true);
-  } catch(error){console.warn('Usando Cogumela original da v63',error);}
-  try {
-    return await loadModel(renderer, './assets/cogumella-5-0-mobile.glb?v=locomocao63-raildo', true, '5.0');
-  } catch (error) {
-    console.warn('Cogumela 5.0 indisponível; usando a versão anterior.', error);
-    try { return await loadModel(renderer, './assets/cogumella-3-0-anim.glb?v=rpg59', true, '3.0'); } catch {}
+    return await loadModel(renderer,'./assets/locomocao/cogumela-v11.glb?v=63-run4',true,'5.0',true);
+  } catch(error){console.warn('Cogumela v11 indisponível',error);
     try { return await loadModel(renderer, './assets/cogumella-3-0.glb', true); }
     catch { return loadModel(renderer, './assets/cogumello.glb', false); }
   }
@@ -327,9 +321,7 @@ async function loadModel(renderer, url, newModel, version = newModel ? '3.0' : '
   const rig = createRig(gltf, skin, readAccessor(skin.inverseBindMatrices).data);
   const authored = gltf.animations?.length ? createCogumelaClips(gltf, skin, readAccessor) : null;
   const raw={gltf,readAccessor,readView};
-  if(raildo)await attachLocomotion(raw,authored,true);
   const cloth=raildo?mantle(raw,p):null;
-  if(authored){authored.rpgRig=rig;authored.rpgHero='cogumela';}
   const bounds = gltf.accessors[primitive.attributes.POSITION];
   const span = bounds.max[1] - bounds.min[1];
   const scale = newModel ? HEIGHT / span : HEIGHT;
@@ -352,7 +344,7 @@ async function loadModel(renderer, url, newModel, version = newModel ? '3.0' : '
     const staffGait=!preview&&action==='melee'&&player.ninja?.dualStaff?player.ninja.gaitLayer:null;
     const requested=cogumelaClipFor(player,action,preview);
     const jumpEmbedded=(!action||action==='portrait')&&rpgJumpActive(authored,player);
-    const embedded=jumpEmbedded?'RPG Jump Land':authored?.clips.has(requested)?requested:null;
+    const embedded=jumpEmbedded?'jump':authored?.clips.has(requested)?requested:null;
     const nextState=(preview?'preview:'+preview.motion:'play')+':'+(conjuration?'conjure:'+conjuration.id:(embedded??action??player.ninja?.clip??'procedural'));
     if (state!==nextState) {
       outgoing=(time-lastTime<.22)?lastPalette:null;
@@ -372,16 +364,13 @@ async function loadModel(renderer, url, newModel, version = newModel ? '3.0' : '
       const elapsed=time-stateStart;
       if(raildo)authored.clothPose=null;
       let palette=jumpEmbedded ? sampleRpgJump(authored,player) : embedded ? sampleStaffCompatibleLocomotion(authored,embedded,preview?{...player,rpgPreviewElapsed:preview.elapsed??elapsed,rpgGait:null}:player,preview?.elapsed??elapsed) : rig.animate(retarget || pose(rig.bones, player, time, action, actionProgress)).slice();
-      const directionallyRunning=!preview&&(player.run8?.weight??0)>0&&!player.gaitAir;
-      const gait8=base=>directionallyRunning?applyDirectionalGait(rig,base,player,'cogumela',authored):base;
-      if(directionallyRunning&&embedded)palette=gait8(palette);
-      let gaitPalette=(directionallyRunning&&embedded)||(staffRecovery&&(embedded==='walk'||embedded==='run'))?palette:null;
-      const castingBase=conjuration?gait8(castBasePalette(authored,player,elapsed)):null;
+      let gaitPalette=(staffRecovery&&(embedded==='walk'||embedded==='run'))?palette:null;
+      const castingBase=conjuration?castBasePalette(authored,player,elapsed):null;
       if(castingBase){
         gaitPalette=castingBase;
         palette=composeCastPalette(rig,castingBase,conjuration);
-      }else if(staffGait||(directionallyRunning&&!embedded)){
-        gaitPalette=gait8(sampleStaffCompatibleLocomotion(authored,selectStaffGaitKey(player),player,elapsed));
+      }else if(staffGait){
+        gaitPalette=sampleStaffCompatibleLocomotion(authored,selectStaffGaitKey(player),player,elapsed);
         palette=overlayStaffOnAuthoredGait(rig,palette,gaitPalette,staffGait?.weight??1);
       }
       const mask=(!action||action==='portrait')?1:0;
@@ -398,11 +387,12 @@ async function loadModel(renderer, url, newModel, version = newModel ? '3.0' : '
         if(gaitPalette)palette=preserveStaffLowerDuringFade(rig,palette,gaitPalette,staffGait?.weight??1);
       }
       else outgoing=null;
-      wasMovingStaff=directionallyRunning||!!staffGait||!!(castingBase&&player.moving>.045);
+      wasMovingStaff=!!staffGait||!!(castingBase&&player.moving>.045);
       lastPalette=palette;
       const drape=authored?.clothPose;
-      const source=cloth?cloth(drape?.key,drape?.time??0,outgoing?fade:1,drape?.strength??0):p;
+      const source=cloth?cloth(drape?.key,drape?.time??0,outgoing?fade:1,1):p;
       floor = skinMesh(source, n, joints, weights, palette, positions, normals, soleLimit);
+      if(raildo&&embedded==='run')floor=Math.min(floor,bounds.min[1]);
       gl.bindBuffer(gl.ARRAY_BUFFER, mesh.p);
       gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
       gl.bindBuffer(gl.ARRAY_BUFFER, mesh.n);

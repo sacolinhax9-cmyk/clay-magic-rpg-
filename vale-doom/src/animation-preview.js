@@ -1,6 +1,6 @@
 import { clamp, smooth, TAU } from './math.js';
-import { HERO_STAFF_MELEE } from './hero-staff-transfer.js?v=locomocao63-raildo';
-import { ninjaGait } from './ninja-gait-20.js';
+import { HERO_STAFF_MELEE } from './hero-staff-transfer.js?v=locomocao63-raildo4';
+
 import { landingSource, takeoffSource } from './locomotion.js?v=ritmo-original';
 
 export const ACTION_DURATION = Object.freeze({melee:.36,spell:.55,dash:.32,exile:.50,ultimate:.82});
@@ -29,7 +29,7 @@ export function previewFrame(id, elapsed, angle = 0, hero = 'mage') {
     gaitTurn:id==='pivot'?.24*smooth(.49,.57,pivotAge)*(1-smooth(.69,.83,pivotAge)):0,
     pivot:id==='pivot'&&pivotAge>=.52&&pivotAge<.75?{age:pivotAge-.52,x:.16*Math.sin(facing),z:.16*Math.cos(facing),side:-1,sign:1,strength:.65}:null,
     phase:seconds*(run?15.9:walk?13.3:0)+(id==='pivot'?Math.min(.48,pivotAge)*12+Math.max(0,pivotAge-.71)*12:0),
-    ...(walk||run?{importedGaitPhase:seconds*TAU/ninjaGait[run?'run':'walk'].duration}:{}),
+    ...(walk||run?{importedGaitPhase:seconds*TAU/(run?22/30:23/30)}:{}),
     visualCombo,motionRecoil:visualRecoil,
   };
   if(air && t<.10)pose.takeoffFrom=takeoffSource({...pose,y:0,vy:0});

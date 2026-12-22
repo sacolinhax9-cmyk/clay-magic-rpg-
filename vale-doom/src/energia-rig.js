@@ -1,7 +1,7 @@
-import {castPosePacket,energyCastVisual,withCastPose} from './conjuracao.mjs?v=locomocao63-raildo';
+import {castPosePacket,energyCastVisual,withCastPose} from './conjuracao.mjs?v=locomocao63-raildo4';
 import { mat, mul, clamp, smooth } from './math.js';
 import { blank, triCols } from './gl.js';
-import { loadNewHero } from './herois-rig.mjs?v=locomocao63-raildo';
+import { loadNewHero } from './herois-rig.mjs?v=locomocao63-raildo4';
 
 const I=mat(), NEUTRAL_R=[0,0,0,1],ZERO=[0,0,0],ONE=[1,1,1];
 const A=(f)=>new URL('../assets/energia-'+f+'?v=grimorio168',import.meta.url);
@@ -87,15 +87,6 @@ export function makeEnergySampler(meta,bin){
       }
       const idx=jointNames.Hips,v=vals[idx]??={},base=v.translation??nodes[idx].translation;
       v.translation=[base[0],base[1]+.015*Math.abs(Math.cos(phase))*walk,base[2]];
-      const runMix=p.gaitAir ? 0 : smooth(.17,.72,rate)*smooth(.2,.78,walk);
-      const run=clips['Correr laboratório'];
-      if(run&&runMix>0){
-        const cycle=phase/(Math.PI*2), t=(cycle-Math.floor(cycle))*run.duration;
-        for(const ch of run.channels){
-          const n=nodes[ch.node],v=vals[ch.node]??={},q=ch.path==='rotation';
-          v[ch.path]=mixValue(v[ch.path]??n[ch.path]??(q?NEUTRAL_R:ch.path==='scale'?ONE:ZERO),channelAt(ch,t),runMix,q);
-        }
-      }
     }
     const cache=[];
     const world=i=>cache[i]??=(()=>{

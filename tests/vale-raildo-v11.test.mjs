@@ -1,20 +1,35 @@
 import assert from 'node:assert/strict';
-import {advanceRpgGait,sampleRpgGround,sampleRpgJump} from '../vale-doom/src/rpg-motion.mjs?v=locomocao63-raildo';
+import {advanceRpgGait,sampleRpgGround,sampleRpgJump} from '../vale-doom/src/rpg-motion.mjs?v=locomocao63-raildo4';
 import {test} from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {parseGLB} from '../vale-doom/src/glb.js';
-import {createCogumelaClips} from '../vale-doom/src/cogumela-clips.js?v=locomocao63-raildo';
-import {attachLocomotion,locomotionKey,motionTime,mantle} from '../vale-doom/src/raildo-v11.js';
+import {createCogumelaClips} from '../vale-doom/src/cogumela-clips.js?v=locomocao63-raildo4';
+import {locomotionKey,motionTime,mantle} from '../vale-doom/src/raildo-v11.js';
 
 test('Vale: quatro esqueletos com Raildo e repouso Sophia',async t=>{
   t.mock.method(globalThis,'fetch',async url=>new Response(await readFile(url)));
+  const libraries=await Promise.all(['raildo-v11','sophia-idle'].map(name=>
+    parseGLB(new URL('../vale-doom/assets/locomocao/'+name+'.glb',import.meta.url))));
   for(const key of ['mago','maga','nexus','cogumela']){
     const original=key==='cogumela';
     const file=original?'locomocao/cogumela-v11.glb':key+'-3-0-jogavel.glb';
     const raw=await parseGLB(new URL('../vale-doom/assets/'+file,import.meta.url));
     const {gltf,readAccessor}=raw;
     const adapter=createCogumelaClips(gltf,gltf.skins[0],readAccessor);
-    await attachLocomotion(raw,adapter,original);
+    assert.deepEqual(gltf.animations.map(a=>a.name).sort(),['jump','look_around','run','walk']);
+    // Check every rotation key against the approved source, independently of pose selection.
+    for(const source of libraries)for(const clip of source.gltf.animations){
+      const name=({Idle:'look_around',run_loop:'run'})[clip.name]??clip.name;
+      for(const c of clip.channels){
+        if(c.target.path!=='rotation')continue;
+        const bone=source.gltf.nodes[c.target.node].name;
+        const node=gltf.nodes.findIndex(n=>n.name===bone);
+        const track=adapter.clips.get(name).tracks.get(node).rotation;
+        const sampler=clip.samplers[c.sampler];
+        assert.deepEqual(track.values,source.readAccessor(sampler.output).data);
+        assert.deepEqual(track.times,source.readAccessor(sampler.input).data);
+      }
+    }
     for(const [clip,seconds] of Object.entries({look_around:2,walk:23/30,run:22/30,jump:1.4})){
       assert.ok(Math.abs(adapter.clips.get(clip).duration-seconds)<1e-5);
       for(let k=0;k<15;k++){
@@ -33,7 +48,9 @@ test('Vale: quatro esqueletos com Raildo e repouso Sophia',async t=>{
       for(let i=0;i<16;i++){
         const angle=i*Math.PI/8;
         advanceRpgGait(p,key,{dx:.1*Math.sin(angle),dz:.1*Math.cos(angle),dt:.03,sprint:run});
-        assert.ok(sampleRpgGround(adapter,name,p).every(m=>m.every(Number.isFinite)));
+        const expected=adapter.sample(name,p.rpgGait.phase*adapter.clips.get(name).duration);
+        assert.deepEqual(sampleRpgGround(adapter,name,p),expected);
+        assert.ok(expected.every(m=>m.every(Number.isFinite)));
       }
     }
     if(original){

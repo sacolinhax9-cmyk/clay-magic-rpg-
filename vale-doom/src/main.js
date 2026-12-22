@@ -1,26 +1,26 @@
-import {advanceRpgGait} from './rpg-motion.mjs?v=locomocao63-raildo';
+import {advanceRpgGait} from './rpg-motion.mjs?v=locomocao63-raildo4';
 import {loadSlime,drawSlime} from './slime-enemy.mjs?v=1';
-import {cameraMoveVector,runFacing,updateDirectionalRun} from './corrida-direcional.mjs?v=locomocao63-raildo';
-import {beginCastVisual,advanceCastVisual,castPosePacket,withCastPose,energyCastVisual} from './conjuracao.mjs?v=locomocao63-raildo';
+import {cameraMoveVector,runFacing} from './corrida-direcional.mjs?v=locomocao63-raildo4';
+import {beginCastVisual,advanceCastVisual,castPosePacket,withCastPose,energyCastVisual} from './conjuracao.mjs?v=locomocao63-raildo4';
 import {createAbismoFX} from './abismo-fx.mjs?v=116';
 import {paintProfile,mixProfile,paintMaterial} from './vale-paint.mjs?v=paint01';
 import {createDoomCast} from './doom-cast.mjs?v=vale-doom100';
 import {createDoomVisual} from './doom-visual.mjs?v=vale-doom100';
 import {LIFT} from './doom-physics.mjs?v=vale-doom100';
 import {createValeDoomCamera} from './vale-doom-camera.mjs?v=vale100';
-import {loadEnergyRig} from './energia-rig.js?v=locomocao63-raildo';
-import {loadNewHero} from './herois-rig.mjs?v=locomocao63-raildo';
+import {loadEnergyRig} from './energia-rig.js?v=locomocao63-raildo4';
+import {loadNewHero} from './herois-rig.mjs?v=locomocao63-raildo4';
 import {createEnergyKit,createEnergyFX,ENERGY_SKILLS} from './energia-kit.js?v=energia-rastreio-v57';
 import {createIntent,GRACE} from './combat-input.js';
-import {loadWizard} from './mage2.js?v=locomocao63-raildo';
+import {loadWizard} from './mage2.js?v=locomocao63-raildo4';
 import {createInk} from './ink.js?v=paint01';
 import {ambientLayer,valeAtmosphere} from './vale-air.js?v=vale171';
 import { VALE_START, VALE_AREAS } from './vale-layout.js?v=pizza02';
 import { stepValeGround } from './vale-movement.js';
 import {limitCutStroke,screenCut,launchCut,advanceCut,cutSection,propCutWindow,planeNear,CUT_SECONDS,LINE_CUT_COOLDOWN,LINE_CUT_BOSS_DAMAGE} from './ninja-line-cut.js?v=corte58';
-import {applyHeroStaffClip} from './hero-staff-transfer.js?v=locomocao63-raildo';
+import {applyHeroStaffClip} from './hero-staff-transfer.js?v=locomocao63-raildo4';
 import {loadImportedStaff} from './cajado-importado.mjs?v=cast1';
-import {usingDualStaff,staffActionDuration,collectStaffCues} from './bastao-duplo-relogio.mjs?v=locomocao63-raildo';
+import {usingDualStaff,staffActionDuration,collectStaffCues} from './bastao-duplo-relogio.mjs?v=locomocao63-raildo4';
 import {createStaffTaps} from './bastao-toques.mjs';
 import { createFamilyFX } from './family-attacks.js';
 import { createTitanArenaFX } from './titan-arena-fx.js?v=terra08';
@@ -28,7 +28,7 @@ import { createGravityOptics } from './gravity-optics.js?v=abismo116';
 import { createGardenBloom } from './garden-bloom.js?v=abismo116';
 import { createMageMotion } from './mage-motion.js';
 import { createSpellVFX } from './spell-vfx.js?v=abismo116';
-import { takeoffSource, updateGait, updatePivot } from './locomotion.js?v=grimorio170';
+import { takeoffSource, updateGait, updatePivot } from './locomotion.js?v=raildo4';
 import { createNexusEffectModel, createNexus } from './nexus.js?v=abismo116';
 import { createNexusKitFX } from './nexus-kit-vfx.js?v=abismo116';
 import { createOriginalNexus } from './nexus-original.js?v=doom-v62';
@@ -40,15 +40,15 @@ import { ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, FRAGMENT_DEFS } from './world.js
 import { createProgression } from './progression.js?v=grimorio170';
 import { createTraining } from './training.js?v=terra08';
 import { MELEE_CONTACT } from './melee-pose.js';
-import { ACTION_DURATION, recoilAt } from './animation-preview.js?v=locomocao63-raildo';
+import { ACTION_DURATION, recoilAt } from './animation-preview.js?v=locomocao63-raildo4';
 import { createEnemySystem } from './enemies.js?v=slime57';
 import { drawArticulatedEnemy } from './enemy_anim.js?v=abismo116';
 import { createCombatSystem } from './combat.js?v=abismo116';
 import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } from './dark-blades.js?v=fenda-astral-v8';
 import { createUI } from './ui.js?v=book58';
 import { createEnxerto } from './enxerto.js?v=abismo116';
-import { loadCogumela } from './cogumela.js?v=locomocao63-raildo';
-import { createStage, SHRINE } from './stage.js?v=locomocao63-raildo';
+import { loadCogumela } from './cogumela.js?v=locomocao63-raildo4';
+import { createStage, SHRINE } from './stage.js?v=locomocao63-raildo4';
 import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=cogumella3-clipes';
 import { ARENA_XP, REGIONS, getAllKilns, regionAt } from './overworld.js?v=pizza02';
 import { createClimateSystem } from './climate.js?v=pizza02';
@@ -777,7 +777,7 @@ async function boot() {
       $('book-energy-level').hidden=hero!=='energia';
       document.body.toggleAttribute('data-nexus-blocked',hero==='nexus'&&!nexusReady());
       progression.save();
-      action = null;castVisual=null;player.run8=null;
+      action = null;castVisual=null;player.rpgGait=null;
       intent.clear(); nexusCombo.reset();
       sfx.upgrade();
       ui.refreshBook();
@@ -1365,16 +1365,14 @@ async function boot() {
         if (len > 0.08 && (action?.id!=='melee'||action.staffTap) && !(isEnergy&&energyKit.holdsAim)) {
           const target=runFacing(sprint&&!player.gaitAir,len,yaw,Math.atan2(wx,wz));
           const diff=Math.atan2(Math.sin(target-player.rot),Math.cos(target-player.rot));
-          player.rot+=(sprint&&!player.gaitAir&&len>.28?null:pivot?.rotation)??diff*sm;
+          player.rot+=pivot?.rotation??diff*sm;
         }
 
 
         // Gravity & platform landing
         const groundY = world.groundHeight(player.x, player.z, player.y);
         const inAir=stepValeGround(player,groundY,dt,{wasGrounded});
-        updateGait(player,player.x-oldX,player.z-oldZ,dt,inAir,sprint,derived.moveSpeedMult,usingEnergy() ? .8 : undefined);
-        updateDirectionalRun(player,progression.state.character,{dx:player.x-oldX,dz:player.z-oldZ,dt,sprint,inAir,
-          blocked:action?.id==='dash'||!!combat.state.ultimate||(isEnergy&&energyKit.movementLocked)});
+        updateGait(player,player.x-oldX,player.z-oldZ,dt,inAir,sprint,derived.moveSpeedMult);
         advanceRpgGait(player,progression.state.character,{dx:player.x-oldX,dz:player.z-oldZ,dt,sprint,inAir,
           blocked:action?.id==='dash'||!!combat.state.ultimate||(isEnergy&&energyKit.movementLocked)});
 
@@ -1903,7 +1901,7 @@ async function boot() {
         abismo:meteorCue?.scene?.report()??null, nexusFields:nexus.state.fields.map(f=>[f.id,Number(f.t.toFixed(2))]),
         gardenBlooms:blooms.count,gardenCaptures:blooms.groups,
         spellVfxVertices: trails.vertices,
-        directionalRun:player.run8?.weight>0?{a:player.run8.a,b:player.run8.b,mix:player.run8.mix,phase:player.run8.phase,cadence:player.run8.cadence,speed:player.run8.speed,weight:player.run8.weight}:null,
+        directionalRun:player.rpgGait?.key==="run"?{...player.rpgGait}:null,
         gait: player.gaitAir ? 'air' : player.land>0 ? 'landing' : player.moving<.08 ? 'idle' : player.gaitRun>.5 ? 'run' : 'walk',
         phase: player.phase, importedGaitPhase: player.importedGaitPhase, preview: null, nexusLOD:original.lodReady, originalNexus: original.ready&&!mobileNexus, optimizedNexus: original.ready&&mobileNexus, nexusStatus:nativeState, heroModelVersions:{mage:assets.wizard?.version??'anterior',energia:energyRig?.version??null,nexus:nexusNew?.version??(original.ready?'anterior':null)}, density:nexus.state.density,
         character: progression.state.character,

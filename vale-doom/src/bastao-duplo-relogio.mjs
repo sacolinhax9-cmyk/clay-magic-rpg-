@@ -1,4 +1,4 @@
-import {HERO_STAFF_MELEE} from './hero-staff-transfer.js?v=locomocao63-raildo';
+import {HERO_STAFF_MELEE} from './hero-staff-transfer.js?v=locomocao63-raildo4';
 const CASTERS=new Set(['mage','cogumela','nexus']);
 export const usingDualStaff=hero=>CASTERS.has(hero);
 export function staffActionDuration(action,fallback){

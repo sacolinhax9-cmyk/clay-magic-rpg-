@@ -1,13 +1,13 @@
 import { clamp, mix, smooth, TAU } from './math.js';
 
-import { ninjaGait } from './ninja-gait-20.js';
+
 
 const relax = (from, to, rate, dt) => mix(from, to, 1 - Math.exp(-rate * dt));
 const cycleDistance = run => mix(1.54, 2.29, run);
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const UPPER_BLEND = .10;
 
-export function updateGait(player, dx, dz, dt, airborne, running, moveMultiplier = 1, runDuration=ninjaGait.run.duration) {
+export function updateGait(player, dx, dz, dt, airborne, running, moveMultiplier = 1, runDuration=22/30) {
   if (airborne && !player.gaitAir) {
     player.takeoffFrom = takeoffSource(player);
   }
@@ -39,7 +39,7 @@ export function updateGait(player, dx, dz, dt, airborne, running, moveMultiplier
       // The previous distance-driven phase is retained for procedural poses.
       // Imported loops use the authored seconds per cycle, not movement speed.
       const runWeight = smooth(.10,.86,player.gaitRun);
-      const cyclesPerSecond = mix(1/ninjaGait.walk.duration,1/runDuration,runWeight);
+      const cyclesPerSecond = mix(30/23,1/runDuration,runWeight);
       player.importedGaitPhase = ((player.importedGaitPhase ?? 0) + dt * TAU * cyclesPerSecond) % TAU;
     }
   }

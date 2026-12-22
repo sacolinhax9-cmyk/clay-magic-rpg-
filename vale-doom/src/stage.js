@@ -1,7 +1,7 @@
 import {valeHome} from './vale-layout.js?v=pizza02';
-import {applyHeroStaffClip} from './hero-staff-transfer.js?v=locomocao63-raildo';
+import {applyHeroStaffClip} from './hero-staff-transfer.js?v=locomocao63-raildo4';
 import { registerCutGLB } from './glb.js?v=terra12';
-import { previewFrame } from './animation-preview.js?v=locomocao63-raildo';
+import { previewFrame } from './animation-preview.js?v=locomocao63-raildo4';
 import { H } from './world.js?v=abismo116';
 import { blank, branch, crystal, discRing, ellipsoid, vertex } from './gl.js';
 import { color, createRng, identity, look, mat, mul, perspective, TAU } from './math.js';

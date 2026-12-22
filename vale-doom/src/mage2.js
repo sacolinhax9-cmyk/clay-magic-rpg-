@@ -2,7 +2,7 @@ import {decodeRiggedCharacter,createWeightedSkin} from './ninja-hero.js?v=ritmo-
 import {mat,matTRS,mul,smooth,clamp} from './math.js'
 import {blank,branch,crystal,ellipsoid} from './gl.js'
 import {ninjaGait} from './ninja-gait-20.js'
-import {locomotionAt,combineLocomotion,locomotionMatrices,labJointNames} from './hero-staff-transfer.js?v=locomocao63-raildo'
+import {locomotionAt,combineLocomotion,locomotionMatrices,labJointNames} from './hero-staff-transfer.js?v=locomocao63-raildo4'
 
 const ident=mat()
 export function mageFrame(p){

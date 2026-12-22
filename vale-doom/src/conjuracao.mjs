@@ -1,7 +1,7 @@
-import {sampleRpgJump} from './rpg-motion.mjs?v=locomocao63-raildo';
+import {sampleRpgJump} from './rpg-motion.mjs?v=locomocao63-raildo4';
 import {castData} from './conjuracao-data.mjs?v=cast1';
 import {mul,clamp,smooth} from './math.js';
-import {sampleStaffCompatibleLocomotion,selectStaffGaitKey} from './hero-staff-transfer.js?v=locomocao63-raildo';
+import {sampleStaffCompatibleLocomotion,selectStaffGaitKey} from './hero-staff-transfer.js?v=locomocao63-raildo4';
 
 // Visual cues only. Never drive damage, projectiles, targeting, or cooldowns.
 const motion=(clip,release,tail,extra={})=>Object.freeze({clip,release,tail,...extra});

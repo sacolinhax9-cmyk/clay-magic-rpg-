@@ -1,10 +1,8 @@
-import {attachLocomotion} from './raildo-v11.js?v=63';
-import {rpgJumpActive,sampleRpgJump} from './rpg-motion.mjs?v=locomocao63-raildo';
-import {applyDirectionalGait} from './corrida-direcional.mjs?v=locomocao63-raildo';
-import {castBasePalette,composeCastPalette} from './conjuracao.mjs?v=locomocao63-raildo';
-import {createRig,pose,skinMesh} from './cogumela.js?v=locomocao63-raildo';
-import {sampleStaffCompatibleLocomotion,overlayStaffOnAuthoredGait,preserveStaffLowerDuringFade,selectStaffGaitKey} from './hero-staff-transfer.js?v=locomocao63-raildo';
-import {createCogumelaClips} from './cogumela-clips.js?v=locomocao63-raildo';
+import {rpgJumpActive,sampleRpgJump} from './rpg-motion.mjs?v=locomocao63-raildo4';
+import {castBasePalette,composeCastPalette} from './conjuracao.mjs?v=locomocao63-raildo4';
+import {createRig,pose,skinMesh} from './cogumela.js?v=locomocao63-raildo4';
+import {sampleStaffCompatibleLocomotion,overlayStaffOnAuthoredGait,preserveStaffLowerDuringFade,selectStaffGaitKey} from './hero-staff-transfer.js?v=locomocao63-raildo4';
+import {createCogumelaClips} from './cogumela-clips.js?v=locomocao63-raildo4';
 import {parseGLB} from './glb.js';
 import {blank,branch,crystal,ellipsoid} from './gl.js';
 import {mat,matTRS,mul,smooth} from './math.js';
@@ -20,7 +18,7 @@ export function heroRigData({gltf,readAccessor:R}){
  const p=attr('POSITION'),n=attr('NORMAL'),uv=attr('TEXCOORD_0'),j=attr('JOINTS_0'),w=attr('WEIGHTS_0');
  const indices=R(primitive.indices).data,bind=R(skin.inverseBindMatrices).data;
  const rig=createRig(gltf,skin,bind),authored=createCogumelaClips(gltf,skin,R);
- for(const key of ['walk','look_around','run'])if(!authored.clips.has(key))throw Error('Clipe ausente: '+key);
+ for(const key of ['walk','look_around','run','jump'])if(!authored.clips.has(key))throw Error('Clipe ausente: '+key);
  const {min,max}=gltf.accessors[primitive.attributes.POSITION];
  const m=gltf.materials[primitive.material];
  const image=gltf.images[gltf.textures[m.pbrMetallicRoughness.baseColorTexture.index].source];
@@ -28,12 +26,9 @@ export function heroRigData({gltf,readAccessor:R}){
 }
 
 export async function loadNewHero(renderer,hero){
- const {gl,U}=renderer, uri=new URL('../assets/'+filenames[hero]+'-3-0-jogavel.glb?v=locomocao63-raildo',import.meta.url);
+ const {gl,U}=renderer, uri=new URL('../assets/'+filenames[hero]+'-3-0-jogavel.glb?v=locomocao63-raildo4',import.meta.url);
  const raw=await parseGLB(uri), r=heroRigData(raw);
  const {p,n,uv,j,w,indices,rig,authored,image,min,max}=r;
- try {await attachLocomotion(raw,authored);}
- catch(error){console.warn('Usando a locomoção original da v63',error);}
- authored.rpgRig=rig;authored.rpgHero=hero;
  const positions=new Float32Array(p.length),normals=new Float32Array(n.length);
  const scale=heights[hero]/(max[1]-min[1]),mesh=renderer.mesh({p,n,uv,c:new Float32Array(p.length).fill(1)},indices);
  for(const [b,v] of [[mesh.p,p],[mesh.n,n]]){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,v,gl.DYNAMIC_DRAW);}
@@ -58,7 +53,7 @@ export async function loadNewHero(renderer,hero){
    const conjuration=!options.portrait?player.ninja?.conjuration:null;
    const staffGait=staffEligible&&id==='melee'&&player.ninja?.dualStaff?player.ninja.gaitLayer:null;
    const rpgAir=rpgJumpActive(authored,player);
-   const authoredKey=!id?(rpgAir?'RPG Jump Land':!player.gaitAir&&!(player.land>0&&player.landAge<.18)?selectClip(player):null):null;
+   const authoredKey=!id?(rpgAir?'jump':!player.gaitAir&&!(player.land>0&&player.landAge<.18)?selectClip(player):null):null;
    const key=options.portrait?'menu:':'play:';
    const cache=options.portrait?(kit.menu??={palette:null,skinFloor:min[1],state:null,start:0,last:-Infinity,frame:-1,out:null}):kit;
    const state=key+(conjuration?'conjure:'+conjuration.id:(authoredKey??id??'air'));
@@ -73,16 +68,13 @@ export async function loadNewHero(renderer,hero){
      }
      const t=Math.max(0,time-cache.start);
      let palette,gaitPalette=null;
-     const directionallyRunning=!options.portrait&&(player.run8?.weight??0)>0&&!player.gaitAir;
-     const gait8=base=>directionallyRunning?applyDirectionalGait(rig,base,player,hero,authored):base;
-     const castingBase=conjuration?gait8(castBasePalette(authored,player,t)):null;
+     const castingBase=conjuration?castBasePalette(authored,player,t):null;
      if(castingBase){
        gaitPalette=castingBase;
        palette=composeCastPalette(rig,castingBase,conjuration);
      }else if(authoredKey){
        palette=rpgAir?sampleRpgJump(authored,player):sampleStaffCompatibleLocomotion(authored,authoredKey,player,t);
-       if(directionallyRunning){palette=gait8(palette);gaitPalette=palette;}
-       else if(cache.staffRecovery&&(authoredKey==='walk'||authoredKey==='run'))gaitPalette=palette;
+       if(cache.staffRecovery&&(authoredKey==='walk'||authoredKey==='run'))gaitPalette=palette;
      }
      else {
        const rot=pose(rig.bones,player,time,id,progress);
@@ -96,8 +88,8 @@ export async function loadNewHero(renderer,hero){
        }
        // createRig reuses its internal palette; snapshot the array for fades.
        palette=rig.animate(rot).slice();
-       if(staffGait||directionallyRunning){
-         gaitPalette=gait8(sampleStaffCompatibleLocomotion(authored,selectStaffGaitKey(player),player,t));
+       if(staffGait){
+         gaitPalette=sampleStaffCompatibleLocomotion(authored,selectStaffGaitKey(player),player,t);
          palette=overlayStaffOnAuthoredGait(rig,palette,gaitPalette,staffGait?.weight??1);
        }
      }
@@ -107,7 +99,7 @@ export async function loadNewHero(renderer,hero){
        if(gaitPalette)palette=preserveStaffLowerDuringFade(rig,palette,gaitPalette,staffGait?.weight??1);
      }
      else cache.out=null;
-     cache.wasMovingStaff=directionallyRunning||!!staffGait||!!(castingBase&&player.moving>.045);
+     cache.wasMovingStaff=!!staffGait||!!(castingBase&&player.moving>.045);
      cache.palette=palette;
      cache.skinFloor=skinMesh(p,n,j,w,palette,positions,normals,min[1]+(max[1]-min[1])*.13);
      gl.bindBuffer(gl.ARRAY_BUFFER,mesh.p);gl.bufferSubData(gl.ARRAY_BUFFER,0,positions);
@@ -116,7 +108,9 @@ export async function loadNewHero(renderer,hero){
    }
    cache.last=time;
    const aerial=(!rpgAir&&player.gaitAir)?smooth(0,.12,player.gaitAirAge??.12):0;
-   const floor=Number.isFinite(cache.skinFloor)?cache.skinFloor:min[1];
+   const sole=Number.isFinite(cache.skinFloor)?cache.skinFloor:min[1];
+   // Correct penetration but keep both boots off the ground during flight.
+   const floor=authoredKey==='run'?Math.min(sole,min[1]):sole;
    const model=mat(player.x,player.y-(floor+(min[1]-floor)*aerial)*scale,player.z,player.rot,scale);
    const bone=(name)=>{const i=rig.bones[name];return i===undefined||!cache.palette[i]?null:mul(model,mul(cache.palette[i],mat(...rig.pivots[i])));};
    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(U.uTex,0);
