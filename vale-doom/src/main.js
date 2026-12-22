@@ -119,12 +119,12 @@ async function boot() {
     const [assets,slimeRig]=await Promise.all([loadAllAssets(renderer,setStage,{streamBiomes:true}),loadSlime(renderer).catch(error=>{console.warn('Slime indisponível:',error);return null})]);
     assets.slime=slimeRig;
     if(graphicsLost)return;
-    loadImportedStaff(renderer).then(staff=>{if(!graphicsLost)renderer.importedStaff=staff;})
+    await loadImportedStaff(renderer).then(staff=>{if(!graphicsLost)renderer.importedStaff=staff;})
       .catch(error=>console.warn('Cajado importado indisponível:',error));
     let wizardStatus='pending';
     function streamWizard(){
       wizardStatus='loading';
-      loadNewHero(renderer,'mage').then(hero=>{
+      return loadNewHero(renderer,'mage').then(hero=>{
         const draw=(p,time,action,progress,a)=>hero.draw(p,time,action,progress,{...a,portrait:!!p.heroPortrait});
         draw.texture=hero.texture;draw.version=hero.version;
         return draw;
@@ -872,7 +872,7 @@ async function boot() {
     }
     if(usingNexus()){
       document.body.setAttribute('data-nexus-blocked','');
-      tryEmbeddedNexus();
+      await tryEmbeddedNexus();
     }
     function drawNexus(p,t,id,phase,vp,eye){
       if(nexusNew){nexusNew.draw(p,t,id,phase,{portrait:!!p.heroPortrait});gl.bindTexture(gl.TEXTURE_2D,assets.mageTex);return true;}
@@ -1938,10 +1938,8 @@ async function boot() {
         // every large decoder and GPU allocation on the first frame.
         const schedule=task=>setTimeout(task,200);
         schedule(async()=>{
-          if(usingCogumela())await prepareCogumela();
-          else if(usingEnergy())await prepareEnergy();
           if(graphicsLost)return;
-          streamWizard();
+          if(wizardStatus==='pending')streamWizard();
           await world.streamProps().catch(error=>console.warn('Cenário:',error));
           if(graphicsLost)return;
           await assets.streamSecondary().catch(error=>console.warn('Inimigos secundários:',error));
@@ -1954,6 +1952,12 @@ async function boot() {
       requestAnimationFrame(safeFrame);
     }
 
+    // Finish the active skin before the first expensive forest frame.
+    setStage('Preparando personagem e animações…');
+    if(usingCogumela())await prepareCogumela();
+    else if(usingEnergy())await prepareEnergy();
+    else if(!usingNexus())await streamWizard();
+    if(graphicsLost)return;
     requestAnimationFrame(safeFrame);
   } catch (err) {
     const el = $('loading');
