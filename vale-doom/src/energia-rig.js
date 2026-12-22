@@ -1,6 +1,6 @@
 import { mat, mul, clamp, smooth } from './math.js';
 import { blank, triCols } from './gl.js';
-import { loadNewHero } from './herois-rig.mjs?v=trio1';
+import { loadNewHero } from './herois-rig.mjs?v=raildo17';
 
 const I=mat(), NEUTRAL_R=[0,0,0,1],ZERO=[0,0,0],ONE=[1,1,1];
 const A=(f)=>new URL('../assets/energia-'+f+'?v=grimorio168',import.meta.url);

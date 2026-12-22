@@ -85,6 +85,9 @@ export function createCogumelaClips(gltf, skin, readAccessor) {
           t=[t[0]-mix(begin[0],end[0],phase)+bind[0],t[1],
              t[2]-mix(begin[2],end[2],phase)+bind[2]];
         }
+        // The physics controller already moves the root through the air.
+        if(id===hips && name==='jump' && source?.translation)
+          t=[t[0],Math.min(t[1],node.translation[1]),t[2]];
         world[id]=mul(parent<0?identity:world[parent],node.matrix??localMatrix(t,q,scale));
       }
       return skin.joints.map((id,i)=>mul(world[id],inverse[i]));

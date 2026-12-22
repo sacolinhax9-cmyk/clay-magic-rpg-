@@ -1,0 +1,11 @@
+Caminhada, corrida e pulo — Raildo GameArt, Prototype Kit 3D Platformer.
+https://raildogameart.itch.io/prototype-kit-3d-platformer — CC0 1.0.
+Movimentos adaptados no laboratório Clay Magic, Raildo v11.
+
+Repouso (sophia-idle.glb) — GDQuest e colaboradores, Sophia.
+https://github.com/gdquest-demos/godot-4-3d-character-sophia
+CC BY-NC-SA 4.0 — https://creativecommons.org/licenses/by-nc-sa/4.0/
+Uso não comercial. A animação adaptada mantém a mesma licença.
+Alterações: transferência para o esqueleto da Cogumela, braços adaptados ao
+chapéu, extração do repouso e ajuste da posição do quadril por personagem.
+A licença do movimento não inclui os modelos e texturas de Clay Magic.

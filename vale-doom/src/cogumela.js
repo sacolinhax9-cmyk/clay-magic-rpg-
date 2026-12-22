@@ -1,4 +1,5 @@
-import { cogumelaClipFor, createCogumelaClips } from './cogumela-clips.js';
+import {attachLocomotion,locomotionKey,motionTime,mantle} from './raildo-v11.js';
+import { cogumelaClipFor, createCogumelaClips } from './cogumela-clips.js?v=raildo17';
 import { applyCogumelaSteps } from './cogumela-step.js?v=033';
 import { nexusMotion, walkTorso } from './locomotion.js';
 import { meleePose } from './melee-pose.js';
@@ -297,6 +298,9 @@ export function skinMesh(p, n, joints, weights, palette, positions, normals, sol
 
 export async function loadCogumela(renderer) {
   try {
+    return await loadModel(renderer,'./assets/locomocao/cogumela-v11.glb',true,true);
+  } catch(error){console.warn('Cogumela v11 indisponível',error)}
+  try {
     return await loadModel(renderer, './assets/cogumella-3-0-anim.glb', true);
   } catch (error) {
     console.warn('Cogumela 3.0 indisponível; usando o modelo anterior.', error);
@@ -305,7 +309,7 @@ export async function loadCogumela(renderer) {
   }
 }
 
-async function loadModel(renderer, url, newModel) {
+async function loadModel(renderer, url, newModel, v11=false) {
   const { gl, U } = renderer;
   const { gltf, readView, readAccessor } = await parseGLB(url);
   const primitive = gltf.meshes[0].primitives[0];
@@ -316,6 +320,9 @@ async function loadModel(renderer, url, newModel) {
   const skin = gltf.skins[0];
   const rig = createRig(gltf, skin, readAccessor(skin.inverseBindMatrices).data);
   const authored = gltf.animations?.length ? createCogumelaClips(gltf, skin, readAccessor) : null;
+  const raw={gltf,readAccessor,readView};
+  if(v11)await attachLocomotion(raw,authored,true);
+  const cloth=v11?mantle(raw,p):null;
   const bounds = gltf.accessors[primitive.attributes.POSITION];
   const span = bounds.max[1] - bounds.min[1];
   const scale = newModel ? HEIGHT / span : HEIGHT;
@@ -334,8 +341,8 @@ async function loadModel(renderer, url, newModel) {
 
   let state, stateStart=0, lastTime=-Infinity, lastPalette=null, outgoing=null;
   function draw(player, time, action = null, actionProgress = 0, preview = null) {
-    const requested=cogumelaClipFor(player,action,preview);
-    const embedded=authored?.clips.has(requested)?requested:null;
+    const requested=v11?locomotionKey(player,action,preview):cogumelaClipFor(player,action,preview);
+    const embedded=authored?.clips.has(requested==='land'?'jump':requested)?requested:null;
     const nextState=(preview?'preview:'+preview.motion:'play')+':'+(embedded??action??player.ninja?.clip??'procedural');
     if (state!==nextState) {
       outgoing=(time-lastTime<.22)?lastPalette:null;
@@ -350,7 +357,9 @@ async function loadModel(renderer, url, newModel) {
     if (frame !== prevFrame || prevAction !== action || prevPose !== poseMode) {
       const retarget = player.ninja && Object.fromEntries(Object.entries(player.ninja.rotations)
         .filter(([bone])=>rig.bones[bone]!==undefined).map(([bone,m])=>[rig.bones[bone],m]));
-      let palette = embedded ? authored.sample(embedded, preview?.elapsed ?? (time-stateStart)) : rig.animate(retarget || pose(rig.bones, player, time, action, actionProgress));
+      const key=embedded==='land'?'jump':embedded;
+      const seconds=motionTime(player,embedded,time-stateStart,preview);
+      let palette = embedded ? authored.sample(key,seconds) : rig.animate(retarget || pose(rig.bones, player, time, action, actionProgress));
       const mask=(!action||action==='portrait')?1:0;
       const move=smooth(.045,.30,player.moving||0);
       const groundBlend=player.gaitAir ? 1-smooth(0,.10,player.gaitAirAge??.10) :
@@ -359,11 +368,11 @@ async function loadModel(renderer, url, newModel) {
       const pivotAge=player.pivot?.age??1;
       const pivotBlend=1-.76*smooth(0,.04,pivotAge)*(1-smooth(.13,.23,pivotAge));
       if(!newModel&&!retarget&&feet.left&&feet.right)applyCogumelaSteps(palette,rig,feet,mask*move*groundBlend*pivotBlend);
-      const fade=smooth(0,action&&action!=='portrait'?.09:.17,time-stateStart);
+      const fade=smooth(0,embedded==='land'?.045:embedded==='jump'||action&&action!=='portrait'?.09:.17,time-stateStart);
       if (outgoing && fade<1) palette=palette.map((m,i)=>m.map((v,k)=>outgoing[i][k]+(v-outgoing[i][k])*fade));
       else outgoing=null;
       lastPalette=palette;
-      floor = skinMesh(p, n, joints, weights, palette, positions, normals, soleLimit);
+      floor = skinMesh(cloth?cloth(key,seconds,outgoing?fade:1):p, n, joints, weights, palette, positions, normals, soleLimit);
       gl.bindBuffer(gl.ARRAY_BUFFER, mesh.p);
       gl.bufferData(gl.ARRAY_BUFFER, positions, gl.DYNAMIC_DRAW);
       gl.bindBuffer(gl.ARRAY_BUFFER, mesh.n);
@@ -390,5 +399,5 @@ async function loadModel(renderer, url, newModel) {
     draw({ x: 0, y: 0, z: 0, rot: 0, moving: 0, phase: 0, vy: 0 }, time, 'portrait');
   }
 
-  return { draw, drawPortrait, height: HEIGHT, version: newModel ? "3.0" : "anterior" };
+  return { draw, drawPortrait, height: HEIGHT, version: v11 ? "5.0" : newModel ? "3.0" : "anterior" };
 }

@@ -9,4 +9,4 @@
       box.append(retry);
     };
     setTimeout(()=>bootError('A prévia demorou para iniciar. Tente recarregar a página.'),30000);
-    import('./main.js?v=trio-restaurado1').catch(()=>bootError('Não consegui baixar os arquivos do jogo. Tente recarregar a página.'));
+    import('./main.js?v=raildo17').catch(()=>bootError('Não consegui baixar os arquivos do jogo. Tente recarregar a página.'));

@@ -1,5 +1,6 @@
-import {createRig,pose,skinMesh} from './cogumela.js?v=cogumella3-clipes';
-import {createCogumelaClips} from './cogumela-clips.js';
+import {attachLocomotion,locomotionKey,motionTime} from './raildo-v11.js';
+import {createRig,pose,skinMesh} from './cogumela.js?v=raildo17';
+import {createCogumelaClips} from './cogumela-clips.js?v=raildo17';
 import {parseGLB} from './glb.js';
 import {blank,branch,crystal,ellipsoid} from './gl.js';
 import {mat,matTRS,mul,smooth} from './math.js';
@@ -7,7 +8,6 @@ import {mat,matTRS,mul,smooth} from './math.js';
 const filenames={mage:'mago',energia:'maga',nexus:'nexus'};
 const heights={mage:1.72,energia:1.72,nexus:1.62};
 const rests={LeftArm:[0,0,-.24],RightArm:[0,0,.24],LeftForeArm:[-.2,0,0],RightForeArm:[-.2,0,0]};
-const selectClip=(p)=>p.moving>.045?(p.gaitRun>.52||p.ninja?.clip==='run'?'run':'walk'):'look_around';
 
 export function heroRigData({gltf,readAccessor:R}){
  const primitive=gltf.meshes[0].primitives[0], skin=gltf.skins[0];
@@ -23,9 +23,11 @@ export function heroRigData({gltf,readAccessor:R}){
 }
 
 export async function loadNewHero(renderer,hero){
- const {gl,U}=renderer, uri=new URL('../assets/'+filenames[hero]+'-3-0-jogavel.glb?v=trio1',import.meta.url);
+ const {gl,U}=renderer, uri=new URL('../assets/'+filenames[hero]+'-3-0-jogavel.glb?v=raildo17',import.meta.url);
  const raw=await parseGLB(uri), r=heroRigData(raw);
  const {p,n,uv,j,w,indices,rig,authored,image,min,max}=r;
+ try { await attachLocomotion(raw,authored); }
+ catch(error){console.warn("Locomoção v11 indisponível. Usando clipes locais.",error);}
  const positions=new Float32Array(p.length),normals=new Float32Array(n.length);
  const scale=heights[hero]/(max[1]-min[1]),mesh=renderer.mesh({p,n,uv,c:new Float32Array(p.length).fill(1)},indices);
  for(const [b,v] of [[mesh.p,p],[mesh.n,n]]){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,v,gl.DYNAMIC_DRAW);}
@@ -46,7 +48,8 @@ export async function loadNewHero(renderer,hero){
  const staff=hero==='mage'?makeStaff(renderer):null;
  const kit={palette:null,skinFloor:min[1],state:null,start:0,last:-Infinity,frame:-1,out:null};
  function draw(player,time=0,id=null,progress=0,options={}){
-   const authoredKey=!id&&!player.gaitAir&&!(player.land>0&&player.landAge<.18)?selectClip(player):null;
+   const requested=locomotionKey(player,id);
+   const authoredKey=authored.clips.has(requested==="land"?"jump":requested)?requested:null;
    const key=options.portrait?'menu:':'play:';
    const cache=options.portrait?(kit.menu??={palette:null,skinFloor:min[1],state:null,start:0,last:-Infinity,frame:-1,out:null}):kit;
    const state=key+(authoredKey??id??'air');
@@ -60,7 +63,7 @@ export async function loadNewHero(renderer,hero){
      }
      const t=Math.max(0,time-cache.start);
      let palette;
-     if(authoredKey)palette=authored.sample(authoredKey,t);
+     if(authoredKey)palette=authored.sample(authoredKey==='land'?'jump':authoredKey,motionTime(player,authoredKey,t));
      else {
        const rot=pose(rig.bones,player,time,id,progress);
        for(const [name,a] of Object.entries(rests)){const k=rig.bones[name],b=rot[k]??[0,0,0];rot[k]=b.map((v,i)=>v+(a[i]??0));}
@@ -74,7 +77,7 @@ export async function loadNewHero(renderer,hero){
        // createRig reuses its internal palette; snapshot the array for fades.
        palette=rig.animate(rot).slice();
      }
-     const fade=smooth(0,id ? .09 : .16,t);
+     const fade=smooth(0,authoredKey==='land'?.045:id||authoredKey==='jump'?.09:.16,t);
      if(cache.out&&fade<1)palette=palette.map((m,i)=>m.map((v,j)=>cache.out[i][j]+(v-cache.out[i][j])*fade));
      else cache.out=null;
      cache.palette=palette;
