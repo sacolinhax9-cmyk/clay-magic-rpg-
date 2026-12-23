@@ -130,21 +130,23 @@ export async function loadBosqueTrees(renderer,url=new URL('../assets/vale/bosqu
   }
   return {data,indices};
  }
- const stats={records:0,drawn:0,triangles:0,drawCalls:0,batched:0,far:0};
+ const stats={records:0,drawn:0,triangles:0,drawCalls:0,batched:0,far:0,inFrustum:0};
  const identity=mat();
  function draw(points,x,z,view=()=>true,cut,eye=null){
-  stats.records=points.length;stats.drawn=stats.triangles=stats.drawCalls=stats.batched=stats.far=0;
+  stats.records=points.length;stats.drawn=stats.triangles=stats.drawCalls=stats.batched=stats.far=stats.inFrustum=0;
   const candidates=[],groups=new Map();
   for(const q of points){
    if(cut?.split(q.cutId))continue;
    const pose=cut?.gravityPose(q.cutId);if(pose?.stored)continue;
    const px=pose?.x??q.x,pz=pose?.z??q.z,py=pose?.y??q.y;
    const v=variants[q.variant],padding=Math.hypot(v.radius*q.h,q.h*.57)+.50+(pose?q.h:0);
-   // Frustum only. Every intact tree has a persistent far 3D LOD across
-   // the entire 500m island; no player-distance spawn/despawn threshold.
-   if(!view(px,pz,padding,py+q.h*.48))continue;
+   // Track CPU visibility only for diagnostics. Always submit every intact
+   // tree; clip off-screen triangles on the GPU instead of suppressing trees
+   // when the camera moves. All positions and LOD meshes already exist.
+   const inFrame=view(px,pz,padding+3,py+q.h*.48);
+   if(view(px,pz,padding,py+q.h*.48))stats.inFrustum++;
    const d=eye?Math.hypot(px-eye[0],py+q.h*.40-eye[1],pz-eye[2]):Math.hypot(px-x,pz-z);
-   candidates.push({q,v,pose,d});
+   candidates.push({q,v,pose,d,inFrame});
   }
   candidates.sort((a,b)=>a.d-b.d);
   let close=0;
@@ -155,11 +157,14 @@ export async function loadBosqueTrees(renderer,url=new URL('../assets/vale/bosqu
     renderer.gl.activeTexture(renderer.gl.TEXTURE0);renderer.gl.bindTexture(renderer.gl.TEXTURE_2D,v.texture);opts.textured=1;
    }
   }
-  for(const {q,v,pose,d} of candidates){
+  for(const {q,v,pose,d,inFrame} of candidates){
    const prior=q.level;
-   // Hysteresis hides LOD churn at the boundary; no pixel checkerboard
-   // or disappearing tree while the camera moves. All LODs are preloaded.
-   let level=d<(prior===0?18:15)?0:d<(prior<2?54:45)?1:2;
+   // Preserve the textured mid-detail crown much farther away. A large
+   // tree keeps detail until its projected angular size is truly small;
+   // hysteresis avoids sharp switching as the camera turns or walks.
+   const angularRadius=v.radius*q.h/Math.max(1,d);
+   let level=d<(prior===0?18:15)?0:(d<(prior<2?140:120)||angularRadius>(prior<2?.028:.036))?1:2;
+   if(!inFrame)level=2;
    if(level===0&&++close>3)level=1;
    q.lodInitialized=true;q.level=level;q.lodFade=null;
    if(level===2)stats.far++;
@@ -198,3 +203,4 @@ export async function loadBosqueTrees(renderer,url=new URL('../assets/vale/bosqu
  }
  return {variants,place,draw,cutData,stats};
 }
+

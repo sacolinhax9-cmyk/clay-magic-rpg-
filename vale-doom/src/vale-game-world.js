@@ -1,23 +1,23 @@
-import {loadBosqueTrees} from './vale-blender-trees.js?v=vale-vivo2';
+import {loadBosqueTrees} from './vale-blender-trees.js?v=vale-vivo2-fix1';
 import {makeBosqueTreePositions,grassSolidFootprints,isBosqueTreePlacement,isLegacyTree,addTrunkFootprint,newTreeGrassBlocker} from './vale-bosque-positions.mjs?v=vale-vivo1';
 import {loadBosqueGrass,planBosque,loadBosquePlan,isBosqueGrass,gapTuft} from './vale-bosque-capim.mjs?v=vale-vivo2';
 import {excavationDelta,excavationSites} from './abismo-ground.mjs';
 import {craterDelta} from './abismo-world.mjs?v=116';
-import {ARENAS,buildArena} from './boss-arenas.mjs?v=vale-vivo2';
-import {buildClayMeadow} from './clay-meadow.mjs?v=vale-vivo2';
+import {ARENAS,buildArena} from './boss-arenas.mjs?v=vale-vivo2-fix1';
+import {buildClayMeadow} from './clay-meadow.mjs?v=vale-vivo2-fix1';
 import {valeCoast,sectorAt} from './vale-sectors.mjs?v=so-mapa96';
 import {resolveMapPlacements,landmarkObstacles,createMapCollisionIndex,rockHeightSampler,createCanopyShade,restoreVacatedGrass} from './vale-map-physics.mjs?v=vale-vivo2';
-import {makeSnowHut} from './vale-hut.mjs?v=vale-vivo2';
-import {terracotta} from './terracotta.js?v=vale-vivo2';
-import { blank, crystal, discRing, ellipsoid, vertex } from './gl.js?v=vale-vivo2';
-import { createCuttablePillars } from './cuttable-pillars.js?v=vale-vivo2';
+import {makeSnowHut} from './vale-hut.mjs?v=vale-vivo2-fix1';
+import {terracotta} from './terracotta.js?v=vale-vivo2-fix1';
+import { blank, crystal, discRing, ellipsoid, vertex } from './gl.js?v=vale-vivo2-fix1';
+import { createCuttablePillars } from './cuttable-pillars.js?v=vale-vivo2-fix1';
 import { identity, mat } from './math.js';
 import { valeGrade, valePaint, valeReserved, valeRoadDistance, VALE_AREAS, VALE_ROADS, SNOW_TERRACES, VALE_START, VALE_LAKE, TERRAIN_DIVS, valeLakeRadius,valeSetpieceReserved,valeIsForest } from './vale-layout.js?v=capim-tr3';
-import {valeDressing} from './vale-dressing.js?v=vale-vivo2';
-import {makeValeForest} from './vale-forest.js?v=vale-vivo2';
-import {valeScenicSites} from './vale-scenography.js?v=vale-vivo2';
+import {valeDressing} from './vale-dressing.js?v=vale-vivo2-fix1';
+import {makeValeForest} from './vale-forest.js?v=vale-vivo2-fix1';
+import {valeScenicSites} from './vale-scenography.js?v=vale-vivo2-fix1';
 import { placeValeProps } from './vale-placement.js?v=pizza02';
-import { loadImageTexture } from './glb.js?v=vale-vivo2';
+import { loadImageTexture } from './glb.js?v=vale-vivo2-fix1';
 
 // Direct sample of the laboratory map, at its original 500 × 500 size and
 // 90-unit vertical scale. No legacy height, meadow, paths or biome palette.

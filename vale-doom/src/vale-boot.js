@@ -8,4 +8,4 @@ const bootError=message=>{
 const warning=setTimeout(()=>{
  const el=box();if(el&&!el.dataset.failed){const p=document.createElement('p');p.textContent='Ainda carregando. Aguarde; não recarregue enquanto estiver avançando.';el.append(p);}
 },45000);
-import('./main.js?v=vale-vivo2').catch(()=>bootError('Não consegui baixar os arquivos do jogo. Tente recarregar a página.'));
+import('./main.js?v=vale-vivo2-fix1').catch(()=>bootError('Não consegui baixar os arquivos do jogo. Tente recarregar a página.'));

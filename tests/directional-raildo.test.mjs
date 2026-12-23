@@ -8,16 +8,17 @@ import {directionData} from '../vale-doom/src/raildo-directions-data.mjs';
 import {cameraMoveVector,cameraForwardFacing,classifyDirectionalRun,runFacing} from '../vale-doom/src/corrida-direcional.mjs';
 import {directionPose,advanceRpgGait,sampleRpgGround} from '../vale-doom/src/rpg-motion.mjs';
 const mp=(m,p)=>[0,1,2].map(i=>m[i]*p[0]+m[4+i]*p[1]+m[8+i]*p[2]+m[12+i]);
-test('camera-forward torso, W/S/back and A/D side tracks from four orbit angles',()=>{
+test('original forward/back running and A/D side tracks from four orbit angles',()=>{
  for(let yaw of [0,.5,1.5,3,4.1,6.2]){
   const face=cameraForwardFacing(yaw);
-  assert.equal(runFacing(true,1,yaw,99),face);
+  assert.equal(runFacing(true,1,yaw,99),99);
   assert.equal(runFacing(false,1,yaw,99),99);
   for(const [x,z,n]of [[0,1,'forward'],[0,-1,'back'],[-1,0,'left'],[1,0,'right']]){
    const v=cameraMoveVector(x,z,yaw);
    assert.equal(classifyDirectionalRun(v.x,v.z,face),n);
    const p={gaitRun:1};const state=advanceRpgGait(p,'mage',{dx:v.x*.15,dz:v.z*.15,facingYaw:face,dt:.04,sprint:true});
-   assert.equal(state.direction,n);assert.ok(state.phase>0&&state.phase<1);
+   assert.equal(state.direction,['left','right'].includes(n)?n:null);assert.ok(state.phase>0&&state.phase<1);
+   if(n==='forward'||n==='back')assert.ok(Math.abs(state.phase-.15/(6.2*22/30))<1e-12);
   }
  }
 });
@@ -45,6 +46,7 @@ test('all sixteen Blender bakes lock toe support, match all native skin joints a
     if(old[side])plant=Math.max(plant,Math.hypot(...planted.map((a,i)=>a-old[side][i])));else old[side]=planted;
    }
    const m=sampleRpgGround(clips,'run',{rpgGait:{hero:h,direction:d,phase:.23}});
+   if(d==='forward'||d==='back')assert.deepEqual(m,clips.sample('run',.23*clips.clips.get('run').duration));
    assert.ok(m.every(m=>m.every(Number.isFinite)));
    const a=new Float32Array(p0.length),b=new Float32Array(n0.length);
    assert.ok(Number.isFinite(skinMesh(p0,n0,j0,w0,m,a,b,.13)));assert.ok(a.every(Number.isFinite));

@@ -23,13 +23,13 @@ test('All 286 enlarged trees stay in world and submit real LOD meshes from arbit
  assert.equal(world.treeStats.far,286);assert.equal(world.treeStats.triangles,286*340);
  console.log('all horizon trees triangles',world.treeStats.triangles,'batch draws',batches);
 });
-test('Actual world render from far projection clips only off-screen spheres, not distant trees',()=>{
+test('Actual world submits every intact tree even from far projections',()=>{
  const eye=[0,170,-510],vp=mul(perspective(Math.PI/2,1.65,.15,820),look(eye,[0,0,0]));
  let expected=0;
  const visible=cameraSphereVisibility(vp);
  for(const t of trees)if(visible(t[0],t[1],Math.hypot(t.canopyRadius,(t.hitTop-t.hitBottom)*.57)+.5,t.hitBottom+(t.hitTop-t.hitBottom)*.48))expected++;
  submitted=batches=0;world.overworld.draw(200,200,null,0,{vp,eye});
- assert.ok(expected>=270);assert.equal(world.treeStats.drawn,expected);
+ assert.ok(expected>=270);assert.equal(world.treeStats.inFrustum,expected);assert.equal(world.treeStats.drawn,286);
  assert.equal(visible(0,-650,1,170),false);assert.equal(visible(0,0,10,0),true);assert.equal(visible(0,600,1,0),false);
  console.log('distant projection submitted',world.treeStats.drawn,'LOD batch draws',batches);
 });

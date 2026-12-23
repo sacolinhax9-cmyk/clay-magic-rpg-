@@ -1,6 +1,6 @@
-import {loadTripoEnemy} from './enemy-tripo-skin.mjs?v=vale-vivo2';
+import {loadTripoEnemy} from './enemy-tripo-skin.mjs?v=vale-vivo2-fix1';
 import {enemyV4Profiles} from './enemy-v4-profiles.mjs';
-import {sculptedRig} from './boss-clay.js?v=vale-vivo2';
+import {sculptedRig} from './boss-clay.js?v=vale-vivo2-fix1';
 /**
  * Lightweight binary glTF 2.0 (.glb) & RGB565 texture loader for WebGL1.
  * Supports both single-mesh GLBs (loadGLB) and multi-node articulated rigs

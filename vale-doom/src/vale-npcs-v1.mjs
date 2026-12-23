@@ -1,7 +1,7 @@
 import {matTRS} from './math.js';
 import {VALE_AREAS, VALE_START, valeGrade, valeReserved, valeSetpieceReserved, valeRegionId} from './vale-layout.js';
 import {sectorAt, valeCoast} from './vale-sectors.mjs';
-import {slimeSpawns} from './slime-enemy.mjs?v=vale-vivo2';
+import {slimeSpawns} from './slime-enemy.mjs?v=vale-vivo2-fix1';
 
 export const CONTRACT_SAVE='valeContracts1';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);

@@ -1,4 +1,4 @@
-import { blank, vertex } from './gl.js?v=vale-vivo2';
+import { blank, vertex } from './gl.js?v=vale-vivo2-fix1';
 import { color, cross, identity, mat, matTRS, mul, norm, sub } from './math.js';
 
 const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);

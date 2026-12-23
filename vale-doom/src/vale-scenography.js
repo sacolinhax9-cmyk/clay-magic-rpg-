@@ -1,5 +1,5 @@
-import { crystal,ellipsoid,vertex } from './gl.js?v=vale-vivo2';
-import { branch } from './scenery.js?v=vale-vivo2';
+import { crystal,ellipsoid,vertex } from './gl.js?v=vale-vivo2-fix1';
+import { branch } from './scenery.js?v=vale-vivo2-fix1';
 import { VALE_AREAS,valeRoadDistance,valeReserved } from './vale-layout.js?v=pizza02';
 
 const COLORS={

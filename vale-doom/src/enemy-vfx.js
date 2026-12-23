@@ -1,5 +1,5 @@
 import { TAU } from './math.js';
-import { getAllShelters } from './overworld.js?v=vale-vivo2';
+import { getAllShelters } from './overworld.js?v=vale-vivo2-fix1';
 
 /**
  * Rich 3D Elemental Aura & Sanctuary VFX renderer (WebGL1, additive + alpha-blended).

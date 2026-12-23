@@ -7,8 +7,8 @@ import {
   getAllTrails,
   getOuterBiomes,
   regionAt,
-} from './overworld.js?v=vale-vivo2';
-import { ALTAR_POS, PORTAL_POS } from './world.js?v=vale-vivo2';
+} from './overworld.js?v=vale-vivo2-fix1';
+import { ALTAR_POS, PORTAL_POS } from './world.js?v=vale-vivo2-fix1';
 
 const fmt = new Intl.NumberFormat('pt-BR');
 

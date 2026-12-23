@@ -1,6 +1,6 @@
 import { PI, TAU, clamp, color, mat, mix, smooth } from './math.js';
-import { blank, branch, ellipsoid, tri } from './gl.js?v=vale-vivo2';
-import { H } from './world.js?v=vale-vivo2';
+import { blank, branch, ellipsoid, tri } from './gl.js?v=vale-vivo2-fix1';
+import { H } from './world.js?v=vale-vivo2-fix1';
 import { sfx } from './audio.js';
 
 const FX_POOL_SIZE = 48;

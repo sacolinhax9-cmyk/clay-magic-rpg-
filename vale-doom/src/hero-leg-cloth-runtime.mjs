@@ -73,5 +73,7 @@ export function applyBakedLegCloth(cloth,authored,player,positions,normals,weigh
  const cycle=authored.clips.get(key)?.duration;
  if(!cycle||!Number.isFinite(sample.time))return;
  const gait=player.rpgGait;
+ // Never change the original forward/back run's approved mesh silhouette.
+ if(key==='run'&&!['left','right'].includes(gait?.direction))return;
  cloth(positions,normals,key,sample.time/cycle,gait?.direction,gait?.fromDirection,Math.min(1,(gait?.directionAge??.09)/.09),weight);
 }

@@ -1,4 +1,4 @@
-import {blank,tri} from './gl.js?v=vale-vivo2';
+import {blank,tri} from './gl.js?v=vale-vivo2-fix1';
 import {color,identity} from './math.js';
 
 export const SNOW_HUT={x:2,z:24,rotation:-.93};

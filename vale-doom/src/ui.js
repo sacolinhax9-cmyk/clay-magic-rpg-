@@ -1,12 +1,12 @@
 import { PLAYER_STATS } from './player-xp.js?v=034';
 import { projectToScreen } from './math.js';
-import { LINE_CUT_PRICE, DARK_BLADES_PRICE } from './progression.js?v=vale-vivo2';
-import { FRAGMENT_DEFS, H } from './world.js?v=vale-vivo2';
-import { getElderDialogue, getQuestStatus } from './story.js?v=vale-vivo2';
-import { createActionBar, HEROES, KEY_MAP } from './characters.js?v=vale-vivo2';
-import { CUSTOM_SKILLS } from './dark-blades.js?v=vale-vivo2';
+import { LINE_CUT_PRICE, DARK_BLADES_PRICE } from './progression.js?v=vale-vivo2-fix1';
+import { FRAGMENT_DEFS, H } from './world.js?v=vale-vivo2-fix1';
+import { getElderDialogue, getQuestStatus } from './story.js?v=vale-vivo2-fix1';
+import { createActionBar, HEROES, KEY_MAP } from './characters.js?v=vale-vivo2-fix1';
+import { CUSTOM_SKILLS } from './dark-blades.js?v=vale-vivo2-fix1';
 import { sfx } from './audio.js';
-import { questBearing, selectQuestTarget } from './quest-navigation.js?v=vale-vivo2';
+import { questBearing, selectQuestTarget } from './quest-navigation.js?v=vale-vivo2-fix1';
 
 export function altarDashCooldown(hero, stats) {
   const base = HEROES[hero].skills.dash.cooldown;

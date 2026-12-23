@@ -1,4 +1,4 @@
-import {blank,branch,crystal,ellipsoid} from './gl.js?v=vale-vivo2';
+import {blank,branch,crystal,ellipsoid} from './gl.js?v=vale-vivo2-fix1';
 import {ENCOUNTER_THEMES,signatureFor} from './encounter-signatures.js?v=vale-vivo2';
 
 // The reference rigs stay intact. Hand-sculpted accents are clipped to an

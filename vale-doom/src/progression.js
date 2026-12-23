@@ -1,5 +1,5 @@
 import { allocatePlayerStat, createPlayerXP, grantPlayerXP, playerStatBonuses, playerXPSummary } from './player-xp.js?v=034';
-import { FRAGMENT_DEFS } from './world.js?v=vale-vivo2';
+import { FRAGMENT_DEFS } from './world.js?v=vale-vivo2-fix1';
 
 const SAVE_KEY = 'clay_magic_vale_pintado_lab_v1';
 

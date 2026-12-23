@@ -1,6 +1,6 @@
 // Arena boss only. Story Golem stays on its original behavior.
-import { H } from './world.js?v=vale-vivo2';
-import { REGIONS } from './overworld.js?v=vale-vivo2';
+import { H } from './world.js?v=vale-vivo2-fix1';
+import { REGIONS } from './overworld.js?v=vale-vivo2-fix1';
 import { mix } from './math.js';
 import { sfx } from './audio.js';
 import {cue,idleCue,canDamage} from './combat-cadence.mjs?v=vale-vivo2';

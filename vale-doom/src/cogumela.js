@@ -1,14 +1,14 @@
 import {heroEvading,sampleHeroEvade} from './vale-dodge-pose.mjs?v=vale-vivo2';
-import {createBakedLegCloth,applyBakedLegCloth} from './hero-leg-cloth-runtime.mjs?v=vale-vivo2';
+import {createBakedLegCloth,applyBakedLegCloth} from './hero-leg-cloth-runtime.mjs?v=vale-vivo2-fix1';
 import {mantle} from './raildo-v11.js?v=63-run4';
-import {rpgJumpActive,sampleRpgJump} from './rpg-motion.mjs?v=vale-vivo2';
-import {castBasePalette,composeCastPalette} from './conjuracao.mjs?v=vale-vivo2';
-import {sampleStaffCompatibleLocomotion,overlayStaffOnAuthoredGait,preserveStaffLowerDuringFade,selectStaffGaitKey} from './hero-staff-transfer.js?v=vale-vivo2';
+import {rpgJumpActive,sampleRpgJump} from './rpg-motion.mjs?v=vale-vivo2-fix1';
+import {castBasePalette,composeCastPalette} from './conjuracao.mjs?v=vale-vivo2-fix1';
+import {sampleStaffCompatibleLocomotion,overlayStaffOnAuthoredGait,preserveStaffLowerDuringFade,selectStaffGaitKey} from './hero-staff-transfer.js?v=vale-vivo2-fix1';
 import { cogumelaClipFor, createCogumelaClips } from './cogumela-clips.js?v=vale-vivo2';
 import { applyCogumelaSteps } from './cogumela-step.js?v=033';
 import { nexusMotion, walkTorso } from './locomotion.js';
 import { meleePose } from './melee-pose.js';
-import { parseGLB } from './glb.js?v=vale-vivo2';
+import { parseGLB } from './glb.js?v=vale-vivo2-fix1';
 import { clamp, identity, mat, mul, smooth } from './math.js';
 
 const HEIGHT = 1.7;

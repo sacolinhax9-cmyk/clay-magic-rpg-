@@ -258,7 +258,8 @@ varying mediump vec2 vUV;
 uniform sampler2D uTex, uValeClay, uValeCrown;
 uniform float uValeSurface, uValeCrownOn, uValeAlpha;
 uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha, uJelly, uFinish, uHeroToon;
-uniform vec3 uEye, uTint, uFogColor,uHaze;
+uniform highp vec3 uEye;
+uniform vec3 uTint, uFogColor,uHaze;
 uniform float uDoomNight;
 uniform highp vec4 uAbismoGround;
 uniform highp vec3 uAbismoScars[24];
@@ -344,12 +345,14 @@ void main() {
   }
 
   const vec3 sunDirection=vec3(-.52,.79,.34);
-  float distanceToEye=distance(uEye,vW);
+  highp vec3 eyeDelta=uEye-vW;
+  highp float distanceToEye=length(eyeDelta);
+  highp vec3 eyeDir=eyeDelta/max(distanceToEye,.0001);
   float sunDot=dot(n,sunDirection);
   float diffuse=smoothstep(-.06,.80,sunDot);
   float fill=.09*max(dot(n,normalize(vec3(.6,.4,-.5))),0.);
   float skyLift=smoothstep(-.65,.85,n.y);
-  float rim=pow(1.-max(dot(n,normalize(uEye-vW)),0.),4.);
+  float rim=pow(1.-max(dot(n,eyeDir),0.),4.);
   // Soft hemispherical bounce and warm directional highlights, never a
   // high-frequency pseudo-random film grain. Preserve the source textures.
   float amb=mix(.48,.45,uTextured)+.105*skyLift;
@@ -383,7 +386,7 @@ void main() {
     col=base*(diffuseTone+leafBounce)*treeLight+base*.055*rim;
   }
   if (uJelly > .5) {
-    vec3 V=normalize(uEye-vW);
+    vec3 V=eyeDir;
     vec3 h=normalize(V+normalize(vec3(-.55,1.,.45)));
     float shine=pow(max(dot(n,h),0.),48.);
     float broad=pow(max(dot(n,h),0.),11.);
@@ -410,7 +413,7 @@ void main() {
     float stepLight=.46+.325*penumbra+.377*bright;
     vec3 cel=dye*stepLight*mix(vec3(.86,.79,1.16),vec3(1.05,1.01,.96),penumbra);
     cel+=vec3(.064,.042,.088)*(1.-smoothstep(.0,.33,sun));
-    float facing=abs(dot(n,normalize(uEye-vW)));
+    float facing=abs(dot(n,eyeDir));
     // Soft reflected sky light, separate from the optional narrow ink silhouette.
     float fresnel=(1.-facing)*(1.-facing);
     float bounce=fresnel*fresnel*smoothstep(-.52,.38,n.y)*(.42+.58*penumbra);
@@ -462,15 +465,15 @@ void main() {
   // Aerial perspective creates depth, but must not erase the real far
   // trees or flatten the terrain into a solid wall of painted haze.
   float isTree=step(.5,uBosqueTree);
-  float hazeTerrain=.09*smoothstep(35.,100.,distanceToEye)+.55*smoothstep(105.,690.,distanceToEye);
-  float hazeTree=.055*smoothstep(55.,140.,distanceToEye)+.32*smoothstep(155.,760.,distanceToEye);
+  float hazeTerrain=.08*smoothstep(65.,145.,distanceToEye)+.38*smoothstep(150.,690.,distanceToEye);
+  float hazeTree=.025*smoothstep(85.,180.,distanceToEye)+.095*smoothstep(170.,760.,distanceToEye);
   float aerial=mix(hazeTerrain,hazeTree,isTree)*(1.-min(.6,uGlow));
   vec3 air=uInk.x>.5?mix(uHaze,uFogColor,.38):uFogColor;
   col=mix(col,air,aerial);
   float cutEdge = step(.5, dot(uClayCut.xyz,uClayCut.xyz)) * (1. - smoothstep(0.,.065,float(cutDistance)));
   col = mix(col, mix(vec3(.65,.30,.16),vec3(1.,.88,.56),smoothstep(.12,.9,uSceneryCut.z)), sceneryRim*.92);
   if(uBosqueTree>.5){
-    float facing=abs(dot(n,normalize(uEye-vW)));
+    float facing=abs(dot(n,eyeDir));
     float contour=(1.-smoothstep(.035,.18,facing))*(1.-smoothstep(20.,85.,distanceToEye));
     // A thin stable cartoon silhouette, not dithered individual speckles.
     col=mix(col,vec3(.075,.095,.058),contour*.59);
@@ -858,3 +861,4 @@ export function discRing(b, innerR, outerR, hex, seg = 32) {
     tri(b, p1, p3, p4, c, [0, 1, 0], [0, 1, 0], [0, 1, 0]);
   }
 }
+

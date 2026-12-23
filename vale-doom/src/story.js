@@ -1,4 +1,4 @@
-import { FRAGMENT_DEFS } from './world.js?v=vale-vivo2';
+import { FRAGMENT_DEFS } from './world.js?v=vale-vivo2-fix1';
 
 /**
  * 3-Act Narrative & Quest Tracker led by the Ancião Moldado.

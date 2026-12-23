@@ -7,7 +7,7 @@ export function cameraForwardFacing(orbitYaw){
  return Math.atan2(-Math.sin(orbitYaw),-Math.cos(orbitYaw));
 }
 export function runFacing(sprint,amount,orbitYaw,desiredYaw){
- return sprint&&amount>.08?cameraForwardFacing(orbitYaw):desiredYaw;
+ return desiredYaw; // Non-lateral movement preserves the original actor-facing behavior.
 }
 export function classifyDirectionalRun(dx,dz,facing,last){
  const c=Math.cos(facing),s=Math.sin(facing);

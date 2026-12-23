@@ -1,13 +1,13 @@
 import {heroEvading,sampleHeroEvade} from './vale-dodge-pose.mjs?v=vale-vivo2';
-import {createBakedLegCloth,applyBakedLegCloth} from './hero-leg-cloth-runtime.mjs?v=vale-vivo2';
+import {createBakedLegCloth,applyBakedLegCloth} from './hero-leg-cloth-runtime.mjs?v=vale-vivo2-fix1';
 import {patchMageCape,createClothRun} from './hero-cloth-fix.mjs?v=roupas1';
-import {rpgJumpActive,sampleRpgJump} from './rpg-motion.mjs?v=vale-vivo2';
-import {castBasePalette,composeCastPalette} from './conjuracao.mjs?v=vale-vivo2';
-import {createRig,pose,skinMesh} from './cogumela.js?v=vale-vivo2';
-import {sampleStaffCompatibleLocomotion,overlayStaffOnAuthoredGait,preserveStaffLowerDuringFade,selectStaffGaitKey} from './hero-staff-transfer.js?v=vale-vivo2';
+import {rpgJumpActive,sampleRpgJump} from './rpg-motion.mjs?v=vale-vivo2-fix1';
+import {castBasePalette,composeCastPalette} from './conjuracao.mjs?v=vale-vivo2-fix1';
+import {createRig,pose,skinMesh} from './cogumela.js?v=vale-vivo2-fix1';
+import {sampleStaffCompatibleLocomotion,overlayStaffOnAuthoredGait,preserveStaffLowerDuringFade,selectStaffGaitKey} from './hero-staff-transfer.js?v=vale-vivo2-fix1';
 import {createCogumelaClips} from './cogumela-clips.js?v=vale-vivo2';
-import {parseGLB} from './glb.js?v=vale-vivo2';
-import {blank,branch,crystal,ellipsoid} from './gl.js?v=vale-vivo2';
+import {parseGLB} from './glb.js?v=vale-vivo2-fix1';
+import {blank,branch,crystal,ellipsoid} from './gl.js?v=vale-vivo2-fix1';
 import {mat,matTRS,mul,smooth} from './math.js';
 
 const filenames={mage:'mago',energia:'maga',nexus:'nexus'};

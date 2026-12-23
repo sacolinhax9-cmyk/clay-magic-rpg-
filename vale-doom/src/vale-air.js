@@ -1,4 +1,4 @@
-import {blank,ellipsoid,tri} from './gl.js?v=vale-vivo2';
+import {blank,ellipsoid,tri} from './gl.js?v=vale-vivo2-fix1';
 import {mat,color} from './math.js';
 
 const palette={

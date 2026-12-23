@@ -1,8 +1,8 @@
 import {choreographEnemy} from './enemy-choreography.mjs?v=vale-vivo2';
-import {drawTripoEnemy} from './enemy-tripo-skin.mjs?v=vale-vivo2';
-import {clayDetailFor} from './enemy-clay-detail.js?v=vale-vivo2';
+import {drawTripoEnemy} from './enemy-tripo-skin.mjs?v=vale-vivo2-fix1';
+import {clayDetailFor} from './enemy-clay-detail.js?v=vale-vivo2-fix1';
 import { clamp, matTRS, mul, smooth, mix } from './math.js';
-import { H } from './world.js?v=vale-vivo2';
+import { H } from './world.js?v=vale-vivo2-fix1';
 
 /**
  * Articulated clay animation. Keep clay accents, but blend structural weight continuously.

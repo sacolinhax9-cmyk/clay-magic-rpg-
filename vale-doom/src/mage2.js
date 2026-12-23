@@ -1,8 +1,8 @@
 import {decodeRiggedCharacter,createWeightedSkin} from './ninja-hero.js?v=ritmo-original'
 import {mat,matTRS,mul,smooth,clamp} from './math.js'
-import {blank,branch,crystal,ellipsoid} from './gl.js?v=vale-vivo2'
+import {blank,branch,crystal,ellipsoid} from './gl.js?v=vale-vivo2-fix1'
 import {ninjaGait} from './ninja-gait-20.js'
-import {locomotionAt,combineLocomotion,locomotionMatrices,labJointNames} from './hero-staff-transfer.js?v=vale-vivo2'
+import {locomotionAt,combineLocomotion,locomotionMatrices,labJointNames} from './hero-staff-transfer.js?v=vale-vivo2-fix1'
 
 const ident=mat()
 export function mageFrame(p){

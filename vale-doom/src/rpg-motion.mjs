@@ -1,7 +1,6 @@
-// Raildo supplies upper-body rhythm. Each directional run's lower-body
-// tracks are separate constrained pose bakes on the four native rigs.
+// Preserve the player's approved Raildo run; only left/right use side bakes.
 import {motionTime} from './raildo-v11.js?v=63-run4';
-import {classifyDirectionalRun} from './corrida-direcional.mjs?v=vale-vivo2';
+import {classifyDirectionalRun} from './corrida-direcional.mjs?v=vale-vivo2-fix1';
 import {directionData} from './raildo-directions-data.mjs?v=vale-vivo2';
 const stride={walk:3.45*23/30,run:6.2*22/30};
 const heights={mago:1.72,maga:1.72,nexus:1.62,cogumela:1.70};
@@ -11,9 +10,9 @@ export function advanceRpgGait(p,hero,{dx,dz,dt,inAir,blocked=false,sprint,facin
  if(inAir||blocked||dt<=0){state.direction=null;return state;}
  const key=p.gaitRun>.52?'run':'walk',distance=Math.hypot(dx,dz);
  let rig=alias[hero];
- const directional=!!(key==='run'&&sprint&&Number.isFinite(facingYaw)&&rig);
- if(directional&&distance>1e-6){
-  const direction=classifyDirectionalRun(dx,dz,facingYaw,state.direction);
+ const direction=key==='run'&&sprint&&Number.isFinite(facingYaw)&&rig&&distance>1e-6?classifyDirectionalRun(dx,dz,facingYaw,state.direction):null;
+ const directional=direction==='left'||direction==='right';
+ if(directional){
   if(direction!==state.direction){
    state.fromDirection=state.direction;state.direction=direction;state.directionAge=0;
   }
@@ -64,7 +63,7 @@ export function sampleRpgGround(authored,key,p,time=0){
  const seconds=p.rpgGait?p.rpgGait.phase*authored.clips.get(key).duration:p.rpgPreviewElapsed??time;
  authored.clothPose={key,time:seconds};
  const base=authored.sample(key,seconds);
- return key==='run'&&p.rpgGait?.direction?directionPose(authored,base,p.rpgGait):base;
+ return key==='run'&&['left','right'].includes(p.rpgGait?.direction)?directionPose(authored,base,p.rpgGait):base;
 }
 export function rpgJumpActive(authored,p){
  return authored?.clips.has('jump')&&(p.gaitAir||(p.land>0&&p.landAge<.24));

@@ -1,5 +1,5 @@
 import {VALE_AREAS,VALE_ROADS,valeRegionId} from './vale-layout.js?v=clareira98';
-import {blank,tri,ellipsoid} from './gl.js?v=vale-vivo2';
+import {blank,tri,ellipsoid} from './gl.js?v=vale-vivo2-fix1';
 import {color} from './math.js';
 
 const TAU=Math.PI*2, rad=(a,b)=>Math.atan2(b,a);

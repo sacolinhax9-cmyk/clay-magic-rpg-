@@ -1,4 +1,4 @@
-import { blank, crystal, ellipsoid } from './gl.js?v=vale-vivo2';
+import { blank, crystal, ellipsoid } from './gl.js?v=vale-vivo2-fix1';
 import { mat, TAU } from './math.js';
 
 import { ENCOUNTER_THEMES, signatureFor } from './encounter-signatures.js?v=vale-vivo2';

@@ -1,13 +1,13 @@
 import {valeHome} from './vale-layout.js?v=pizza02';
-import { createCuttablePillars } from './cuttable-pillars.js?v=vale-vivo2';
-import { createBushes } from './bushes.js?v=vale-vivo2';
-import { branch, ellipsoid } from './scenery.js?v=vale-vivo2';
+import { createCuttablePillars } from './cuttable-pillars.js?v=vale-vivo2-fix1';
+import { createBushes } from './bushes.js?v=vale-vivo2-fix1';
+import { branch, ellipsoid } from './scenery.js?v=vale-vivo2-fix1';
 import { PI, TAU, clamp, color, createRng, mix } from './math.js';
-import { blank, crystal, discRing, ellipsoid as sphere, triCols, vertex } from './gl.js?v=vale-vivo2';
+import { blank, crystal, discRing, ellipsoid as sphere, triCols, vertex } from './gl.js?v=vale-vivo2-fix1';
 
 import { makeValeHeight } from './vale-terrain.js';
-import { valeGround, VALE_WORLD_LIMIT } from './vale-game-world.js?v=vale-vivo2';
-import { createOverworld, EXPLORE_LIMIT, getAllShelters, getOuterBiomes, outerHeight, outerTrail } from './overworld.js?v=vale-vivo2';
+import { valeGround, VALE_WORLD_LIMIT } from './vale-game-world.js?v=vale-vivo2-fix1';
+import { createOverworld, EXPLORE_LIMIT, getAllShelters, getOuterBiomes, outerHeight, outerTrail } from './overworld.js?v=vale-vivo2-fix1';
 
 export const isValeMap = typeof location !== 'undefined';
 export const WORLD_LIMIT = isValeMap ? VALE_WORLD_LIMIT : EXPLORE_LIMIT;
