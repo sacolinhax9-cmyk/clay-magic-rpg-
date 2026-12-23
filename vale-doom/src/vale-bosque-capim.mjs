@@ -13,7 +13,7 @@ export function* field(i0=-963,j0=-56,i1=57,j1=964,stride=1){
   const rank=rand(i,j,3),straw=gold(x,z)+.37*(rand(i,j,4)-.5)>.57;
   const path=min(1,valeRoadDistance(x,z)*.43);
   yield {x,z,y:valeGrade(x,z)-.032,rank,straw,radius:.36,
-   height:(.44+.19*rank+.045*sin(.8*x+.7*z))*(.37+.63*path),yaw:rand(i,j,5)*6.283185};
+   height:.92*(.44+.19*rank+.045*sin(.8*x+.7*z))*(.37+.63*path),yaw:rand(i,j,5)*6.283185};
  }
 }
 export function projectionPlanes(m){
@@ -26,7 +26,7 @@ function inCamera(g,planes){
  return !planes.some(([i,j,k,d])=>i*(i>0?x:a)+j*(j>0?y:b)+k*(k>0?z:c)+d<0);
 }
 function access(bin,d,id){
- const a=d.accessors[id],v=d.bufferViews[a.bufferView],W={SCALAR:1,VEC3:3,VEC4:4}[a.type],Type={5126:Float32Array,5123:Uint16Array,5125:Uint32Array}[a.componentType];
+ const a=d.accessors[id],v=d.bufferViews[a.bufferView],W={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type],Type={5126:Float32Array,5123:Uint16Array,5125:Uint32Array}[a.componentType];
  if(!W||!Type||(v.byteStride&&v.byteStride!==W*Type.BYTES_PER_ELEMENT))throw Error('Formato inesperado de tufo');
  return new Type(bin,(v.byteOffset||0)+(a.byteOffset||0),a.count*W);
 }
@@ -35,7 +35,9 @@ export function clayTuft(array){
  const j=new DataView(array).getUint32(12,true);
  const d=JSON.parse(new TextDecoder().decode(new Uint8Array(array,20,j))),bin=array.slice(28+j);
  const mesh=d.meshes[0].primitives[0],a=mesh.attributes;
- return {p:access(bin,d,a.POSITION),n:access(bin,d,a.NORMAL),
+ const image=d.images[0],view=d.bufferViews[image.bufferView];
+ const grain=new Blob([new Uint8Array(bin,view.byteOffset||0,view.byteLength)],{type:image.mimeType});
+ return {grain,uv:access(bin,d,a.TEXCOORD_0),p:access(bin,d,a.POSITION),n:access(bin,d,a.NORMAL),
   c:Float32Array.from(access(bin,d,a.COLOR_0),v=>v/65535),size:4,i:access(bin,d,mesh.indices)};
 }
 // Folded fans keep the five tips in the middle distance, three at the horizon.
@@ -60,11 +62,14 @@ function fan(level){
    }
   }
  }
- return {p:new Float32Array(p),n:new Float32Array(n),c:new Float32Array(c),i:new Uint16Array(i),size:3};
+ const uv=[];
+ for(let k=0;k<p.length;k+=3)uv.push(2.2*p[k]-.64*p[k+2],1-2.2*p[k+1]+.45*p[k+2]);
+ return {uv:new Float32Array(uv),p:new Float32Array(p),n:new Float32Array(n),c:new Float32Array(c),i:new Uint16Array(i),size:3};
 }
 export const CAPIM_VS=`
 precision highp float;
 attribute vec3 p,n;
+attribute vec2 uv;
 attribute vec4 c;
 attribute vec4 root,pose,tint;
 uniform mat4 vp;
@@ -74,9 +79,12 @@ uniform float tempo;
 uniform vec4 foot,trail;
 varying mediump vec3 pigment,normal;
 varying highp vec3 world;
+varying mediump vec4 grainUV;
 varying mediump float tuftKey;
 void main(){
 
+ // Keep a larger grain pattern anchored to the field as blades become subpixel.
+ grainUV=vec4(uv,(root.xz+p.xy*.3)*.014);
  vec3 raw=vec3(p.x*root.w,p.y*pose.z,p.z*root.w);
  float f=clamp(p.y,0.,1.);
  float weight=f*f*f*(f*(f*6.-15.)+10.);
@@ -107,9 +115,11 @@ export const CAPIM_FS=`
 precision mediump float;
 varying mediump vec3 pigment,normal;
 varying highp vec3 world;
+varying mediump vec4 grainUV;
 varying mediump float tuftKey;
 uniform highp vec3 eye;
 uniform vec3 fog;
+uniform sampler2D grain;
 uniform float night,lodMix;
 uniform vec3 scars[12];
 uniform int scarCount;
@@ -125,6 +135,9 @@ void main(){
  float bounce=.115*smoothstep(-.4,.9,n.y);
  vec3 c=pigment*mix(vec3(.90,.98,1.05),vec3(1.04,1.015,.88),facing)*(light+bounce);
  float d=distance(world,eye),haze=.08*smoothstep(42.,112.,d)+.32*smoothstep(110.,215.,d);
+ float fine=texture2D(grain,grainUV.xy).r;
+ float broad=texture2D(grain,grainUV.zw).r;
+ c*=clamp(1.+1.35*(mix(fine,broad,smoothstep(3.,28.,d))-.90),.68,1.14);
  c=mix(c,fog,haze);
  c=mix(c,c*vec3(.64,.29,.42)+vec3(.075,.009,.025),night);
  gl_FragColor=vec4(c,1.);
@@ -135,19 +148,28 @@ export async function loadBosqueGrass(renderer){
  const r=await fetch(new URL('../assets/vale/grama-clay.glb',import.meta.url),{signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw Error('Grama Clay indisponível');
  const datasets=[fan(0),fan(1),fan(2),clayTuft(await r.arrayBuffer())];
+ const texture=gl.createTexture();
+ const bitmap=await createImageBitmap(datasets[3].grain);
+ const prior=gl.getParameter(gl.TEXTURE_BINDING_2D);
+ try{
+  gl.bindTexture(gl.TEXTURE_2D,texture);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+ }finally{bitmap.close();gl.bindTexture(gl.TEXTURE_2D,prior);}
  const prog=gl.createProgram();
  function shader(type,body){const o=gl.createShader(type);gl.shaderSource(o,body);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o;}
  const vs=shader(gl.VERTEX_SHADER,CAPIM_VS),fs=shader(gl.FRAGMENT_SHADER,CAPIM_FS);
  gl.attachShader(prog,vs);gl.attachShader(prog,fs);gl.linkProgram(prog);
  if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
  gl.deleteShader(vs);gl.deleteShader(fs);
- const L=Object.fromEntries(['foot','trail','vp','eye','fog','tempo','scars[0]','scarCount','night','lodMix'].map(k=>[k,gl.getUniformLocation(prog,k)])),
- A=Object.fromEntries(['p','n','c','root','pose','tint'].map(k=>[k,gl.getAttribLocation(prog,k)]));
+ const L=Object.fromEntries(['grain','foot','trail','vp','eye','fog','tempo','scars[0]','scarCount','night','lodMix'].map(k=>[k,gl.getUniformLocation(prog,k)])),
+ A=Object.fromEntries(['uv','p','n','c','root','pose','tint'].map(k=>[k,gl.getAttribLocation(prog,k)]));
  const buf=(arr,type=gl.ARRAY_BUFFER)=>{const b=gl.createBuffer();gl.bindBuffer(type,b);gl.bufferData(type,arr,gl.STATIC_DRAW);return b;};
  // pow(color*tint,.455) == pow(color,.455)*pow(tint,.455); do it once, off the GPU hot path.
  const gamma=x=>Math.pow(max(0,x),.455);
  const color=m=>m.c.map((v,i)=>m.size===4&&i%4===3?v:gamma(v));
- const meshes=datasets.map(m=>({p:buf(m.p),n:buf(m.n),c:buf(color(m)),i:buf(m.i,gl.ELEMENT_ARRAY_BUFFER),count:m.i.length,size:m.size}));
+ const meshes=datasets.map(m=>({uv:buf(m.uv),p:buf(m.p),n:buf(m.n),c:buf(color(m)),i:buf(m.i,gl.ELEMENT_ARRAY_BUFFER),count:m.i.length,size:m.size}));
  function* buildSteps(plan){
    // A permanent, low-density layer covers the entire map. Replace each
    // patch with its full field when close, disposing old GPU buffers.
@@ -212,7 +234,9 @@ export async function loadBosqueGrass(renderer){
     const planes=projectionPlanes(vp);
     const canSee=g=>inCamera(g,planes);
 
-    gl.useProgram(prog);gl.uniformMatrix4fv(L.vp,false,vp);gl.uniform3fv(L.eye,eye);gl.uniform3fv(L.fog,fog);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,texture);
+    gl.useProgram(prog);gl.uniform1i(L.grain,0);gl.uniformMatrix4fv(L.vp,false,vp);gl.uniform3fv(L.eye,eye);gl.uniform3fv(L.fog,fog);
     const x=walker?.x??1000,z=walker?.z??1000;
     const dt=time-(last?.time??time);
     if(!last||dt<=0||dt>.35||hypot(x-last.x,z-last.z)>3){tx=x;tz=z;}
@@ -230,7 +254,7 @@ export async function loadBosqueGrass(renderer){
     function renderTile(cell,g,level,mix=0){
       const m=meshes[level],off=cell.offset??0;
       gl.uniform1f(L.lodMix,mix);
-      attr('p',m.p,3);attr('n',m.n,3);attr('c',m.c,m.size);attr('root',g.buffer,4,48,off);attr('pose',g.buffer,4,48,off+16);attr('tint',g.buffer,4,48,off+32);
+      attr('uv',m.uv,2);attr('p',m.p,3);attr('n',m.n,3);attr('c',m.c,m.size);attr('root',g.buffer,4,48,off);attr('pose',g.buffer,4,48,off+16);attr('tint',g.buffer,4,48,off+32);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.i);inst.drawElementsInstancedANGLE(gl.TRIANGLES,m.count,gl.UNSIGNED_SHORT,0,cell.count);
       stats.drawCalls++;stats.triangles+=m.count/3*cell.count;
     }

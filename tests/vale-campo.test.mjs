@@ -11,9 +11,16 @@ test('Grama Clay • malha do laboratório, raiz no solo e campo visível a 400 
  assert.equal(meadow(-156,133),false);
  assert.equal(meadow(120,110),false);
  t.mock.method(globalThis,'fetch',async()=>new Response(bytes));
- let instances=0;
+ assert.equal(m.uv.length,m.p.length/3*2);
+ assert.equal(m.grain.type,'image/png');
+ assert.ok(m.grain.size>100000);
+ globalThis.createImageBitmap=async blob=>({close(){}});
+ t.after(()=>delete globalThis.createImageBitmap);
+ let instances=0,bound=null;
+ const texture={};
  const gl=new Proxy({
-  getExtension:()=>({vertexAttribDivisorANGLE(){},drawElementsInstancedANGLE(mode,n,type,offset,count){instances+=count;}}),
+  createTexture:()=>texture,bindTexture:(_,value)=>{bound=value;},
+  getExtension:()=>({vertexAttribDivisorANGLE(){},drawElementsInstancedANGLE(mode,n,type,offset,count){assert.equal(bound,texture);instances+=count;}}),
   getShaderParameter:()=>true,getProgramParameter:()=>true
  },{get:(o,k)=>o[k]??(()=>{})});
  const factory=await loadBosqueGrass({gl});
