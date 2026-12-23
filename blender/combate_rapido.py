@@ -20,6 +20,23 @@ beats={
  'eruption':(.78,.31,.03),'lunge':(.71,.24,.028),'cast':(.68,.22,.02),
  'titan-sweep':(.77,.32,.017),'titan-fissure':(.8,.26,.021),
  'titan-boulder':(.71,.22,.012),'titan-charge':(.67,.28,.019)}
+# Timing study: Higgsfield Fighting library 92/93/105 (loaded changes
+# of lead), 125/127 (charged holds), 128 (wide shoulder arc). Keep the
+# original Clay poses, exact impact keys and 17 samples per combat phase.
+def lead_in(src,move,t,delay):
+ # Reach guard early, hold the silhouette, then use several samples for
+ # the arc. The old source covers most of a sweep in a single interval.
+ start={'titan-sweep':.61,'titan-charge':.68,'slam':.69,
+        'eruption':.71,'volley':.72,'cast':.73,'family':.72,'lunge':.695}[move]
+ start+=delay*.68
+ load=.42 if move in ('slam','eruption','cast','volley','family') else .53
+ if t<=start:
+  index=np.interp(t,[0,load,start],[0,10.4,13])
+  return np.interp(index,np.arange(17),src)
+ f=(t-start)/(1-start)
+ f=f*f*(3-2*f)
+ return src[13]+(src[16]-src[13])*f
+
 for index,(name,model) in enumerate(data.items()):
  bpy.ops.object.armature_add(enter_editmode=True,location=(index%5*2,index//5*2,0))
  obj=bpy.context.object;obj.name=name;arm=obj.data
@@ -46,21 +63,29 @@ for index,(name,model) in enumerate(data.items()):
      frames=[0,5,12,16,19,24,32,40,44,47,50,55,60,64]
      vals=np.interp(frames,[0,12,19,32,47,50,55,64],[0,14,19,32,47,51,54,64])
      values=np.interp(vals,np.arange(65),samples)
-     if prop==2:values+=np.array([0,0,1,.6,0,0,0,0,0,1,-.38,.17,0,0])*(-.044 if channel==1 else .022)
+     if prop==2:values+=np.array([0,0,1,.48,0,0,0,0,0,1,-.46,.1,0,0])*(-.044 if channel==1 else .022)
+     for k in (19,47):
+      values[frames.index(k)]=1 if prop==2 else 0
     else:
      apex,recoil,weight=beats[move]
      frames=[];values=[]
      delay=.045 if g.startswith(('head','forearm','extra','wing')) else -.024 if g=='torso' else 0
-     if name=='titan':delay=0
+     socket=move in ('titan-boulder','titan-fissure')
+     if socket:delay=0
      for phase in range(3):
       src=samples[17*phase:17*phase+17]
-      for k in [0,2,4,6,8,10,12,13,14,15,16]:
+      for k in (range(17) if phase==0 and not socket else [0,2,4,6,8,10,12,13,14,15,16]):
        t=k/16
        warp=[-.19,.17,-.12][phase]-delay
        if phase==0:warp+=.69-apex
        if phase==1:warp+=.23-recoil
        u=t+warp*math.sin(math.pi*t)
        value=np.interp(16*u,np.arange(17),src)
+       if phase==0 and not socket:
+        value=lead_in(src,move,t,delay)
+       if phase==2 and move in ('slam','titan-sweep','eruption'):
+        # Settle into the impact before pushing upright.
+        value=np.interp(16*t*t*(2-t),np.arange(17),src)
        if g=='torso' and prop==1 and channel==0:
         value+=weight*[-1,1,-.36][phase]*math.sin(math.pi*t)**2
        if g.startswith(('arm','forearm','wing','extra')) and prop==1 and name!='titan':

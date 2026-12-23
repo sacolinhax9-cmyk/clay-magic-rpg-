@@ -1,4 +1,4 @@
-import {choreographEnemy} from './enemy-choreography.mjs?v=duelo1';
+import {choreographEnemy} from './enemy-choreography.mjs?v=duelo2';
 import {drawTripoEnemy} from './enemy-tripo-skin.mjs?v=vale-vivo3';
 import {clayDetailFor} from './enemy-clay-detail.js?v=vale-vivo2-fix1';
 import { clamp, matTRS, mul, smooth, mix } from './math.js';

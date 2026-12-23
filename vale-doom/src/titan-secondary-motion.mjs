@@ -1,4 +1,4 @@
-import {sampleBlenderTitan} from './blender-combat-runtime.mjs?v=duelo1';
+import {sampleBlenderTitan} from './blender-combat-runtime.mjs?v=duelo2';
 const cap=x=>Math.max(0,Math.min(1,Number(x)||0));
 const sm=(a,b,x)=>{let t=cap((x-a)/(b-a));return t*t*(3-2*t);};
 // Keep the hand trajectory and exact existing attack/ground contacts. Only

@@ -1,4 +1,4 @@
-import {slimeChoreography} from './slime-choreography.mjs?v=duelo1';
+import {slimeChoreography} from './slime-choreography.mjs?v=duelo2';
 import {loadSlimeVisual,drawSlimeVisual} from './slime-tripo-visual.mjs?v=vale-vivo3';
 import {parseGLB} from './glb.js?v=vale-vivo3';
 import {mat,mul} from './math.js';

@@ -5,8 +5,8 @@ import {clamp,matTRS,mix,mul,smooth} from './math.js';
 import {H} from './world.js?v=vale-vivo3';
 import {splitTitanSurface} from './titan-seams.js?v=032';
 import {TITAN_HEIGHT,titanFingerRig,titanFingerWeights,titanGrip,titanSkillPose} from './titan-fingers.js?v=036';
-import {titanSecondaryPose} from './titan-secondary-motion.mjs?v=duelo1';
-import {computeEnemyPoses} from './enemy_anim.js?v=duelo1';
+import {titanSecondaryPose} from './titan-secondary-motion.mjs?v=duelo2';
+import {computeEnemyPoses} from './enemy_anim.js?v=duelo2';
 
 // Bind coordinates are measured on the Titã, not on the interchangeable Golem pieces.
 export const titanRig = [

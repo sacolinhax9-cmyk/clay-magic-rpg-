@@ -1,4 +1,4 @@
-import {cadenceFor,combatKey,cue,idleCue,canDamage,cap,resetCombatCadence} from './combat-cadence.mjs?v=duelo1';
+import {faceWarning,cadenceFor,combatKey,cue,idleCue,canDamage,cap,resetCombatCadence} from './combat-cadence.mjs?v=duelo2';
 import {signatureFor,ENCOUNTER_THEMES} from './encounter-signatures.js?v=vale-vivo2';
 const TAU=2*Math.PI;
 const len=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -59,8 +59,8 @@ function startMove(e,p,ctx){
  const recover=chained?.30:cfg.recover+.14+(move==='slam'?.10:0);
  const m=b.move={kind:move,wind,active,burstGap,
   recover:recover,
-  angle,x:e.x,z:e.z,radius,t:0,events:[],hit:false};
- b.phase='windup';b.timer=0;e.aiState='windup';e.rot=angle;e.moving=0;e.familyRecovery=0;
+  turnFrom:e.rot??angle,angle,x:e.x,z:e.z,radius,t:0,events:[],hit:false};
+ b.phase='windup';b.timer=0;e.aiState='windup';e.rot=m.turnFrom;e.moving=0;e.familyRecovery=0;
  e.attackCD=wind+m.active+m.recover+.10;
  if(move==='eruption'){
   // Freeze the snapshots before revealing danger. No moving tracking circles.
@@ -134,6 +134,7 @@ export function advanceBossCombat(e,p,dt,ctx){
  const end=activeEnd+m.recover;
  const phase=m.t<m.wind?'windup':m.t<activeEnd?'active':'recovery';
  const progress=phase==='windup'?m.t/m.wind:phase==='active'?(m.t-m.wind)/m.active:(m.t-activeEnd)/m.recover;
+ e.rot=faceWarning(m.turnFrom,m.angle,phase==='windup'?progress:1);
  b.phase=phase;
  e.aiState=phase==='windup'?'windup':phase==='active'?'lunge':'chase';
  cue(e,m.kind,phase,progress,b.step,b.queue.length);

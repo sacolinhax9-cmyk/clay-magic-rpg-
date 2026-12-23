@@ -2,7 +2,7 @@
 // Keep native AI clock and collision. Decode one clip at first use, sample
 // normalized phases; linear interpolation of densely baked Bézier samples.
 import {BLENDER_COMBAT_DATA} from './blender-combat-data.mjs?v=vale-vivo2';
-import {BLENDER_MOTION_V3} from './blender-motion-v3-data.mjs?v=duelo1';
+import {BLENDER_MOTION_V3} from './blender-motion-v3-data.mjs?v=duelo2';
 const N=17,SCALE=4096,DEFAULT={dx:0,dy:0,dz:0,rx:0,ry:0,rz:0,sx:1,sy:1,sz:1};
 const props=Object.keys(DEFAULT), cache=new Map();
 const sat=x=>Math.max(0,Math.min(1,Number(x)||0));
@@ -36,10 +36,31 @@ function mirror(q){
  }return swapped;
 }
 const blend=(a,b,t)=>Object.fromEntries([...new Set([...Object.keys(a),...Object.keys(b)])].map(k=>[k,Object.fromEntries(props.map(n=>[n,(a[k]?.[n]??DEFAULT[n])*(1-t)+(b[k]?.[n]??DEFAULT[n])*t]))]));
+// Carry weight into the next strike instead of going through the idle pose.
+// Use a common stance per rig so e.g. slam -> volley joins at the same pose.
+// Legs stay on the live gait while a melee attacker closes the last gap.
+function loadedGuard(key,clips,lead,idle){
+ const move=clips.slam?'slam':clips.lunge?'lunge':'cast';
+ let pose=row(key,move,'windup',.42);
+ if(!pose)return idle;
+ if(lead%2)pose=mirror(pose);
+ const out={...idle};
+ for(const [part,v] of Object.entries(pose)){
+  if(/^(leg|shin|foot)/.test(part))continue;
+  const a=idle[part]??DEFAULT,amount=part==='head'?.42:.69;
+  out[part]=Object.fromEntries(props.map(n=>[n,a[n]+amount*(v[n]-a[n])]));
+ }
+ return out;
+}
 export function sampleBlenderCombat(key,clock,e,idle){
  let move=canonical(String(clock.move||''));const meta=BLENDER_MOTION_V3[key]??BLENDER_COMBAT_DATA[key];
  const clips=meta?.attack??meta?.clips;
- if(!meta||clock.phase==='idle'||key==='titan'||key==='slime')return null;
+ if(!meta||key==='titan'||key==='slime')return null;
+ if(clock.phase==='idle'){
+  if(!e.mobComboPending||!e.mobComboTTL||e.stun>0||e.dying||e.allyTime>0||
+     e.gravityHeld||e.doomHeld||e.darkBladePin)return null;
+  return blend(idle,loadedGuard(key,clips,clock.combo+1,idle),sm(0,.22,e.mobComboTTL));
+ }
  if(!clips[move])move=clips.cast?'cast':clips.lunge?'lunge':clips.slam?'slam':null;
  if(!move)return null;
  let q=row(key,move,clock.phase,clock.p);if(!q)return null;
@@ -50,6 +71,15 @@ export function sampleBlenderCombat(key,clock,e,idle){
  if(clock.phase==='windup')weight=sm(0,.20,clock.p);
  else if(clock.phase==='recovery')weight=1-sm(.70,1,clock.p);
  q=blend(idle,q,weight);
+ const chain=!!e.bossCombat||move==='lunge'||move==='cast';
+ if(chain&&clock.phase==='windup'&&clock.combo>0&&clock.p<.44){
+  const guard=loadedGuard(key,clips,clock.combo,idle);
+  const held=e.bossCombat?1:sm(0,.22,e.guardRemaining??1);
+  q=blend(q,guard,held*(1-sm(.06,.44,clock.p)));
+ }else if(chain&&clock.phase==='recovery'&&
+    (e.mobComboPending>0||e.bossCombat&&clock.combo+1<e.comboLength)){
+  q=blend(q,loadedGuard(key,clips,clock.combo+1,idle),sm(.22,.98,clock.p));
+ }
  // Synchronize secondary ornament/palm recoil to the actual family marks.
  // Damage remains strictly in the AI's event handler.
  if(move==='family'&&clock.phase==='active'&&e.familyCast?.marks?.length){

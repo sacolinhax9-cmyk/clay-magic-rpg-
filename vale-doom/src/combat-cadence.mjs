@@ -41,6 +41,9 @@ export function startMobCadence(e,move){
  if(!follow)e.mobAttackCount=(e.mobAttackCount||0)+1;
  const third=(e.rusher||e.zone?.tier==='outer'&&e.hp<=e.maxHp*.5)&&e.mobAttackCount%2===0;
  const length=follow?e.comboLength:cfg.length===1?1:third?3:2;
+ // Keep the guard continuous even if a moving target re-enters reach
+ // in the last fraction of a second before the combo expires.
+ e.guardRemaining=follow?e.mobComboTTL:0;
  const step=follow?e.comboStep+1:0;
  if(!follow)e.mobComboPending=length-1;
  else e.mobComboPending=Math.max(0,e.mobComboPending-1);
@@ -58,7 +61,7 @@ export function finishMobCadence(e,move){
  cue(e,move,'recovery',0);
 }
 export function resetCombatCadence(e){
- e.mobComboPending=0;e.mobComboTTL=0;e.windupDuration=0;e.recoveryDuration=0;
+ e.mobComboPending=0;e.mobComboTTL=0;e.guardRemaining=0;e.windupDuration=0;e.recoveryDuration=0;
  idleCue(e);
 }
 export function nearbyThreat(o,p){
@@ -88,4 +91,12 @@ export function castSpec(e){
  if(k==='brasa')return {speed:6.6,spread:.23};
  if(k==='sombra')return {speed:6.7,spread:.22};
  return {speed:outer?6.5:5.6,spread:.24};
+}
+
+// A dodge can change the next heading, never the active hit path.
+// Ease across the shortest arc and finish turning before the release.
+export function faceWarning(from,to,progress){
+ const delta=Math.atan2(Math.sin(to-from),Math.cos(to-from));
+ const t=cap(progress/.47);
+ return from+delta*t*t*(3-2*t);
 }
