@@ -1,3 +1,4 @@
+import {BIOME_ACTIONS} from './biome-actions.mjs?v=duelo4';
 // The clip data is evaluated Blender F-curves, not procedural pose scaling.
 // Keep native AI clock and collision. Decode one clip at first use, sample
 // normalized phases; linear interpolation of densely baked Bézier samples.
@@ -10,7 +11,7 @@ const sm=(a,b,x)=>{const t=sat((x-a)/(b-a));return t*t*(3-2*t);};
 function decoded(key,move,kind='attack'){
  const k=key+':'+kind+':'+move;
  if(cache.has(k))return cache.get(k);
- const text=BLENDER_MOTION_V3[key]?.[kind]?.[move]??(kind==='attack'?BLENDER_COMBAT_DATA[key]?.clips[move]:null);if(!text)return null;
+ const text=(kind==='attack'?BIOME_ACTIONS[key]?.[move]:null)??BLENDER_MOTION_V3[key]?.[kind]?.[move]??(kind==='attack'?BLENDER_COMBAT_DATA[key]?.clips[move]:null);if(!text)return null;
  const bytes=Uint8Array.from(atob(text),x=>x.charCodeAt(0)),view=new DataView(bytes.buffer);
  const a=Float32Array.from({length:bytes.length/2},(_,i)=>view.getInt16(i*2,true)/SCALE);
  cache.set(k,a);return a;
@@ -61,7 +62,7 @@ export function sampleBlenderCombat(key,clock,e,idle){
      e.gravityHeld||e.doomHeld||e.darkBladePin)return null;
   return blend(idle,loadedGuard(key,clips,clock.combo+1,idle),sm(0,.22,e.mobComboTTL));
  }
- if(!clips[move])move=clips.cast?'cast':clips.lunge?'lunge':clips.slam?'slam':null;
+ if(!clips[move]&&!BIOME_ACTIONS[key]?.[move])move=clips.cast?'cast':clips.lunge?'lunge':clips.slam?'slam':null;
  if(!move)return null;
  let q=row(key,move,clock.phase,clock.p);if(!q)return null;
  if(clock.combo%2===1)q=mirror(q);
@@ -88,7 +89,7 @@ export function sampleBlenderCombat(key,clock,e,idle){
   if(q.extra){q.extra.sx*=1+.05*v;q.extra.sy*=1+.06*v;q.extra.sz*=1+.05*v;}
   if(q.hand_L2){q.hand_L2.dz+=.028*v;q.hand_R2.dz+=.028*v;}
  }
- q.fromBlender=true;q.fromV3=!!BLENDER_MOTION_V3[key]?.attack[move];
+ q.fromBlender=true;q.biomeAction=!!BIOME_ACTIONS[key]?.[move];q.fromV3=q.biomeAction||!!BLENDER_MOTION_V3[key]?.attack[move];
  return q;
 }
 export function sampleBlenderTitan(e){

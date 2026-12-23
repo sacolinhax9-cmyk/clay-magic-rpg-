@@ -1,3 +1,5 @@
+import {DUELS} from './biome-duels.mjs?v=duelo4';
+import {createDuelFX} from './biome-duel-fx.mjs?v=duelo4';
 import {QUALITY_PRESETS,qualityMode} from './vale-quality.mjs?v=vale-vivo2';
 import {createTargetLock} from './vale-target-lock.mjs?v=vale-vivo2';
 import {makeValeNpcs} from './vale-npcs-v1.mjs?v=vale-vivo3';
@@ -46,11 +48,11 @@ import { createProgression } from './progression.js?v=vale-vivo3';
 import { createTraining } from './training.js?v=terra08';
 import { MELEE_CONTACT } from './melee-pose.js';
 import { ACTION_DURATION, recoilAt } from './animation-preview.js?v=vale-vivo2-fix1';
-import { createEnemySystem } from './enemies.js?v=duelo3';
-import { drawArticulatedEnemy } from './enemy_anim.js?v=duelo3';
+import { createEnemySystem } from './enemies.js?v=duelo4';
+import { drawArticulatedEnemy } from './enemy_anim.js?v=duelo4';
 import { createCombatSystem } from './combat.js?v=vale-vivo3';
 import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } from './dark-blades.js?v=vale-vivo3';
-import { createUI } from './ui.js?v=vale-vivo3';
+import { createUI } from './ui.js?v=duelo4';
 import { createEnxerto } from './enxerto.js?v=vale-vivo3';
 import { loadCogumela } from './cogumela.js?v=vale-vivo3';
 import { createStage, SHRINE } from './stage.js?v=vale-vivo3';
@@ -76,6 +78,8 @@ if(liteMode){
   const sub=document.querySelector('.hud-left .sub');if(sub)sub.textContent='V1 – OTIMIZADA · SEM GRAMAS';
   const title=document.querySelector('#loading h1');if(title)title.textContent='Clay Magic — V1 Otimizada';
 }
+const duelKey=previewParams.get('chefe');
+const duelArea=Object.hasOwn(DUELS,duelKey)?VALE_AREAS[DUELS[duelKey].zone]:null;
 const desertPreview=previewParams.get('campo')==='deserto';
 const ruinsPreview=previewParams.get('campo')==='ruinas';
 const arenaPreview = !ruinsPreview&&previewParams.get('arena')==='1'&&!previewParams.has('explorar');
@@ -126,8 +130,8 @@ async function boot() {
     const ambient=ambientLayer(renderer,H,$('vale-vfx'),$('hud-vale-vfx'));
 
     setStage('Montando o Vale de Argila…');
-    const startX = desertPreview ? VALE_AREAS.desert.x : ruinsPreview ? REGIONS.ruins.x - 1.35 : arenaPreview ? REGIONS.arena.x : VALE_START.x;
-    const startZ = desertPreview ? VALE_AREAS.desert.z+9 : ruinsPreview ? REGIONS.ruins.z + 4 : arenaPreview ? REGIONS.arena.z + 4.12 : VALE_START.z;
+    const startX = duelArea?duelArea.x:desertPreview ? VALE_AREAS.desert.x : ruinsPreview ? REGIONS.ruins.x - 1.35 : arenaPreview ? REGIONS.arena.x : VALE_START.x;
+    const startZ = duelArea?duelArea.z+5.4:desertPreview ? VALE_AREAS.desert.z+9 : ruinsPreview ? REGIONS.ruins.z + 4 : arenaPreview ? REGIONS.arena.z + 4.12 : VALE_START.z;
     const world = await loadValeWorld(renderer,setStage,{stream:true,startX,startZ,noGrass:liteMode});
     if(graphicsLost)return;
     world.fragments=FRAGMENT_DEFS.map(f=>({...f,y:H(f.x,f.z)}));
@@ -346,6 +350,8 @@ async function boot() {
     const comicMode=()=>fxButton.getAttribute('aria-pressed')==='true' ? renderer.artMode : 0;
     const optics=createGravityOptics(renderer,mobileFx);
     const blooms=createGardenBloom(renderer,world,mobileFx);
+    if(duelArea)await assets.ensureTripo(duelKey);
+    const duelFX=createDuelFX(renderer,H);
     const familyFX=createFamilyFX(renderer,world,H);
     const titanFX=createTitanArenaFX(renderer,world,H,titanBoulderGrip);
     function nexusMessage(message){
@@ -409,7 +415,7 @@ async function boot() {
     const evade=createValeDodge();
     const evadeButton=$('evade');
     let shake = 0;
-    let yaw = 0.25;
+    let yaw = duelArea?0:0.25;
     let pitch = desertPreview ? 0.18 : 0.40;
     let dist = 8.6, titanFraming=0, meteorFraming=0;
     let targetYaw = yaw;
@@ -561,7 +567,8 @@ async function boot() {
     }
 
     const levelNotice = ({levels,level,points}) => levels ? ` · Nível ${level}! +${points} pontos de atributo.` : '';
-    document.body.classList.toggle('arena-quick-preview', arenaPreview);
+    document.body.classList.toggle('arena-quick-preview', arenaPreview||!!duelArea);
+    document.body.classList.toggle('biome-duel', !!duelArea);
     let previewOpening = arenaPreview;
     enemySys = createEnemySystem(world, progression, {
       slimeAvailable:()=>!!assets.slime,
@@ -1803,7 +1810,7 @@ async function boot() {
         }
       }
       for (const tg of enemySys.telegraphs) {
-        if(tg.t<0||tg.titanGuard||tg.titanAttack||tg.titanMove||!isVisibleXZ(tg.x,tg.z,36,12))continue;
+        if(tg.duel||tg.t<0||tg.titanGuard||tg.titanAttack||tg.titanMove||!isVisibleXZ(tg.x,tg.z,36,12))continue;
         const prog = clamp(tg.t / tg.duration, 0, 1);
         // Dark, low-glow rims stay visible against the bright porcelain summit.
         const onSnow=['imperatriz','porcelana','gargula'].includes(tg.owner?.meshKey);
@@ -1831,6 +1838,7 @@ async function boot() {
           alpha: onSnow?.98:.85,
         });
       }
+      for(const e of enemySys.enemies)if(e.bossCombat?.move?.skill)duelFX(e);
       familyFX(enemySys.enemies,$('vale-vfx').getAttribute('aria-pressed')!=='false');
       titanFX.drawGround(enemySys.titanAttacks??[],time);
       gl.depthMask(true);
@@ -2046,6 +2054,7 @@ async function boot() {
         meleeWindup:action?.id==='melee'&&!action.hit, meleeImpacts, staffReturnCues, staffBeat:action?.staffTap?action.beat:null, nextStaffBeat:staffTaps.next, importedStaff:!!renderer.importedStaff, visualCombo:player.visualCombo, training:training.stage(), practiceHP:enemySys.enemies.find(e=>e.kind==='training'&&e.alive)?.hp??null,
         titanArena:fightTitan?{x:fightTitan.x,z:fightTitan.z,hp:fightTitan.hp,engaged:!!fightTitan.titanEngaged,returning:!!fightTitan.titanReturning}:null,
         titanAttacks:(enemySys.titanAttacks??[]).map(a=>({kind:a.kind,phase:a.phase,x:a.x,z:a.z,locked:!!a.locked,projectile:!!a.projectile,rockState:a.boulderStopped??null,cue:a.kind==='titan-boulder'?(a.phase!=='windup'?a.phase:a.progress<.36?'reach':a.progress<.46?'grip':a.progress<.80?'lift':'throw'):a.phase,origin:a.launch??null})),
+        duels:enemySys.enemies.filter(e=>e.biomeBoss&&e.bossCombat).map(e=>({boss:e.name,move:e.combatMove,phase:e.combatPhase,step:e.comboStep})),
         danger:enemySys.telegraphs.map(t=>[t.x,t.z,t.r,t.t,t.duration,!!t.training]),
         pivotAge:player.pivot?.age??null, pivotSupport:player.pivot?.side??null, facing:player.rot,
         gravityLenses:lensCount, gravityPixels:optics.copiedPixels,
@@ -2097,7 +2106,7 @@ async function boot() {
           if(!graphicsLost)await assets.streamBiomes().catch(error=>console.warn('Inimigos:',error));
         });
         if(window.requestIdleCallback)requestIdleCallback(()=>{if(!graphicsLost)doomVisual.warm();},{timeout:5000});
-        if(!arenaPreview)ui.notice('Abra o Grimório para ver inventário, equipamento e feitiços.', 3600);
+        if(!arenaPreview&&!duelArea)ui.notice('Abra o Grimório para ver inventário, equipamento e feitiços.', 3600);
       }
 
       requestAnimationFrame(safeFrame);

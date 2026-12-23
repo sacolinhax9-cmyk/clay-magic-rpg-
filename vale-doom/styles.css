@@ -1741,3 +1741,22 @@ body[data-hero=energia] .magicpad button.magic small {font-size:clamp(7px,1.65vw
 @media(max-height:500px) and (orientation:landscape),(max-width:660px){#evade kbd,#target-lock kbd{display:none}#evade strong,#target-lock strong{font-size:8px}#hud #open-explorer-map{min-height:38px;padding:5px 6px}}
 
 #hud .hud-right>details{pointer-events:auto} #render-quality{touch-action:manipulation;min-height:36px;cursor:pointer}
+
+/* Keep jump and dodge reachable even with the expedition button present. */
+@media (orientation:landscape) and (max-height:640px) {
+  .biome-duel #hud .hud-right {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+    width:min(31vw,216px); align-items:stretch; gap:5px;
+  }
+  .biome-duel #hud .hud-right > button,
+  .biome-duel #hud .hud-right > #book-game-settings:not([open]) {
+    width:100%; min-width:0; min-height:38px; padding:4px; margin:0;
+    font-size:clamp(9px,1.4vw,12px); line-height:1.12;
+  }
+  .biome-duel #hud .hud-right > #book-game-settings:not([open]) summary { min-height:30px; }
+  .biome-duel #hud .hud-right > #book-game-settings[open] {
+    position:fixed; inset:6px 6px auto auto; max-height:94vh; overflow:auto;
+    z-index:5; width:min(360px,86vw); background:#27231f; color:#fff;
+  }
+  .biome-duel #hud .actions { position:absolute; left:10px; right:10px; bottom:max(9px,env(safe-area-inset-bottom)); }
+}

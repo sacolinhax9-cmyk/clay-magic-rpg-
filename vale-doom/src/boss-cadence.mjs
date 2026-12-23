@@ -1,3 +1,4 @@
+import {DUELS,lockPattern,containsStrike} from './biome-duels.mjs?v=duelo4';
 import {faceWarning,cadenceFor,combatKey,cue,idleCue,canDamage,cap,resetCombatCadence} from './combat-cadence.mjs?v=duelo3';
 import {signatureFor,ENCOUNTER_THEMES} from './encounter-signatures.js?v=vale-vivo2';
 const TAU=2*Math.PI;
@@ -35,6 +36,13 @@ export function beginBossCombat(e,p,ctx){
  const near=len(e,p)<4.0;
  if(!e.biomeBoss&&near&&order[cursor%order.length]==='eruption')order=['slam','volley','eruption'];
  const queue=Array.from({length},(_,i)=>order[(cursor+i)%order.length]);
+ const pair=e.biomeBoss&&DUELS[combatKey(e)]?.moves;
+ if(pair){
+  const turn=e.duelTurn||0;
+  queue[0]=pair[turn%2][0];
+  if(enraged)queue[length-1]=pair[1-turn%2][0];
+  e.duelTurn=turn+1;
+ }
  e.bossAttackIndex=cursor+length+(length===order.length?1:0);
  e.bossCombat={queue,step:0,enraged,phase:'windup',timer:0};
  startMove(e,p,ctx);
@@ -49,7 +57,9 @@ function startMove(e,p,ctx){
  // Fast readable anticipation. Commitment is locked before contact;
  // follow-ups shorten modestly without turning into zero-warning hits.
  const follow=b.step>0;
- const wind=Math.max(.54,cfg.wind*.88+(move==='volley'?-.045:move==='slam'?.065:0)-(late?.04:0)-(follow?(b.step===1?.13:.045):0));
+ const duel=e.biomeBoss&&DUELS[combatKey(e)];
+ const skill=duel?.moves?.find(([id])=>id===move);
+ const wind=skill?skill[3]-(follow?.085:0)-(late?.045:0):Math.max(.54,cfg.wind*.88+(move==='volley'?-.045:move==='slam'?.065:0)-(late?.04:0)-(follow?(b.step===1?.13:.045):0));
  const count=late?3:cfg.burst;
  const radius=move==='slam'?(e.biomeBoss?(late?4.65:4.05):(late?3.95:3.35)):(late?2.20:1.95);
  const burstGap=cfg.burstGap-(late?.015:0);
@@ -61,8 +71,12 @@ function startMove(e,p,ctx){
   recover:recover,
   turnFrom:e.rot??angle,angle,x:e.x,z:e.z,radius,t:0,events:[],hit:false};
  b.phase='windup';b.timer=0;e.aiState='windup';e.rot=m.turnFrom;e.moving=0;e.familyRecovery=0;
- e.attackCD=wind+m.active+m.recover+.10;
- if(move==='eruption'){
+ if(skill){
+  m.skill={name:skill[1],hint:skill[2],color:duel.color,key:combatKey(e)};
+  m.events=lockPattern(m,p,late);
+  m.active=Math.max(...m.events.map(q=>q.at))-wind+.24;
+  for(const q of m.events)warn(ctx,e,{...q,duel:true});
+ }else if(move==='eruption'){
   // Freeze the snapshots before revealing danger. No moving tracking circles.
   const theme=signatureFor(e);
   const forward=theme?.mode==='drive'?1:0;
@@ -89,11 +103,25 @@ function startMove(e,p,ctx){
   }
   m.events.push({x:e.x,z:e.z,r:0,at:wind});
  }
+ e.attackCD=wind+m.active+m.recover+.10;
  cue(e,move,'windup',0,b.step,b.queue.length);
 }
 function effect(e,p,m,event,ctx){
  const {kind}=m,b=e.bossCombat,late=b.enraged,theme=signatureFor(e)?.theme;
  const col=ENCOUNTER_THEMES[theme]?.tint||[1,.56,.22];
+ if(m.skill){
+  // One damage allowance per skill, even where several cuts overlap.
+  // The drawn strip/ring is also the hit test. No lingering area damage.
+  if(!m.released){
+   ctx.impact?.(event.x,event.z,event.r,.23,false);
+   m.released=true;
+  }
+  if(!m.hit&&canDamage(p,.84)&&containsStrike(event,p)&&closeToHeight(m,p,ctx.world)&&lineOfSight(m,p,ctx.world)){
+   m.hit=true;
+   ctx.damagePlayer(Math.round(e.damage*(late?1.05:.92)),m.x,m.z);
+  }
+  return;
+ }
  if(kind==='volley'){
   const gap=m.radial?TAU/m.bolts:.28;
   for(let i=0;i<m.bolts;i++){

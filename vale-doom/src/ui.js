@@ -175,7 +175,10 @@ export function createUI(progression, callbacks) {
       }
       const tells={'titan-boulder':'PEDRA ARRANCADA','titan-sweep':'VARRIDA DE BARRO','titan-fissure':'RACHADURA VIVA','titan-charge':'INVESTIDA DE TERRACOTA'};
       const alternate=boss.farmGolem&&((boss.titanReturning&&'VOLTANDO AO DOMÍNIO')||tells[boss.titanMove?.kind]);
-      const label=alternate||golemShellBadge(progression.state.character,boss.shellActive,boss.shellBrokenTimer);
+      const skill=boss.bossCombat?.move.skill;
+      const finalGap=boss.biomeBoss&&boss.combatPhase==='recovery'&&boss.comboStep+1===boss.comboLength;
+      const tell=finalGap?'BRECHA · CONTRA-ATAQUE':skill&&boss.combatPhase!=='recovery'?skill.name.toUpperCase()+' · '+skill.hint:'';
+      const label=tell||alternate||golemShellBadge(progression.state.character,boss.shellActive,boss.shellBrokenTimer);
       if(badge.textContent!==label)badge.textContent=label;
       badge.className = boss.shellActive ? 'shell-badge hardened' : 'shell-badge broken';
     } else {

@@ -3,7 +3,7 @@ import {valeEncounterLimit,valeEncounterSpawn} from './vale-encounters.js?v=vale
 import {valeHome} from './vale-layout.js?v=pizza02';
 import { updateFamilyCast, tryFamilyCast } from './family-attacks.js?v=duelo3';
 import { faceWarning,cue,idleCue,canDamage,startMobCadence,finishMobCadence,resetCombatCadence,nearbyThreat,lungeSpec,castSpec } from './combat-cadence.mjs?v=duelo3';
-import { beginBossCombat,advanceBossCombat,clearBossCombat } from './boss-cadence.mjs?v=duelo3';
+import { beginBossCombat,advanceBossCombat,clearBossCombat } from './boss-cadence.mjs?v=duelo4';
 import { TAU, mix } from './math.js';
 import { H, PORTAL_POS, WORLD_LIMIT } from './world.js?v=vale-vivo3';
 import { REGIONS, getOuterBiomes } from './overworld.js?v=vale-vivo2-fix1';

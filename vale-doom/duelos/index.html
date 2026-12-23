@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101419">
+<title>Duelos de bioma · Clay Magic</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#f2ca87;--ink:#101419}
+body{margin:0 auto;padding:0 5% 36px;max-width:1340px;color:#fff3dc;font:16px/1.48 system-ui,sans-serif;background:radial-gradient(ellipse at 16% 0,#222636,transparent 56%),var(--ink)}
+a{color:inherit;text-decoration:none}
+a:focus-visible{outline:3px solid #ffdda6;outline-offset:4px}
+nav,.intro,.brand,.movie,footer{display:flex;align-items:center;justify-content:space-between;gap:14px}
+nav{border-bottom:1px solid #ffffff21;padding:19px 0;color:#e6d7bb;font-size:14px}
+.brand{font:700 19px Georgia,serif;letter-spacing:.11em;color:var(--gold);gap:10px}
+nav a:hover,footer a:hover{color:var(--gold)}
+.intro{padding:30px 0 26px;flex-wrap:wrap}
+h1,h2{margin:0;font:normal clamp(38px,4.3vw,58px)/1.12 Georgia,serif;letter-spacing:-.025em}
+p{margin:8px 0 0;color:#c9cad1}
+.movie{font-size:14px;font-weight:650;background:var(--gold);color:#28211b;padding:13px 20px;border-radius:6px;gap:10px}
+.movie:hover{background:#ffdea7}
+main{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.duel{--line:color-mix(in srgb,var(--accent) 36%,#1a1e24);position:relative;isolation:isolate;overflow:hidden;text-align:center;border:1px solid var(--line);border-radius:10px;background:linear-gradient(transparent 35%,#12161b 73%),radial-gradient(ellipse at 50% 30%,color-mix(in srgb,var(--accent) 20%,#13181d),#13181d 67%)}
+.art{display:grid;place-items:center;position:relative;height:clamp(164px,15.5vw,207px)}
+.art:before,.art:after{content:"";position:absolute;aspect-ratio:1;width:42%;border:1px solid var(--line);opacity:.76;z-index:-1;transform:rotate(45deg)}
+.art:after{border-radius:50%;width:47%;border-style:dashed;opacity:.6}
+img{position:absolute;height:100%;mix-blend-mode:lighten;transition:transform .28s}
+.duel:hover,.duel:focus-visible{border-color:var(--accent)}
+.duel:hover img,.duel:focus-visible img{transform:scale(1.055)}
+.number{font:italic 17px Georgia,serif;position:absolute;top:14px;left:19px;color:var(--accent)}
+.zone{display:block;color:var(--accent);font-size:11px;text-transform:uppercase;font-weight:700;letter-spacing:.155em;margin:4px 0 6px}
+h2{font-size:clamp(23px,2.1vw,29px);padding:0 5px}
+.skills{font-size:13px;color:#d8d9dc;display:block;padding:7px 6px 16px}
+.skills i{color:var(--accent);margin:0 7px;font-size:10px}
+.play{border-top:1px solid var(--line);display:block;font-size:13px;letter-spacing:.05em;font-weight:650;color:var(--accent);padding:11px}
+.play:after{content:" →";margin-left:5px}
+.duel:hover .play{background:var(--accent);color:var(--ink)}
+footer{font-size:13px;color:#b9bdca;margin-top:20px;flex-wrap:wrap}
+footer a{color:var(--gold)}
+@media(max-width:1020px){main{grid-template-columns:repeat(2,1fr)}.intro{padding-top:22px}}
+@media(max-width:680px){main{grid-template-columns:1fr}.art{height:192px}nav{font-size:12px}.brand{font-size:15px}.intro{padding:24px 0 18px}p{font-size:14px}h2{font-size:26px}}
+@media(prefers-reduced-motion:reduce){img{transition:none}}
+</style>
+</head>
+<body>
+<nav><span class="brand"><svg width="27" height="32" viewBox="0 0 28 32" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 1 26 10 24 22 14 31 4 22 2 10Z M2 10 14 16 26 10 M14 16V31"/><path d="M14 5l5 5-5 3-5-3Z" fill="currentColor"/></svg>CLAY MAGIC</span><a href="../?v=duelo4">Explorar o Vale</a></nav>
+<header class="intro">
+ <div><h1>Duelos de bioma</h1><p>Escolha um chefe para começar a luta no território dele.</p></div>
+ <a class="movie" href="ataques.mp4"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 1 15 8 3 15Z"/></svg>Ver os 12 ataques</a>
+</header>
+<main aria-label="Escolher chefe">
+ <a class="duel" style="--accent:#e0a2ff" href="../?chefe=escriba&amp;v=duelo4&amp;economico=1">
+  <span class="art"><span class="number">01</span><img alt="" src="escriba.webp"></span>
+  <span class="zone">Ruínas dos Magos</span>
+  <h2>Arqui-Escriba do Vazio</h2>
+  <span class="skills">Linhas do destino<i aria-hidden="true">✦</i>Selo do vazio</span>
+  <span class="play">Enfrentar</span>
+ </a>
+ <a class="duel" style="--accent:#ffca73" href="../?chefe=colosso&amp;v=duelo4&amp;economico=1">
+  <span class="art"><span class="number">02</span><img alt="" src="colosso.webp"></span>
+  <span class="zone">Deserto de Terracota</span>
+  <h2>Colosso de Areia</h2>
+  <span class="skills">Falha de arenito<i aria-hidden="true">✦</i>Mandíbulas da duna</span>
+  <span class="play">Enfrentar</span>
+ </a>
+ <a class="duel" style="--accent:#adf07e" href="../?chefe=matriarca&amp;v=duelo4&amp;economico=1">
+  <span class="art"><span class="number">03</span><img alt="" src="matriarca.webp"></span>
+  <span class="zone">Pântano dos Esporos</span>
+  <h2>Matriarca Micélio</h2>
+  <span class="skills">Raízes vorazes<i aria-hidden="true">✦</i>Jardim de esporos</span>
+  <span class="play">Enfrentar</span>
+ </a>
+ <a class="duel" style="--accent:#8ae3ff" href="../?chefe=imperatriz&amp;v=duelo4&amp;economico=1">
+  <span class="art"><span class="number">04</span><img alt="" src="imperatriz.webp"></span>
+  <span class="zone">Picos de Porcelana</span>
+  <h2>Imperatriz de Porcelana</h2>
+  <span class="skills">Leque de cristal<i aria-hidden="true">✦</i>Espelho partido</span>
+  <span class="play">Enfrentar</span>
+ </a>
+ <a class="duel" style="--accent:#ff9778" href="../?chefe=fornalha&amp;v=duelo4&amp;economico=1">
+  <span class="art"><span class="number">05</span><img alt="" src="fornalha.webp"></span>
+  <span class="zone">Cratera da Fornalha</span>
+  <h2>Senhor da Fornalha</h2>
+  <span class="skills">Pulso de magma<i aria-hidden="true">✦</i>Bigorna rubra</span>
+  <span class="play">Enfrentar</span>
+ </a>
+ <a class="duel" style="--accent:#ff98c6" href="../?chefe=artesao&amp;v=duelo4&amp;economico=1">
+  <span class="art"><span class="number">06</span><img alt="" src="artesao.webp"></span>
+  <span class="zone">Abismo do Molde Quebrado</span>
+  <h2>O Primeiro Artesão</h2>
+  <span class="skills">Quatro punhos<i aria-hidden="true">✦</i>Tear do abismo</span>
+  <span class="play">Enfrentar</span>
+ </a>
+</main>
+<footer><span>Com metade da vida, o chefe encadeia três golpes. Procure a brecha no fim do combo.</span><a href="../?v=duelo4">Entrar no Vale</a></footer>
+</body></html>
