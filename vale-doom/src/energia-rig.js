@@ -192,7 +192,9 @@ export async function loadEnergyRig(renderer,{signal}={}){
   function draw(player,act,time=0,portrait=false){
     const clip=act?.clip;
     let wm;
-    if(replacement&&!clip){
+    if(replacement&&player.evadeProgress>0&&!portrait){
+      lastOccluder=replacement.draw(player,time,'dash',player.evadeProgress,{portrait});lastHands=null;
+    }else if(replacement&&!clip){
       lastOccluder=replacement.draw(player,time,null,0,{portrait});
       lastHands=null;
     }else{

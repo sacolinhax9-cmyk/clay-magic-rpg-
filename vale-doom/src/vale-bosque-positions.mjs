@@ -5,7 +5,7 @@ export function isLegacyTree(q){return FOLHA.has(q.m.kind);}
 export function isBosqueTreePlacement(q){return isLegacyTree(q)&&valeIsForest(q.x,q.z);}
 export function makeBosqueTreePositions(factory,forest,placements,height){
  const rocks=placements.filter(q=>q.m.kind==='rock');
- const sites=[...forest.treeSpots,...placements.filter(isBosqueTreePlacement).map(q=>({...q,radius:q.h*(SOLID[q.m.kind]??.09),kind:q.m.kind}))];
+ const sites=[...forest.treeSpots,...placements.filter(isBosqueTreePlacement).map(q=>({...q,radius:q.h*(SOLID[q.m.kind]??.09),kind:q.m.kind})),...(forest.extraTreeSpots??[]).filter(q=>valeIsForest(q.x,q.z))];
  return factory.place(sites,height,{blocked:(x,z,r)=>rocks.some(q=>(q.x-x)**2+(q.z-z)**2<(r+.60*q.h)**2)});
 }
 function hull(points){
@@ -35,7 +35,7 @@ export function addTrunkFootprint(site,factory,obstacle){
  return obstacle;
 }
 export function grassSolidFootprints(obstacles){
- return obstacles.filter(o=>['tree','pine','twisted','dead','rock','camp-log','arena'].includes(o[3]))
+ return obstacles.filter(o=>['tree','pine','twisted','dead','rock','camp-log','arena','landmark'].includes(o[3]))
   .map(o=>{const [x,z,r,kind]=o,poly=o.plantHull;
    const bound=poly?Math.max(...poly.map(([u,v])=>Math.hypot(u-x,v-z)))+.12:kind==='rock'?(r/.31)*.949+.12:r*1.15+.17;
    return [x,z,bound,poly];
@@ -49,7 +49,7 @@ export function legacyObstacleList(placements){return placements.flatMap(q=>SOLI
 export function newTreeGrassBlocker(obstacles){
  const cells=new Map(),size=8,key=(x,z)=>Math.floor(x/size)+':'+Math.floor(z/size);
  for(const o of obstacles){
-  if(!o.bosqueModel||!o.plantHull?.length)continue;
+  if(!o.plantHull?.length)continue;
   const poly=o.plantHull,[x,z]=o,r=Math.max(...poly.map(([a,b])=>Math.hypot(a-x,b-z)))+.7;
   for(let i=Math.floor((x-r)/size);i<=Math.floor((x+r)/size);i++)for(let j=Math.floor((z-r)/size);j<=Math.floor((z+r)/size);j++){
    const k=i+':'+j;if(!cells.has(k))cells.set(k,[]);cells.get(k).push({poly,x,z,r});

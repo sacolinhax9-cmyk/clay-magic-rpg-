@@ -1,11 +1,11 @@
 import {enemyAssetBuffer} from './enemy-assets-v4.mjs';
-import {remapArcaneBossSkin,arcaneBossPoses} from './arcane-boss-parts.mjs';
+import {remapArcaneBossSkin,arcaneBossPoses} from './arcane-boss-parts.mjs?v=vale-vivo1';
 // Drop beside glb.js in Vale Doom. Uses the established Titan GPU-skin encoding,
 // not the Titan's animation. No shader change and no per-frame vertex upload.
-import {loadImageTexture} from './glb.js';
+import {loadImageTexture} from './glb.js?v=vale-vivo1';
 import {matTRS,mul,smooth,mix,clamp} from './math.js';
 
-export const TRIPO_GROUPS=['torso','head','arm_L','arm_R','leg_L','leg_R','extra','wing_L','wing_R'];
+export const TRIPO_GROUPS=['torso','head','arm_L','arm_R','leg_L','leg_R','extra','wing_L','wing_R','forearm_L','forearm_R','shin_L','shin_R'];
 const I=()=>new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
 const vec=(m,[x,y,z],delta=1)=>[m[0]*x+m[4]*y+m[8]*z+delta*m[12],m[1]*x+m[5]*y+m[9]*z+delta*m[13],m[2]*x+m[6]*y+m[10]*z+delta*m[14]];
 function transform(n){
@@ -50,11 +50,14 @@ function classify(name,[x,y,z],pivot,cfg){
  if(/wing|asa/.test(k))return 'wing_'+side;
  if(/flame|fire|cinder|chama|tail|halo|ornament|gem/.test(k))return 'extra';
  if(/head|neck|face|facial|jaw|ear|eye|antenna|horn/.test(k))return 'head';
- if(/shoulder|clavic|upperarm|forearm|hand|thumb|index|mid[0-9]|ring[0-9]|middlefinger|ringfinger|pinky|wrist|elbow/.test(k))return 'arm_'+side;
- if(/upleg|thigh|shin|knee|ankle|leg|foot|toe|calf/.test(k))return 'leg_'+side;
+ if(/forearm|lowerarm|hand|thumb|index|mid[0-9]|ring[0-9]|middlefinger|ringfinger|pinky|wrist|elbow/.test(k))return 'forearm_'+side;
+ if(/(?:left|right)arm$|shoulder|clavic|upperarm/.test(k))return 'arm_'+side;
+ if(/upleg|thigh|upperleg/.test(k))return 'leg_'+side;
+ if(/(?:left|right)leg$|lowerleg|shin|knee|ankle|foot|toe|calf/.test(k))return 'shin_'+side;
  if(/hip|pelvis|waist|spine|chest|torso|root|body/.test(k))return 'torso';
  let min=Infinity,best='torso';
  for(const [key,p] of Object.entries(pivot)){
+  if(key.startsWith('forearm_')||key.startsWith('shin_'))continue;
   const dy=(y-p[1])*.82,d=(x-p[0])**2+dy*dy+(z-p[2])**2*.58;
   if(d<min){min=d;best=key;}
  }
@@ -71,6 +74,68 @@ function pack(colors,i,pairs){
  colors[i+1]=q[0]+256*q[1];colors[i+2]=q[2];
 }
 const scale=(q,f)=>q.map(x=>x*f);
+
+// Native mesh UV splits can carry slightly different quantized weights even
+// for coincident vertices. Weld the weights (not the geometry) and relax only
+// local joint transitions to prevent visible creases / stretched edges.
+function relaxNativeWeights(b,groupCount,used){
+ const lookup=new Map(),ids=new Int32Array(b.pos.length/3),n=ids.length,neighbors=[],members=[];
+ for(let i=0;i<n;i++){
+  const k=[0,1,2].map(d=>Math.round(b.pos[i*3+d]*1e5)).join(',');
+  let j=lookup.get(k);if(j==null){j=members.length;lookup.set(k,j);members.push([]);neighbors.push(new Set());}ids[i]=j;members[j].push(i);
+ }
+ const weights=new Float32Array(members.length*groupCount);
+ const unpack=i=>{const a=Math.round(b.color[i*3]),q=Math.round(b.color[i*3+1]),z=Math.round(b.color[i*3+2]);return [[a%32,q%256],[Math.floor(a/32)%32,Math.floor(q/256)],[Math.floor(a/1024)%32,z],[Math.floor(a/32768)%32,255-q%256-Math.floor(q/256)-z]];};
+ for(let i=0;i<n;i++)for(const [k,w] of unpack(i))if(k<groupCount&&w>0)weights[ids[i]*groupCount+k]+=w/255/members[ids[i]].length;
+ for(let i=0;i<(b.idx?.length??0);i+=3){
+  const a=ids[b.idx[i]],c=ids[b.idx[i+1]],d=ids[b.idx[i+2]];
+  if(a!==c){neighbors[a].add(c);neighbors[c].add(a);}if(c!==d){neighbors[c].add(d);neighbors[d].add(c);}if(d!==a){neighbors[d].add(a);neighbors[a].add(d);}
+ }
+ let prev=weights;
+ for(let pass=0;pass<2;pass++){
+  const next=prev.slice();
+  for(let i=0;i<members.length;i++){
+   const row=i*groupCount,adj=neighbors[i];if(!adj.size)continue;
+   let max=0,dom=0;for(let g=0;g<groupCount;g++)if(prev[row+g]>max){max=prev[row+g];dom=g;}
+   // Protect areas with a uniform rigid bone; work only on a transition.
+   let min=1;for(const j of adj)min=Math.min(min,prev[j*groupCount+dom]);
+   if(max>.97&&min>.97)continue;
+   const a=max>.95?.17:.28;
+   for(let g=0;g<groupCount;g++){
+    let avg=0;for(const j of adj)avg+=prev[j*groupCount+g];
+    next[row+g]=prev[row+g]*(1-a)+a*avg/adj.size;
+   }
+  }
+  prev=next;
+ }
+ used.fill(0);
+ for(let i=0;i<n;i++){
+  const row=ids[i]*groupCount,pairs=[];
+  for(let k=0;k<groupCount;k++){const w=prev[row+k];if(w>.002)pairs.push([k,w]);}
+  pack(b.color,i*3,pairs);for(const [k,w] of unpack(i))if(k<groupCount&&w>0)used[k]+=w/255;
+ }
+}
+// Support vertices sampled from the actual four-legged shell silhouette, to
+// keep a rolling/crouched creature above ground without scanning 8k verts/frame.
+function floorSupport(batches){
+ const samples=[];
+ for(const b of batches){
+  const vi=new Set();
+  for(let i=0;i<128;i++){
+   const a=i*Math.PI*2/128,c=Math.cos(a),s=Math.sin(a);let best=Infinity,k0=0;
+   for(let k=0;k<b.pos.length;k+=3){const y=c*b.pos[k+1]-s*b.pos[k+2];if(y<best){best=y;k0=k;}}vi.add(k0);
+  }
+  for(const k of vi)samples.push({p:Array.from(b.pos.subarray(k,k+3)),c:Array.from(b.color.subarray(k,k+3))});
+ }
+ return samples;
+}
+function groundYAfterSkin(sample,mats){
+ const [p,q,z]=sample.c.map(Math.round),bones=[p%32,Math.floor(p/32)%32,Math.floor(p/1024)%32,Math.floor(p/32768)%32],w=[q%256,Math.floor(q/256),z,255-q%256-Math.floor(q/256)-z];
+ const [x,y,h]=sample.p;let out=0;
+ for(let i=0;i<4;i++){const k=bones[i]*16;if(w[i])out+=(mats[k+1]*x+mats[k+5]*y+mats[k+9]*h+mats[k+13])*w[i]/255;}
+ return out;
+}
+
 
 export function prepareTripoSkin(buf,cfg={}){
  const {j,world,read,view}=decodeTripoGLB(buf), groups=TRIPO_GROUPS, shape=cfg.joint||cfg;
@@ -123,7 +188,10 @@ export function prepareTripoSkin(buf,cfg={}){
  const neck=shape.neck??.65,hip=shape.hip??.31,ws=shape.waist??.17;
  const [sx,sy]=shape.shoulder??[.23,.54], [hx,hy]=shape.hands??[.44,.26];
  const anchor={torso:[0,hip,0],head:[0,neck,0], arm_L:[-sx,sy,0],arm_R:[sx,sy,0],
- leg_L:[-ws*.6,hip,0],leg_R:[ws*.6,hip,0],extra:[0,shape.flame?.72:.54,0]};
+ leg_L:[-ws*.6,hip,0],leg_R:[ws*.6,hip,0],extra:[0,shape.flame?.72:.54,0],
+ forearm_L:[-lerpElbow(sx,hx),lerpElbow(sy,hy),0],forearm_R:[lerpElbow(sx,hx),lerpElbow(sy,hy),0],
+ shin_L:[-ws*.6,hip*.54,0],shin_R:[ws*.6,hip*.54,0]};
+ function lerpElbow(a,b){return (a+b)*.5;}
  if(shape.wings){anchor.wing_L=[-sx*.75,sy+.1,-.11];anchor.wing_R=[sx*.75,sy+.1,-.11];}
  const used=new Array(groups.length).fill(0), hasNative=batches.some(b=>!!b.skin&&!!b.joints&&!!b.weights);
  if(!hasNative&&!cfg.allowUnrigged)throw Error('Tripo: export não tem pesos/rig; usar inimigo anterior');
@@ -134,7 +202,7 @@ export function prepareTripoSkin(buf,cfg={}){
   const data=b.skin?.joints?.map((node,id)=>{
    const p=normalize(orient(vec(world.get(node)||I(),[0,0,0]))), n=j.nodes[node]?.name;
    const key=classify(n,p,anchor,cfg), lname=String(n||'').toLowerCase();
-   const primary=key==='torso'?/(hips?|pelvis)$/:key==='head'?/neck(?:twist01)?$/:key.startsWith('arm')?/upperarm$/:key.startsWith('leg')?/(?:thigh|upleg)$/:key.startsWith('wing')?/(?:wing|asa)(?:[_.]?[lr]|[_.]?01)?$/:/flame(?:root)?$/;
+   const primary=key==='torso'?/(hips?|pelvis)$/:key==='head'?/neck(?:twist01)?$/:key.startsWith('arm')?/(?:upperarm|leftarm|rightarm)$/:key.startsWith('forearm')?/(?:forearm|lowerarm)$/:key.startsWith('leg')?/(?:thigh|upleg)$/:key.startsWith('shin')?/(?:leftleg|rightleg|shin|lowerleg)$/:key.startsWith('wing')?/(?:wing|asa)(?:[_.]?[lr]|[_.]?01)?$/:/flame(?:root)?$/;
    const d=(p[0]-anchor[key]?.[0])**2+(p[1]-anchor[key]?.[1])**2-(primary.test(lname)?.15:0);
    if(anchor[key]&&(!hinges[key]||d<hinges[key].d))hinges[key]={p,d};
    return Math.max(0,groups.indexOf(key));
@@ -167,9 +235,16 @@ export function prepareTripoSkin(buf,cfg={}){
    pack(b.color,i,pairs);
   }
  }
+ const nativeBiped=batches.length===1&&!cfg.arcaneBoss&&!cfg.quadruped&&batches[0].skin?.joints?.some(n=>/mixamo/i.test(j.nodes[n]?.name||''));
+ if(nativeBiped)relaxNativeWeights(batches[0],groups.length,used);
  if(hasNative&&used.filter(x=>x>.5).length<3)throw Error('Tripo: rig sem grupos úteis; usar inimigo anterior');
  const pivots=groups.map(k=>hinges[k]?.p??anchor[k]??[0,sy,0]);
- return {batches,pivots,used,nativeVertices,maxSide,height,groups,angle,forward};
+ const rollFloor=cfg.quadruped?Array.from({length:65},(_,i)=>{
+  const a=i*Math.PI*2/64,c=Math.cos(a),s=Math.sin(a);let y=Infinity;
+  for(const b of batches)for(let k=0;k<b.pos.length;k+=3)y=Math.min(y,.5+c*(b.pos[k+1]-.5)-s*b.pos[k+2]);
+  return Math.max(0,-y);
+ }):null;
+ return {batches,pivots,used,nativeVertices,maxSide,height,groups,angle,forward,rollFloor,floorVertices:cfg.quadruped?floorSupport(batches):null};
 }
 
 export async function loadEnemyTexture(gl,url,im){
@@ -198,7 +273,7 @@ export async function loadTripoEnemy(renderer,url,cfg={}){
   return textures.get(im.bytes.byteOffset);
  }
  const batches=await Promise.all(src.batches.map(async b=>({mesh:renderer.mesh({p:b.pos,n:b.norm,uv:b.uv,c:b.color},b.idx),texture:await tex(b.tex)})));
- return {batches,pivots:src.pivots,groups:src.groups,matrices,used:src.used,nativeVertices:src.nativeVertices,tripoSkin:true,profile:cfg};
+ return {batches,pivots:src.pivots,groups:src.groups,matrices,used:src.used,nativeVertices:src.nativeVertices,tripoSkin:true,profile:cfg,rollFloor:src.rollFloor,floorVertices:src.floorVertices};
 }
 
 const around=([x,y,z],q)=>{
@@ -210,20 +285,27 @@ export function tripoPoseMatrices(rig,poses,e,time){
  if(rig.profile?.quadruped&&e.meshKey==='ourico'){
   // Four paws use the original paired leg gait; the rolling lunge rotates the
   // whole creature around its shell so no legs or head separate from it.
-  if(e.aiState==='lunge'&&!e.dying){
+  if((poses.wholeBodyRoll||(!poses.hierarchical&&e.aiState==='lunge'))&&!e.dying){
    const roll=around([0,.45,0],poses.torso);
    for(let i=0;i<rig.groups.length;i++)rig.matrices.set(roll,i*16);
    return rig.matrices;
   }
-  poses={...poses,arm_L:{...poses.leg_R},arm_R:{...poses.leg_L}};
+  if(!poses.hierarchical)poses={...poses,arm_L:{...poses.leg_R},arm_R:{...poses.leg_L}};
+ }
+ const body=poses.hierarchical&&!e.dying?around(rig.pivots[0],poses.torso):null;
+ let roll=null;
+ if(poses.rollAngle!=null&&rig.rollFloor&&!e.dying){
+  const turn=poses.rollAngle, phase=((turn/(Math.PI*2))%1+1)%1, idx=phase*64, i=Math.min(63,Math.floor(idx));
+  const correction=mix(rig.rollFloor[i],rig.rollFloor[i+1],idx-i)+.035*Math.sin(Math.PI*phase)**2;
+  roll=around([0,.5,0],{rx:turn,dy:Math.max(0,correction-(e.hopY||0)/(e.scale||1))});
  }
  for(const [i,k] of rig.groups.entries()){
   let q=poses[k];
-  if(k.startsWith('wing_')){
+  if(k.startsWith('wing_')&&!poses.explicitWings){
    const arm=poses['arm_'+k.slice(-1)]||{};
    q={dx:0,dy:arm.dy,dz:0,rx:(arm.rx||0)*.42,ry:(arm.ry||0)*1.04,rz:(arm.rz||0)*1.2};
   }
-  if(k==='extra'&&rig.profile?.joint?.flame){
+  if(k==='extra'&&rig.profile?.joint?.flame&&!poses.hierarchical){
    const b=poses.extra||{}, pulse=1+.09*Math.sin(time*10+(Number(e.id)||0))+.18*(e.attackBlend||0);
    q={dx:0,dy:b.dy,dz:0,rx:(b.rx||0)*.30,ry:0,rz:(b.rz||0)*.32,sx:1/pulse,sy:pulse,sz:1/pulse};
   }
@@ -234,7 +316,28 @@ export function tripoPoseMatrices(rig,poses,e,time){
    q={dx:pivot[0]*spread,dy:-pivot[1]*buckle*.33,dz:pivot[2]*spread,rx:k==='head'?-recoil*.28+buckle*.79:k.startsWith('leg')?buckle*.35:0,
       rz:k==='arm_L'||k==='hand_L2'?buckle*.92+recoil*.20:k==='arm_R'||k==='hand_R2'?-buckle*.84-recoil*.23:0};
   }
-  rig.matrices.set(around(rig.pivots[i],q),i*16);
+  const local=around(rig.pivots[i],q);
+  let composed=body&&i>0?mul(body,local):local;
+  if(k.startsWith('forearm_')||k.startsWith('shin_')){
+   const leg=k.startsWith('shin_'),side=k.slice(-1), parent=rig.groups.indexOf((leg?'leg_':'arm_')+side);
+   if(parent>=0&&parent<i){composed=mul(rig.matrices.subarray(parent*16,parent*16+16),local);}
+   if(leg&&body&&!rig.profile?.hover&&!rig.profile?.quadruped){
+    const pivot=rig.pivots[i], sole=vec(composed,[pivot[0],0,pivot[2]]);
+    if(sole[1]<-.015)composed[13]+=-.015-sole[1];
+   }
+  }
+  if(body&&k.startsWith('leg_')&&!rig.profile?.hover&&!rig.profile?.quadruped){
+   composed=local;
+   // Single thigh control: correct negative floor excursion from tilting.
+   const pivot=rig.pivots[i], sole=vec(composed,[pivot[0],0,pivot[2]]);
+   if(sole[1]<-.018)composed[13]+=-.018-sole[1];
+  }
+  rig.matrices.set(roll?mul(roll,composed):composed,i*16);
+ }
+ if(poses.hierarchical&&rig.profile?.quadruped&&!e.dying&&rig.floorVertices?.length){
+  let min=Infinity;for(const sample of rig.floorVertices)min=Math.min(min,groundYAfterSkin(sample,rig.matrices));
+  const correction=Math.max(0,-.008-min-(e.hopY||0)/(e.scale||1));
+  if(correction)for(let i=0;i<rig.groups.length;i++)rig.matrices[i*16+13]+=correction;
  }
  return rig.matrices;
 }

@@ -22,7 +22,8 @@ export function valeScenicSites(H){
       Object.values(VALE_AREAS).some(n=>Math.hypot(n.x-x,n.z-z)<n.r+9)||
       chosen.some(n=>Math.hypot(n.x-x,n.z-z)<16))continue;
    chosen.push({x,z});
-   result.push({id,x,z,range:105,build:b=>sculpt(b,id,x,H(x,z),z,t,H)});
+   const treeSpots=(id==='core'||id==='woods')?[[-3,.8,id==='core'?4.2:6.5],[2,-1.8,id==='core'?3.4:5.6]].map(([u,w,h],i)=>({x:x+Math.cos(t)*u-Math.sin(t)*w,z:z+Math.sin(t)*u+Math.cos(t)*w,h,r:t+i*.72,radius:h*.09,kind:'tree'})):[];
+   result.push({id,x,z,range:105,treeSpots,build:b=>sculpt(b,id,x,H(x,z),z,t,H)});
   }
  }
  return result;
@@ -42,16 +43,9 @@ function sculpt(b,id,x,y,z,t,H){
  };
  switch(id){
  case 'core': case 'woods':
-   // Open meadow gets a broad crown; the forest gets taller, denser canopies.
-   for(const [u,w,h] of [[-3,.8,id==='core'?4.2:6.5],[2,-1.8,id==='core'?3.4:5.6]]){
-    const [px,,pz]=P(u,0,w),o=H(px,pz)-y;
-    stem([u,o-.7,w],[u+.38,o+h,w],.65,.23,dark);
-    for(let j=0;j<3;j++){
-     const d=j-1;
-     stem([u,o+h*.52,w],[u+d*1.65,o+h-.4,w+d*.32],.28,.095,dark);
-     pill(u+d*1.58,o+h+.47+(1-Math.abs(d))*.8,w+d*.65,1.55,1.1,1.38,j===1?light:mid);
-    }
-   }
+   // Real catalogue models replace these legacy sculpted sphere trees;
+   // their original anchors are exposed above as treeSpots. Low decorative
+   // bushes remain part of the scenic site and keep their original design.
    for(let j=0;j<5;j++)pill(-3+j*1.4,.37,2.8,.81,.47,.74,j%2?mid:light);
    break;
  case 'arena': case 'ruins': {

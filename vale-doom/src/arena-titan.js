@@ -1,11 +1,12 @@
 import {enemyAssetUrl} from './enemy-assets-v4.mjs';
 // Titã Primordial: the user-supplied original surface, attached to the existing Golem joints.
-import {parseGLB,loadImageTexture} from './glb.js';
+import {parseGLB,loadImageTexture} from './glb.js?v=vale-vivo1';
 import {clamp,matTRS,mix,mul,smooth} from './math.js';
 import {H} from './world.js?v=abismo116';
 import {splitTitanSurface} from './titan-seams.js?v=032';
 import {TITAN_HEIGHT,titanFingerRig,titanFingerWeights,titanGrip,titanSkillPose} from './titan-fingers.js?v=036';
-import {computeEnemyPoses} from './enemy_anim.js?v=enemies4';
+import {titanSecondaryPose} from './titan-secondary-motion.mjs?v=vale-vivo1';
+import {computeEnemyPoses} from './enemy_anim.js?v=vale-vivo1';
 
 // Bind coordinates are measured on the Titã, not on the interchangeable Golem pieces.
 export const titanRig = [
@@ -134,7 +135,7 @@ export function titanMatrices(titan,poses,e={}){
  const grip=titanGrip(e,impact);
  const articulated=!!e.titanMove;
  const boulder=e.titanMove?.kind==='titan-boulder';
- poses=titanSkillPose(poses,e);
+ poses=titanSecondaryPose(titanSkillPose(poses,e),e);
  const rig=titan.rig||activeTitanRig;
  for(let i=0;i<Math.min(rig.length,titan.matrices.length/16);i++){
   const [name,parent,pivot,flex]=rig[i];

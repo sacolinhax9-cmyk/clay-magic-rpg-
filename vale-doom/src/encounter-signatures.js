@@ -1,7 +1,7 @@
 // Attacks are authored by role, not by HP multipliers. All coordinates are
 // lateral/forward offsets frozen at the start of the visible windup.
 const profile=(id,name,theme,wind,gap,r,recover,mode,points)=>Object.freeze({
-  id,name,theme,wind,gap,r,recover,mode,points:Object.freeze(points.map(p=>Object.freeze(p))),
+  id,name,theme,wind:Math.max(.84,wind),gap:Math.max(mode==='single'?.18:.29,gap),r,recover:Math.max(.78,recover),mode,points:Object.freeze(points.map(p=>Object.freeze(p))),
 });
 export const ENCOUNTER_SIGNATURES=Object.freeze({
   training:profile('training','Selo de treino','arcane',1.12,.18,.88,.85,'single',[[0,0]]),
@@ -25,7 +25,7 @@ export const ENCOUNTER_SIGNATURES=Object.freeze({
 });
 export function signatureFor(e){
   if(e.farmGolem)return null; // The arena Titan keeps its unique four-move controller.
-  const key=e.meshKey==='golem'?(e.biomeBoss?'colossus':'storyGolem')
+  const key=(e.meshKey==='golem'||e.meshKey==='colosso')?(e.biomeBoss?'colossus':'storyGolem')
     : e.meshKey==='errante'&&e.rusher?'erranteRusher'
     : e.kind==='training'?'training':e.meshKey;
   return ENCOUNTER_SIGNATURES[key]??null;

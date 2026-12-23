@@ -1,5 +1,6 @@
+import {slimeChoreography} from './slime-choreography.mjs?v=vale-vivo1';
 import {loadSlimeVisual,drawSlimeVisual} from './slime-tripo-visual.mjs';
-import {parseGLB} from './glb.js?v=vale171';
+import {parseGLB} from './glb.js?v=vale-vivo1';
 import {mat,mul} from './math.js';
 import {valeIsForest,valeReserved,valeSetpieceReserved,valeGrade} from './vale-layout.js?v=pizza02';
 import {valeCoast} from './vale-sectors.mjs?v=pizza02';
@@ -122,7 +123,7 @@ export function sampleSlimePose(rig,t){
 }
 export function drawSlime(renderer,rig,e,groundY){
  rig.ensureVisual?.();
- let pose=sampleSlimePose(rig,e.slimeT);
+ let pose=slimeChoreography(sampleSlimePose(rig,e.slimeT),e,SLIME_LAUNCH,SLIME_LAND,SLIME_HOP);
  let opacity=1;
  if(e.dying){
   const d=Math.max(0,Math.min(1,1-e.deathTimer/.56));

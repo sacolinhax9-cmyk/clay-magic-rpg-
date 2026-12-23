@@ -1,4 +1,4 @@
-import {loadTripoEnemy} from './enemy-tripo-skin.mjs';
+import {loadTripoEnemy} from './enemy-tripo-skin.mjs?v=vale-vivo1';
 import {enemyV4Profiles} from './enemy-v4-profiles.mjs';
 import {sculptedRig} from './boss-clay.js';
 /**
@@ -128,21 +128,39 @@ export function loadImageTexture(gl, url) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    const timeout=setTimeout(()=>reject(new Error('Tempo excedido ao carregar textura: '+url)),20000);
-    img.onload = () => {
+    let settled=false;
+    const finish=(error, texture)=>{
+      if(settled)return;
+      settled=true;
       clearTimeout(timeout);
-      try {
-      const tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      resolve(tex);
-      } catch(error){reject(error);}
+      img.onload=img.onerror=null;
+      if(error)reject(error);
+      else resolve(texture);
     };
-    img.onerror = () => {clearTimeout(timeout); reject(new Error(`Falha ao carregar textura: ${url}`));};
+    const timeout=setTimeout(()=>{
+      finish(new Error('Tempo excedido ao carregar textura: '+url));
+      img.removeAttribute('src');
+    },20000);
+    img.onload = () => {
+      if(settled)return;
+      let tex=null;
+      try {
+        if(gl.isContextLost?.()) throw new Error('WebGL indisponível ao carregar textura');
+        tex=gl.createTexture();
+        if(!tex)throw new Error('Memória WebGL indisponível ao criar textura');
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        finish(null,tex);
+      } catch(error){
+        if(tex)gl.deleteTexture(tex);
+        finish(error);
+      }
+    };
+    img.onerror = () => finish(new Error('Falha ao carregar textura: '+url));
     img.src = url;
   });
 }

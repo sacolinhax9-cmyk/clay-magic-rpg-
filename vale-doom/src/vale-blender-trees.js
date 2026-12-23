@@ -1,5 +1,5 @@
 import {mat} from './math.js';
-import {loadImageTexture} from './glb.js';
+import {loadImageTexture} from './glb.js?v=vale-vivo1';
 export const BOSQUE_TREE_NAMES=['Carvalho Real','Bétula Prateada','Árvore do Vento','Carvalho Gêmeo','Álamo Dourado','Abeto Esmeralda','Salgueiro','Ginkgo Âmbar','Ancião do Bosque','Bordo Rubro','Árvore do Arco','Pinheiro Ancestral'];
 export function parseBosqueTrees(bin){
  const d=new DataView(bin);let p=0;
@@ -44,7 +44,7 @@ export function parseBosqueTextureArchive(bin){
  if(p!==d.byteLength)throw Error('Arquivo de textura incompatível');
  return images;
 }
-export async function loadBosqueTrees(renderer,url=new URL('../assets/vale/bosque-trees-v12.bin.gz?v=arvores12',import.meta.url)){
+export async function loadBosqueTrees(renderer,url=new URL('../assets/vale/bosque-trees-v12-tripo.bin.gz?v=tripo12a',import.meta.url)){
  const response=await fetch(url,{signal:AbortSignal.timeout(24000)});if(!response.ok)throw Error('Não foi possível carregar as doze árvores do Bosque');
  let buffer=await response.arrayBuffer();
  const magic=new Uint8Array(buffer,0,2);
@@ -54,7 +54,7 @@ export async function loadBosqueTrees(renderer,url=new URL('../assets/vale/bosqu
  // sampled original colours to avoid texture work on hundreds of trees.
  if(renderer.gl&&typeof Image!=='undefined'){
   try{
-   const response=await fetch(new URL('bosque-arvores-v12-textures.bin?v=arvores12',url),{signal:AbortSignal.timeout(24000)});
+   const response=await fetch(new URL(String(url).includes('-tripo')?'bosque-arvores-v12-tripo-textures.bin?v=tripo12a':'bosque-arvores-v12-textures.bin?v=arvores12',url),{signal:AbortSignal.timeout(24000)});
    if(!response.ok)throw Error('Texturas do Bosque indisponíveis');
    const images=parseBosqueTextureArchive(await response.arrayBuffer());
    await Promise.all(variants.map(async(v,i)=>{

@@ -1,11 +1,12 @@
-import {loadBosqueTrees} from './vale-blender-trees.js?v=arvores12';
-import {makeBosqueTreePositions,grassSolidFootprints,isBosqueTreePlacement,isLegacyTree,addTrunkFootprint,newTreeGrassBlocker} from './vale-bosque-positions.mjs?v=arvores12';
-import {loadBosqueGrass,planBosque,loadBosquePlan} from './vale-bosque-capim.mjs?v=arvores12';
+import {loadBosqueTrees} from './vale-blender-trees.js?v=vale-vivo1';
+import {makeBosqueTreePositions,grassSolidFootprints,isBosqueTreePlacement,isLegacyTree,addTrunkFootprint,newTreeGrassBlocker} from './vale-bosque-positions.mjs?v=vale-vivo1';
+import {loadBosqueGrass,planBosque,loadBosquePlan,isBosqueGrass,gapTuft} from './vale-bosque-capim.mjs?v=arvores12';
 import {excavationDelta,excavationSites} from './abismo-ground.mjs';
 import {craterDelta} from './abismo-world.mjs?v=116';
 import {ARENAS,buildArena} from './boss-arenas.mjs?v=v99-live';
 import {buildClayMeadow} from './clay-meadow.mjs?v=capim-tr3';
-import {valeCoast} from './vale-sectors.mjs?v=so-mapa96';
+import {valeCoast,sectorAt} from './vale-sectors.mjs?v=so-mapa96';
+import {resolveMapPlacements,landmarkObstacles,createMapCollisionIndex,rockHeightSampler,createCanopyShade,restoreVacatedGrass} from './vale-map-physics.mjs?v=vale-vivo1';
 import {makeSnowHut} from './vale-hut.mjs?v=pizza02';
 import {terracotta} from './terracotta.js';
 import { blank, crystal, discRing, ellipsoid, vertex } from './gl.js';
@@ -14,9 +15,9 @@ import { identity, mat } from './math.js';
 import { valeGrade, valePaint, valeReserved, valeRoadDistance, VALE_AREAS, VALE_ROADS, SNOW_TERRACES, VALE_START, VALE_LAKE, TERRAIN_DIVS, valeLakeRadius,valeSetpieceReserved,valeIsForest } from './vale-layout.js?v=capim-tr3';
 import {valeDressing} from './vale-dressing.js?v=pizza02';
 import {makeValeForest} from './vale-forest.js?v=capim-tr3';
-import {valeScenicSites} from './vale-scenography.js?v=pizza02';
+import {valeScenicSites} from './vale-scenography.js?v=vale-vivo1';
 import { placeValeProps } from './vale-placement.js?v=pizza02';
-import { loadImageTexture } from './glb.js';
+import { loadImageTexture } from './glb.js?v=vale-vivo1';
 
 // Direct sample of the laboratory map, at its original 500 × 500 size and
 // 90-unit vertical scale. No legacy height, meadow, paths or biome palette.
@@ -97,20 +98,25 @@ export function parseValeProp(bin,d){
 export function findValePosition(x,z,collide,clearance=.6){
   const safe=(a,b)=>Math.abs(a)<248&&Math.abs(b)<248&&!collide(a,b,clearance)&&Math.max(Math.abs(valeGround(a+1,b)-valeGround(a-1,b)),Math.abs(valeGround(a,b+1)-valeGround(a,b-1)))<1.4;
   if(safe(x,z))return {x,z};
-  for(let r=1;r<=23;r++)for(let j=0;j<16;j++){
-    const a=x+r*Math.cos(j*Math.PI/8),b=z+r*Math.sin(j*Math.PI/8);
-    if(safe(a,b))return {x:a,z:b};
+  function search(cx,cz,limit){
+    for(let r=.5;r<=limit;r+=.5){const n=Math.max(16,Math.ceil(2*Math.PI*r/1.4));for(let j=0;j<n;j++){
+      const a=cx+r*Math.cos(j*2*Math.PI/n),b=cz+r*Math.sin(j*2*Math.PI/n);
+      if(safe(a,b))return {x:a,z:b};
+    }}return null;
   }
-  return {x,z};
+  const local=search(x,z,35);if(local)return local;
+  if(safe(VALE_START.x,VALE_START.z))return {...VALE_START};
+  const fallback=search(VALE_START.x,VALE_START.z,70);if(fallback)return fallback;
+  throw Error('Nenhuma posição segura para renascer no Vale.');
 }
 export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX=VALE_START.x,startZ=VALE_START.z,noGrass=false}={}){
-  const [manifest,grassFactory,treeFactory,bakedGrass]=await Promise.all([fetch(DIR+'terrain.json',{signal:AbortSignal.timeout(18000)}).then(r=>{if(!r.ok)throw Error('Catálogo do Vale indisponível');return r.json();}),noGrass?null:loadBosqueGrass(renderer).catch(error=>{console.warn('Capim do Bosque indisponível; sem grama substituta.',error);return null;}),loadBosqueTrees(renderer).catch(error=>{console.warn('Árvores aprovadas do Bosque indisponíveis.',error);return null;}),noGrass?null:loadBosquePlan().catch(error=>{console.warn('Primeira tentativa do campo:',error);stage('Reconectando ao arquivo da grama…');return loadBosquePlan().catch(()=>null);})]);
+  const [manifest,grassFactory,treeFactory,bakedGrass]=await Promise.all([fetch(DIR+'terrain.json',{signal:AbortSignal.timeout(18000)}).then(r=>{if(!r.ok)throw Error('Catálogo do Vale indisponível');return r.json();}),noGrass?null:loadBosqueGrass(renderer).catch(error=>{console.warn('Capim do Bosque indisponível; sem grama substituta.',error);return null;}),loadBosqueTrees(renderer).catch(error=>{console.warn('Árvores Tripo indisponíveis; preservando catálogo anterior.',error);return loadBosqueTrees(renderer,new URL('../assets/vale/bosque-trees-v12.bin.gz?v=arvores12',import.meta.url)).catch(fallback=>{console.warn('Catálogo anterior indisponível:',fallback);return null;});}),noGrass?null:loadBosquePlan().catch(error=>{console.warn('Primeira tentativa do campo:',error);stage('Reconectando ao arquivo da grama…');return loadBosquePlan().catch(()=>null);})]);
   terrainScars=[];
   const allPlacements=placeValeProps(manifest.assets,valeGrade,(x,z)=>valeReserved(x,z)||valeSetpieceReserved(x,z));
-  const placements=allPlacements.filter(q=>(q.m.kind!=='grass'||(!noGrass&&!valeIsForest(q.x,q.z)))&&!isLegacyTree(q));
+  let placements=allPlacements.filter(q=>(q.m.kind!=='grass'||(!noGrass&&!valeIsForest(q.x,q.z)))&&!isLegacyTree(q));
   const forest=makeValeForest(valeGround,{skipLegacyGrass:true,collectTrees:true});
   const groundStyle={bareWoodland:!noGrass};
-  const tiles=buildValeTerrain(renderer,forest.canopyShade,groundStyle);
+
   const gl=renderer.gl, textures=new Map(), model=new Map(), options=new Map();
   const tex=url=>{if(!textures.has(url))textures.set(url,loadImageTexture(gl,url));return textures.get(url);};
   const nearest=new Map();
@@ -150,6 +156,11 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
       failed++; console.warn('Modelo do Vale indisponível:',asset.name,error);
     }
   }}
+  // Collision geometry must exist before any spawn. Only the three tiny
+  // solid rocks are eagerly loaded; decorative meshes still stream later.
+  const solidAssets=jobs.filter(m=>m.kind==='rock');
+  for(const asset of solidAssets){const i=jobs.indexOf(asset);if(i>=0)jobs.splice(i,1);}
+  await Promise.all(solidAssets.map(asset=>loadProp(asset).catch(error=>{failed++;console.warn('Rocha indisponível; omitida para evitar colisão invisível:',asset.name,error);})));
   if(stream){
     // Wait until the render loop is live before requesting optional scenery.
     // The first jobs are the actual meshes closest to the entry point.
@@ -188,110 +199,13 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     forestRanges.get(o.b).push({id,start:o.start,end:o.end});
   }
   for(const q of forestChunks)if(!q.ranges.length)q.data=null;
-  for(const q of placements){
-    q.y=valeGround(q.x,q.z);
-    q.mtx=mat(q.x,q.y,q.z,q.r,q.h,q.h,q.h);
-    {
-      q.cutId=cuttablePillars.add(q.x,q.y,q.z,q.h*1.35,q.h,()=>{
-        const parts=model.get(q.m.name);
-        if(!parts)return null;
-        const data=blank(),indices=[],m=q.mtx;data.materials=[];data.materialOptions=parts.map(p=>p.opts);
-        for(const [id,{geometry:g}] of parts.entries()){
-          const base=data.p.length/3,{p,n,c,uv}=g.data;
-          for(let j=0;j<p.length;j+=3){
-            const x=p[j],y=p[j+1],z=p[j+2],nx=n[j],ny=n[j+1],nz=n[j+2];
-            data.p.push(m[12]+m[0]*x+m[4]*y+m[8]*z,m[13]+m[1]*x+m[5]*y+m[9]*z,m[14]+m[2]*x+m[6]*y+m[10]*z);
-            data.n.push((m[0]*nx+m[4]*ny+m[8]*nz)/q.h,(m[1]*nx+m[5]*ny+m[9]*nz)/q.h,(m[2]*nx+m[6]*ny+m[10]*nz)/q.h);
-            data.c.push(c[j],c[j+1],c[j+2]);data.uv.push(uv[j/3*2],uv[j/3*2+1]);
-          }
-          for(const i of g.indices)indices.push(base+i);
-          for(let i=0;i<g.indices.length;i+=3)data.materials.push(id);
-        }
-        return {data,indices};
-      },true);
-    }
-    cuttablePillars.markGravityExternal(q.cutId);
-    if(SOLID[q.m.kind]){
-      const o=[q.x,q.z,q.h*SOLID[q.m.kind],q.m.kind];
-      o.cutId=q.cutId;obstacles.push(o);
-    }
-    const key=Math.floor(q.x/32)+':'+Math.floor(q.z/32);
-    if(!buckets.has(key))buckets.set(key,[]);
-    buckets.get(key).push(q);
-  }
-  const bosqueTrees=treeFactory?makeBosqueTreePositions(treeFactory,forest,allPlacements,valeGrade):[];
-  for(const q of bosqueTrees){
-   const v=treeFactory.variants[q.variant],r=v.radius*q.h;
-   q.cutId=cuttablePillars.add(q.x,q.y,q.z,r,q.h,()=>treeFactory.cutData(q),true);
-   cuttablePillars.markGravityExternal(q.cutId);
-   const o=q.obstacle??[q.x,q.z,q.radius,q.kind??'tree'];
-   o.cutId=q.cutId;o.bosqueModel=v.name;obstacles.push(addTrunkFootprint(q,treeFactory,o));
-  }
-  const take=(data,from,to)=>({
-    p:data.p.slice(from*3,to*3),n:data.n.slice(from*3,to*3),
-    c:data.c.slice(from*3,to*3),uv:data.uv.slice(from*2,to*2)
-  });
-  const arenas=Object.keys(ARENAS).map(id=>{
-    const {a,b,e,floor,pieces}=buildArena(id,valeGround);
-    return {a,body:renderer.mesh(take(b,0,floor.body)),edge:renderer.mesh(take(e,0,floor.edge)),
-      pieces:pieces.map(({x,z,stops,body,edge})=>{
-        const data=take(b,...body), accents=take(e,...edge);
-        const all=Object.fromEntries(Object.keys(data).map(k=>[k,data[k].concat(accents[k])]));
-        const cutId=addBaked(x,z,all,0,all.p.length/3,true);
-        cuttablePillars.markGravityExternal(cutId);
-        for(const [dx,dz,r] of stops){
-          const o=[x+dx,z+dz,r,'arena'];o.cutId=cutId;obstacles.push(o);
-        }
-        return {x,z,cutId,body:renderer.mesh(data),edge:accents.p.length?renderer.mesh(accents):null};
-      })};
-  });
-  const blockerCells=new Map(), blockerKey=(x,z)=>Math.floor(x/12)+':'+Math.floor(z/12);
-  for(const o of obstacles){
-    const key=blockerKey(o[0],o[1]);
-    if(!blockerCells.has(key))blockerCells.set(key,[]);
-    blockerCells.get(key).push(o);
-  }
-  const solidForGrass=grassFactory?grassSolidFootprints(obstacles):[];
-  if(grassFactory&&!bakedGrass&&typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches)throw Error('Não consegui baixar os dados do Bosque. Verifique a conexão e tente novamente.');
-  const plan=grassFactory?(bakedGrass??planBosque(valeGrade,solidForGrass)):null;
-  if(plan&&bakedGrass&&bosqueTrees.length)plan.treeBlocked=newTreeGrassBlocker(obstacles);
-  if(plan)stage('Montando as gramas 3D do Bosque…');
-  const bosqueGrass=plan?await grassFactory.buildAsync(plan,p=>{
-    if(p.done&&p.done%50000===0)stage('Montando grama 3D · '+Math.min(99,Math.round(p.done/p.total*100))+'%');
-    if(p.upload&&p.upload%36===0)stage('Enviando grama 3D à memória gráfica · '+Math.min(99,Math.round(p.upload/p.total*100))+'%');
-  }):null;
-  const waterObstacle=[VALE_LAKE.x,VALE_LAKE.z,VALE_LAKE.rx,'water'];
-  const shoreObstacle=[0,0,240,'water'];
-  function collide(x,z,r=.29){
-    if(!valeCoast(x,z))return shoreObstacle;
-    if(valeLakeRadius(x,z)<.88+Math.min(1,r)/VALE_LAKE.rx*.4)return waterObstacle;
-    const bx=Math.floor(x/12),bz=Math.floor(z/12);
-    for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)for(const o of blockerCells.get((bx+i)+':'+(bz+j))??[])
-      if(!cuttablePillars.active(o.cutId)&&(x-o[0])**2+(z-o[1])**2<(o[2]+r)**2)return o;
-    return null;
-  }
-  function tracePath(x,z,ax,az,length,{radius=.29}={}){
-    let xx=x,zz=z,hitObstacle=null,hitWall=false;
-    for(let t=.14;t<=length+.0001;t+=.14){
-      const a=x+ax*t,b=z+az*t;
-      if(Math.max(Math.abs(a),Math.abs(b))>VALE_WORLD_LIMIT){hitWall=true;break;}
-      hitObstacle=collide(a,b,radius); if(hitObstacle)break;
-      xx=a;zz=b;
-    }
-    return {x:xx,z:zz,dist:Math.hypot(x-xx,z-zz),hitObstacle,hitWall};
-  }
-  const mesh=(build)=>{const b=blank();build(b);return renderer.mesh(b);};
-  const shadowMesh=mesh(b=>{for(const [x,z] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]])vertex(b,[x,0,z],[0,1,0],[1,1,1],[(x+1)/2,(z+1)/2]);});
-  const groundRingMesh=mesh(b=>discRing(b,.82,1,'ffe399',32));
-  const dangerDiscMesh=mesh(b=>discRing(b,.05,1,'ff5c3b',28));
-  const clayDropMesh=mesh(b=>ellipsoid(b,0,0,0,.18,.14,.18,'e59a5c',0,10,7,.08));
-
   // Clay waymarkers used only on the spiral mountain trail.
   const landmarks=[];
   function addLandmark(x,z,build,range){
     const b=blank();build(b);
     const cutId=addBaked(x,z,b);cuttablePillars.markGravityExternal(cutId);
     landmarks.push({x,z,mesh:renderer.mesh(b),range,cutId});
+    obstacles.push(...landmarkObstacles(b,valeGround,cutId));
   }
   const colors=['9dddf8'];
   for(const [r,road] of VALE_ROADS.entries()){
@@ -321,9 +235,128 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
       },65);
     }
   }
-  for(const q of [...valeDressing(valeGround),...valeScenicSites(valeGround)].filter(q=>!valeSetpieceReserved(q.x,q.z))){
+  const scenicSites=valeScenicSites(valeGround).filter(q=>!valeSetpieceReserved(q.x,q.z));
+  forest.extraTreeSpots=scenicSites.flatMap(q=>q.treeSpots??[]);
+  for(const q of [...valeDressing(valeGround),...scenicSites].filter(q=>!valeSetpieceReserved(q.x,q.z))){
      addLandmark(q.x,q.z,q.build,q.range);
   }
+  const take=(data,from,to)=>({
+    p:data.p.slice(from*3,to*3),n:data.n.slice(from*3,to*3),
+    c:data.c.slice(from*3,to*3),uv:data.uv.slice(from*2,to*2)
+  });
+  const arenas=Object.keys(ARENAS).map(id=>{
+    const {a,b,e,floor,pieces}=buildArena(id,valeGround);
+    return {a,body:renderer.mesh(take(b,0,floor.body)),edge:renderer.mesh(take(e,0,floor.edge)),
+      pieces:pieces.map(({x,z,stops,body,edge})=>{
+        const data=take(b,...body), accents=take(e,...edge);
+        const all=Object.fromEntries(Object.keys(data).map(k=>[k,data[k].concat(accents[k])]));
+        const cutId=addBaked(x,z,all,0,all.p.length/3,true);
+        cuttablePillars.markGravityExternal(cutId);
+        for(const [dx,dz,r] of stops){
+          const o=[x+dx,z+dz,r,'arena'];o.cutId=cutId;obstacles.push(o);
+        }
+        return {x,z,cutId,body:renderer.mesh(data),edge:accents.p.length?renderer.mesh(accents):null};
+      })};
+  });
+  const proposedTrees=treeFactory?makeBosqueTreePositions(treeFactory,forest,allPlacements,valeGrade):[];
+  const validTerrain=(tree)=>(x,z,x0,z0,edge=false)=>{
+    if(Math.max(Math.abs(x),Math.abs(z))>233||!valeCoast(x,z)||valeSetpieceReserved(x,z))return false;
+    if(tree){
+      if((!edge&&!valeIsForest(x,z))||valeRoadDistance(x,z)<(edge?3.6:6.4))return false;
+      if(!edge&&valeReserved(x,z)&&!valeReserved(x0,z0))return false;
+      if(edge&&sectorAt(x,z)!==sectorAt(x0,z0))return false;
+    }else if(!edge&&valeReserved(x,z))return false;
+    if(edge)return true;
+    const slope=Math.hypot(valeGrade(x+2,z)-valeGrade(x-2,z),valeGrade(x,z+2)-valeGrade(x,z-2))/4;
+    return slope<(tree?.85:.58);
+  };
+  const resolved=resolveMapPlacements({placements,trees:proposedTrees,factory:treeFactory,
+    rockParts:name=>model.get(name)?.map(p=>p.geometry),fixed:obstacles,ground:valeGrade,
+    region:sectorAt,treeValid:validTerrain(true),propValid:validTerrain(false)});
+  placements=resolved.placements;
+  const bosqueTrees=resolved.trees;
+  propStats.objects=placements.length;
+  const placementStats=resolved.stats;
+  const tiles=buildValeTerrain(renderer,createCanopyShade(bosqueTrees,treeFactory),groundStyle);
+  for(const q of placements){
+    q.y=valeGround(q.x,q.z);
+    q.mtx=mat(q.x,q.y,q.z,q.r,q.h,q.h,q.h);
+    {
+      q.cutId=cuttablePillars.add(q.x,q.y,q.z,q.hitRadius??q.h*1.35,q.h,()=>{
+        const parts=model.get(q.m.name);
+        if(!parts)return null;
+        const data=blank(),indices=[],m=q.mtx;data.materials=[];data.materialOptions=parts.map(p=>p.opts);
+        for(const [id,{geometry:g}] of parts.entries()){
+          const base=data.p.length/3,{p,n,c,uv}=g.data;
+          for(let j=0;j<p.length;j+=3){
+            const x=p[j],y=p[j+1],z=p[j+2],nx=n[j],ny=n[j+1],nz=n[j+2];
+            data.p.push(m[12]+m[0]*x+m[4]*y+m[8]*z,m[13]+m[1]*x+m[5]*y+m[9]*z,m[14]+m[2]*x+m[6]*y+m[10]*z);
+            data.n.push((m[0]*nx+m[4]*ny+m[8]*nz)/q.h,(m[1]*nx+m[5]*ny+m[9]*nz)/q.h,(m[2]*nx+m[6]*ny+m[10]*nz)/q.h);
+            data.c.push(c[j],c[j+1],c[j+2]);data.uv.push(uv[j/3*2],uv[j/3*2+1]);
+          }
+          for(const i of g.indices)indices.push(base+i);
+          for(let i=0;i<g.indices.length;i+=3)data.materials.push(id);
+        }
+        return {data,indices};
+      },true);
+    }
+    cuttablePillars.markGravityExternal(q.cutId);
+    if(SOLID[q.m.kind]){
+      const o=[q.x,q.z,q.hitRadius??q.h*SOLID[q.m.kind],q.m.kind];
+      o.cutId=q.cutId;if(q.hitHull){o.hitHull=q.hitHull;o.plantHull=q.hitHull;o.hitBottom=q.y;o.hitTop=q.y+q.h;if(q.m.kind==='rock')o.rockSurface=rockHeightSampler(model.get(q.m.name).map(p=>p.geometry),q);}obstacles.push(o);
+    }
+    const key=Math.floor(q.x/32)+':'+Math.floor(q.z/32);
+    if(!buckets.has(key))buckets.set(key,[]);
+    buckets.get(key).push(q);
+  }
+  for(const q of bosqueTrees){
+   const v=treeFactory.variants[q.variant],r=v.radius*q.h;
+   q.cutId=cuttablePillars.add(q.x,q.y,q.z,r,q.h,()=>treeFactory.cutData(q),true);
+   cuttablePillars.markGravityExternal(q.cutId);
+   const o=[q.x,q.z,q.hitRadius??q.radius,q.kind??'tree'];
+   o.cutId=q.cutId;o.bosqueModel=v.name;o.canopyRadius=q.canopyRadius;o.canopyHull=q.canopyHull;o.crownBottom=q.crownBottom;o.crownTop=q.crownTop;o.hitHull=q.hitHull;o.plantHull=q.plantHull;o.hitBottom=q.y;o.hitTop=q.y+q.h;obstacles.push(o);
+  }
+  const querySolid=createMapCollisionIndex(obstacles);
+  const solidForGrass=grassFactory?grassSolidFootprints(obstacles):[];
+  if(grassFactory&&!bakedGrass&&typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches)throw Error('Não consegui baixar os dados do Bosque. Verifique a conexão e tente novamente.');
+  const plan=grassFactory?(bakedGrass??planBosque(valeGrade,solidForGrass)):null;
+  let restoredGrass=null;
+  if(plan&&bakedGrass){plan.treeBlocked=newTreeGrassBlocker(obstacles);
+    restoredGrass=restoreVacatedGrass(plan,[...placementStats.oldTreeRoots,...placementStats.oldRockRoots],plan.treeBlocked,isBosqueGrass,gapTuft);
+  }
+  if(plan)stage('Montando as gramas 3D do Bosque…');
+  const bosqueGrass=plan?await grassFactory.buildAsync(plan,p=>{
+    if(p.done&&p.done%50000===0)stage('Montando grama 3D · '+Math.min(99,Math.round(p.done/p.total*100))+'%');
+    if(p.upload&&p.upload%36===0)stage('Enviando grama 3D à memória gráfica · '+Math.min(99,Math.round(p.upload/p.total*100))+'%');
+  }):null;
+  if(restoredGrass){placementStats.grassReplanted=restoredGrass.replanted;placementStats.grassCandidates=restoredGrass.candidates;}
+  const waterObstacle=[VALE_LAKE.x,VALE_LAKE.z,VALE_LAKE.rx,'water'];
+  const shoreObstacle=[0,0,240,'water'];
+  function collide(x,z,r=.29,footY=undefined){
+    if(!valeCoast(x,z))return shoreObstacle;
+    if(valeLakeRadius(x,z)<.88+Math.min(1,r)/VALE_LAKE.rx*.4)return waterObstacle;
+    return querySolid(x,z,r,footY,id=>cuttablePillars.active(id));
+  }
+  function tracePath(x,z,ax,az,length,{radius=.29,curY=undefined}={}){
+    let xx=x,zz=z,hitObstacle=null,hitWall=false;
+    if(length<=0)return {x,z,dist:0,hitObstacle,hitWall};
+    const base=valeGround(x,z);
+    for(let t=Math.min(.14,length);t<=length+.0001;t=Math.min(length,t+.14)){
+      const a=x+ax*t,b=z+az*t;
+      if(Math.max(Math.abs(a),Math.abs(b))>VALE_WORLD_LIMIT){hitWall=true;break;}
+      const foot=Number.isFinite(curY)?curY+valeGround(a,b)-base:undefined;
+      hitObstacle=collide(a,b,radius,foot); if(hitObstacle)break;
+      xx=a;zz=b;
+      if(t>=length)break;
+    }
+    return {x:xx,z:zz,dist:Math.hypot(x-xx,z-zz),hitObstacle,hitWall};
+  }
+  const mesh=(build)=>{const b=blank();build(b);return renderer.mesh(b);};
+  const shadowMesh=mesh(b=>{for(const [x,z] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]])vertex(b,[x,0,z],[0,1,0],[1,1,1],[(x+1)/2,(z+1)/2]);});
+  const groundRingMesh=mesh(b=>discRing(b,.82,1,'ffe399',32));
+  const dangerDiscMesh=mesh(b=>discRing(b,.05,1,'ff5c3b',28));
+  const clayDropMesh=mesh(b=>ellipsoid(b,0,0,0,.18,.14,.18,'e59a5c',0,10,7,.08));
+
   const gravityPlacements=new Set(), placementForGravity=new Map(placements.map(q=>[q.cutId,q]));
   let fx=0,fz=1,drawn=0;
 
@@ -495,7 +528,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     }
     propStats.rendered=drawn;
   }
-  return {isVale:true,noGrass,campfire:forest.fire,pineCount:forest.pineCount,propStats,grassStats:bosqueGrass?.stats,treeStats:treeFactory?.stats,streamProps,overworld:{draw,setViewDir(x,z){fx=x;fz=z;}},cuttablePillars,bushes:{events:0,active:0,update(){},draw(){}},
+  return {isVale:true,noGrass,campfire:forest.fire,pineCount:forest.pineCount,propStats,placementStats,grassStats:bosqueGrass?.stats,treeStats:treeFactory?.stats,streamProps,overworld:{draw,setViewDir(x,z){fx=x;fz=z;}},cuttablePillars,bushes:{events:0,active:0,update(){},draw(){}},
     takeGravity(id){
       const q=placementForGravity.get(id);
       if(q&&!model.get(q.m.name))return false;
@@ -503,7 +536,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
       if(q)gravityPlacements.add(q);
       return true;
     },
-    openMeteorCrater,clearMeteorCrater,meteorExcavations,liftMeteorChunk,releaseMeteorChunk,terrainScars:()=>terrainScars.map(s=>({...s})),groundHeight:valeGround,findSpawn:(x,z,r)=>findValePosition(x,z,collide,r),tracePath,collide,groundRingMesh,dangerDiscMesh,shadowMesh,clayDropMesh,
+    openMeteorCrater,clearMeteorCrater,meteorExcavations,liftMeteorChunk,releaseMeteorChunk,terrainScars:()=>terrainScars.map(s=>({...s})),groundHeight:(x,z,footY)=>querySolid.ground(x,z,footY,valeGround(x,z),id=>cuttablePillars.active(id)),findSpawn:(x,z,r)=>findValePosition(x,z,collide,r),tracePath,collide,groundRingMesh,dangerDiscMesh,shadowMesh,clayDropMesh,
     obstacles,platforms:[],fragments:[],vertexCount:tiles.reduce((n,t)=>n+t.mesh.count,0)};
   }
 }

@@ -3,6 +3,7 @@ import { H } from './world.js?v=abismo116';
 import { REGIONS } from './overworld.js?v=pizza02';
 import { mix } from './math.js';
 import { sfx } from './audio.js';
+import {cue,idleCue,canDamage} from './combat-cadence.mjs?v=vale-vivo1';
 
 export const TITAN_LEASH = Object.freeze({player:12,boss:11.35,reenter:4.65});
 const arena=REGIONS.arena;
@@ -35,7 +36,8 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
   for(let i=attacks.length-1;i>=0;i--)if(attacks[i].owner===e)attacks.splice(i,1);
   for(let i=telegraphs.length-1;i>=0;i--)if(telegraphs[i].owner===e)telegraphs.splice(i,1);
   e.titanMove=null;
-  e.titanRecovery=0;
+  e.titanRecovery=0;e.titanRecoveryDuration=0;e.titanComboRemaining=0;
+  idleCue(e);
   e.farmSlamRemaining=null;
   e.farmSlamImpact=0;
  }
@@ -54,15 +56,21 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
   const kind=choices.includes(opening)?opening:choices[Math.min(choices.length-1,Math.floor(cap(rng())*choices.length))];
   e.titanLastMove=kind;
   const enraged=e.hp<=e.maxHp*.5;
+  const follow=(e.titanComboRemaining||0)>0;
+  const comboLength=follow?e.comboLength:enraged?3:2;
+  const comboStep=follow?e.comboStep+1:0;
+  e.titanComboRemaining=follow?e.titanComboRemaining-1:comboLength-1;
+  cue(e,kind,'windup',0,comboStep,comboLength);
   e.aiState='windup';
   if(kind==='slam'){
    const x=e.x,z=e.z,r=enraged?4.1:3.35,duration=enraged?.82:1.05;
-   e.aiTimer=duration;e.attackCD=enraged?2.4:3.1;e.farmSlamRemaining=duration;
+   e.aiTimer=duration;e.attackCD=duration+(e.titanComboRemaining?.74:1.25);e.farmSlamRemaining=duration;
    telegraphs.push({owner:e,arenaSlam:true,x,z,r,t:0,duration,onTrigger:(damagePlayer)=>{
     if(!valid(e,player))return;
-    e.slamSquash=.45;e.farmSlamImpact=.40;
+    e.slamSquash=.45;e.farmSlamImpact=.40;e.aiState='chase';cue(e,'slam','active',0);
+    e.titanRecoveryDuration=e.titanRecovery=e.titanComboRemaining?.65:1.10;
     effect(x,z,r,.35);
-    if(Math.hypot(player.x-x,player.z-z)<=r&&player.jump<.85)damagePlayer(enraged?e.damage+6:e.damage,x,z);
+    if(Math.hypot(player.x-x,player.z-z)<=r&&canDamage(player,.85))damagePlayer(enraged?e.damage+6:e.damage,x,z);
    }});
    return;
   }
@@ -97,11 +105,11 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
    }
   }
   e.titanMove=a;attacks.push(a);
-  e.attackCD=a.duration+(enraged?.43:.70);
+  e.attackCD=a.duration+(e.titanComboRemaining?.65:1.08);
  }
  function hit(a,player,damagePlayer,amount=a.damage){
-  if(a.hit||player.jump>=a.jump)return;
-  a.hit=true;damagePlayer(amount,a.x,a.z);
+  if(a.hit||(player.jump||0)>=a.jump)return;
+  a.hit=true;if(canDamage(player,a.jump))damagePlayer(amount,a.x,a.z);
  }
  function positionAtGrip(e,a,f){
   const snapshot={...e,titanMove:{...a,t:f*a.windup}};
@@ -119,11 +127,12 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
   }
   if(a.kind==='titan-boulder'&&!a.locked){
    a.toX=a.x=player.x;a.toZ=a.z=player.z;
-   if(a.t>=a.windup-.23)a.locked=true;
+   if(a.t>=a.windup-.55)a.locked=true;
   }
   e.aiState=a.t<a.windup?'windup':a.t<a.release?'lunge':'chase';
   a.phase=a.t<a.windup?'windup':a.t<a.release?'active':'recovery';
   const p=a.progress=a.phase==='windup'?cap(a.t/a.windup):a.phase==='active'?cap((a.t-a.windup)/(a.release-a.windup)):cap((a.t-a.release)/(a.duration-a.release));
+  cue(e,a.kind,a.phase,p);
   const active=a.t>=a.windup&&prev<a.release;
   const crossedImpact=prev<a.release&&a.t>=a.release;
   const crossedWindup=prev<a.windup&&a.t>=a.windup;
@@ -192,7 +201,8 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
   if(a.t>=a.duration) {
    if(attacks.includes(a))attacks.splice(attacks.indexOf(a),1);
    e.titanMove=null;
-   e.titanRecovery=e.hp<=e.maxHp*.5?.36:.59;
+   e.titanRecoveryDuration=e.titanRecovery=e.titanComboRemaining?.61:.99;
+   cue(e,a.kind,'recovery',0);
   }
  }
  function update(e,player,dt,damagePlayer){
@@ -220,6 +230,7 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
   if(e.titanMove){stepAttack(e,player,dt,damagePlayer);return;}
   if(e.titanRecovery>0&&e.attackCD>0){
     e.titanRecovery=Math.max(0,e.titanRecovery-dt);
+    cue(e,e.combatMove,'recovery',1-e.titanRecovery/(e.titanRecoveryDuration||1));
     e.moving=mix(e.moving,0,Math.min(1,dt*12));
     e.hopY=mix(e.hopY,0,Math.min(1,dt*10));
     return;
@@ -227,6 +238,7 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
   e.titanRecovery=0;
   const d=dist(e,player);
   if(e.aiState==='windup'&&e.farmSlamRemaining!=null){
+   cue(e,'slam','windup',1-e.farmSlamRemaining/(e.aiTimer||1));
    rotate(e,player.x,player.z,dt);
    e.moving=.25;e.phase+=dt*13;
    e.hopY=mix(e.hopY,.35,Math.min(1,dt*4));
@@ -236,7 +248,8 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
    e.hopY=0;e.aiState='chase';
    return;
   }
-  if(e.attackCD<=0){prepare(e,player);if(e.aiState==='windup')return;}
+  if(e.attackCD<=0&&(callbacks.titanCanAttack?.(e,player)??true)){prepare(e,player);if(e.aiState==='windup')return;}
+  if(!e.titanComboRemaining)idleCue(e);else cue(e,e.combatMove,'idle',0,e.comboStep,e.comboLength);
   rotate(e,player.x,player.z,dt);
   const moved=d>2.6&&walk(e,player.x-e.x,player.z-e.z,dt*e.speed*(e.hp<=e.maxHp*.5?1.25:1));
   e.moving=mix(e.moving,moved?.9:0,Math.min(1,dt*8));

@@ -1,12 +1,14 @@
-import {SLIME_HP,SLIME_DAMAGE,SLIME_COIN,slimeSpawns,slimeInsideForest,advanceSlime,cancelSlimeHop,SLIME_HOP} from './slime-enemy.mjs?v=1';
+import {SLIME_HP,SLIME_DAMAGE,SLIME_COIN,slimeSpawns,slimeInsideForest,advanceSlime,cancelSlimeHop,SLIME_HOP,SLIME_LAUNCH,SLIME_LAND} from './slime-enemy.mjs?v=vale-vivo1';
 import {valeEncounterLimit,valeEncounterSpawn} from './vale-encounters.js?v=vale10';
 import {valeHome} from './vale-layout.js?v=pizza02';
-import { updateFamilyCast, tryFamilyCast } from './family-attacks.js';
+import { updateFamilyCast, tryFamilyCast } from './family-attacks.js?v=vale-vivo1';
+import { cue,idleCue,canDamage,startMobCadence,finishMobCadence,resetCombatCadence,nearbyThreat,lungeSpec,castSpec } from './combat-cadence.mjs?v=vale-vivo1';
+import { beginBossCombat,advanceBossCombat,clearBossCombat } from './boss-cadence.mjs?v=vale-vivo1';
 import { TAU, mix } from './math.js';
 import { H, PORTAL_POS, WORLD_LIMIT } from './world.js?v=abismo116';
 import { REGIONS, getOuterBiomes } from './overworld.js?v=pizza02';
 import { sfx } from './audio.js';
-import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=abismo116';
+import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=vale-vivo1';
 
 const PROJ_POOL_SIZE = 64;
 const DROP_POOL_SIZE = 42;
@@ -112,7 +114,20 @@ export function createEnemySystem(world, progression, callbacks) {
   }));
 
   const telegraphs = [];
-  const titan = createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks});
+  const titan = createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks:{...callbacks,titanCanAttack:(e,p)=>!enemies.some(o=>o!==e&&nearbyThreat(o,p))}});
+  const bossContext = damagePlayer=>({
+    world,H,telegraphs,fireProjectile,damagePlayer,
+    onRelease:callbacks.onEnemyRelease,
+    impact(x,z,r,shake,ground){
+      sfx.bossSlam();callbacks.onShake?.(shake);
+      if(ground)callbacks.onBossSlamFX?.(x,z,r);
+    }
+  });
+  const segmentHit=(px,pz,ax,az,bx,bz,r)=>{
+    const dx=bx-ax,dz=bz-az,ll=dx*dx+dz*dz;
+    const t=ll?Math.max(0,Math.min(1,((px-ax)*dx+(pz-az)*dz)/ll)):0;
+    return Math.hypot(px-ax-dx*t,pz-az-dz*t)<r;
+  };
 
   function spawnEnemy(kind, x, z, patrolRadius = 3.2, zone = null) {
     const tpl = ENEMY_TEMPLATES[kind];
@@ -175,6 +190,8 @@ export function createEnemySystem(world, progression, callbacks) {
       shellActive: !!tpl.isBoss,
       shellBrokenTimer: 0,
       bossAttackIndex: 0,
+      combatMove:null,combatPhase:'idle',combatProgress:0,comboStep:0,comboLength:1,
+      bossCombat:null,mobComboTTL:0,mobComboPending:0,
     };
     enemies.push(e);
     return e;
@@ -337,7 +354,7 @@ export function createEnemySystem(world, progression, callbacks) {
     if (!enemy.isBoss || !enemy.shellActive) return false;
     enemy.shellActive = false;
     enemy.shellBrokenTimer = 9.0;
-    enemy.stun = Math.max(enemy.stun, 2.2);
+    interrupt(enemy,2.2);
     enemy.slamSquash = 0.38;
     sfx.shellBreak();
     callbacks.onFloatingText?.(enemy.x, H(enemy.x, enemy.z) + 3.2, enemy.z, 'CASCA QUEBRADA!', '#ffd86b');
@@ -348,7 +365,9 @@ export function createEnemySystem(world, progression, callbacks) {
 
   // Taking the impulse cancels the prepared attack, including a delayed ground slam.
   function interrupt(enemy, seconds) {
-    const attacking = enemy.aiState === 'windup' || enemy.aiState === 'lunge';
+    const attacking = enemy.aiState === 'windup' || enemy.aiState === 'lunge'||!!enemy.bossCombat||!!enemy.familyCast;
+    if(enemy.bossCombat)clearBossCombat(enemy,telegraphs);
+    resetCombatCadence(enemy);enemy.familyRecovery=0;
     if(enemy.kind==='slime')cancelSlimeHop(enemy);
     if (attacking) {
       enemy.familyCast = null;
@@ -373,10 +392,11 @@ export function createEnemySystem(world, progression, callbacks) {
       enemy.aiState==='windup' && !enemy.familyCast;
     if(counter){
       interrupt(enemy,.38);
-      enemy.familyRecovery=Math.max(enemy.familyRecovery||0,.55);
+      enemy.familyRecovery=Math.max(enemy.familyRecovery||0,.55);enemy.recoveryDuration=enemy.familyRecovery;
       callbacks.onCounter?.(enemy);
     }
-    if(enemy.familyRecovery>0 && enemy.biomeBoss) dmg*=1.15;
+    // Opening after a committed move: a small reward, shell rules still apply.
+    if(enemy.isBoss&&(enemy.familyRecovery>0||enemy.combatPhase==='recovery')) dmg*=1.15;
 
     if (enemy.isBoss) {
       if (opts.breaksShell && enemy.shellActive) {
@@ -412,6 +432,8 @@ export function createEnemySystem(world, progression, callbacks) {
       enemy.alive = false;
       if(enemy.farmGolem)titan.clear(enemy);
       enemy.familyCast = null;
+      if(enemy.bossCombat)clearBossCombat(enemy,telegraphs);
+      resetCombatCadence(enemy);
       enemy.dying = true;
       enemy.deathTimer = 0.56;
       enemy.cracks = 0;
@@ -570,12 +592,14 @@ export function createEnemySystem(world, progression, callbacks) {
   }
 
   function update(dt, player, damagePlayer) {
+    dt=Math.min(.10,Math.max(0,dt));
+    const ctx=bossContext(damagePlayer);
     for (let i = telegraphs.length - 1; i >= 0; i--) {
       const tg = telegraphs[i];
       tg.t += dt;
       if (tg.arenaSlam) tg.owner.farmSlamRemaining = Math.max(0,tg.duration-tg.t);
       if (tg.t >= tg.duration) {
-        if (tg.onTrigger && tg.owner.alive && !(tg.owner.allyTime>0) && tg.owner.stun <= 0 && !tg.owner.darkBladePin) {
+        if (tg.onTrigger && tg.owner.alive && !(tg.owner.allyTime>0) && tg.owner.stun <= 0 && !tg.owner.darkBladePin && !tg.owner.gravityHeld && !tg.owner.doomHeld) {
           if (!tg.arenaSlam || titan.valid(tg.owner,player)) tg.onTrigger(damagePlayer);
         }
         if (tg.arenaSlam) tg.owner.farmSlamRemaining = null;
@@ -613,6 +637,7 @@ export function createEnemySystem(world, progression, callbacks) {
           e.respawnTimer -= dt;
           if (e.respawnTimer <= 0) {
             e.familyCast = null;
+            e.bossCombat=null;resetCombatCadence(e);
             e.familyTurn = 0;
             e.familyRecovery=0;
             e.alive = true;
@@ -635,6 +660,10 @@ export function createEnemySystem(world, progression, callbacks) {
       e.hitFlash = Math.max(0, e.hitFlash - dt);
       e.stun = Math.max(0, e.stun - dt);
       e.attackCD = Math.max(0, e.attackCD - dt);
+      if(e.mobComboTTL>0){
+        e.mobComboTTL=Math.max(0,e.mobComboTTL-dt);
+        if(e.mobComboTTL===0)e.mobComboPending=0;
+      }
       e.slamSquash = Math.max(0, e.slamSquash - dt * 1.8);
       if (e.farmSlamImpact > 0) e.farmSlamImpact = Math.max(0, e.farmSlamImpact - dt);
       if (e.cracks > 0) {
@@ -657,12 +686,22 @@ export function createEnemySystem(world, progression, callbacks) {
 
       if (e.darkBladePin) {
         if(e.kind==='slime')cancelSlimeHop(e);
+        if(e.bossCombat)clearBossCombat(e,telegraphs);
+        e.familyCast=null;resetCombatCadence(e);
+        if(e.farmGolem)titan.clear(e);
+        for(let i=telegraphs.length-1;i>=0;i--)if(telegraphs[i].owner===e)telegraphs.splice(i,1);
+        e.aiState='chase';e.aiTimer=0;
         e.moving = e.attackBlend = e.strikeBlend = 0;
         continue;
       }
       if(e.gravityHeld||e.doomHeld){
         if(e.kind==='slime')cancelSlimeHop(e);
         e.familyCast=null;
+        if(e.bossCombat)clearBossCombat(e,telegraphs);
+        if(e.farmGolem)titan.clear(e);
+        resetCombatCadence(e);
+        for(let i=telegraphs.length-1;i>=0;i--)if(telegraphs[i].owner===e)telegraphs.splice(i,1);
+        e.aiState='chase';e.aiTimer=0;
         e.moving=0;e.attackBlend*=Math.exp(-dt*11);e.strikeBlend=0;e.phase+=dt*5.8;
         continue;
       }
@@ -671,9 +710,14 @@ export function createEnemySystem(world, progression, callbacks) {
         continue;
       }
 
+      if (advanceBossCombat(e,player,dt,ctx)) continue;
       if (updateFamilyCast(e, dt, player, damagePlayer, world)) continue;
       if (e.stun > 0) {
         if(e.kind==='slime')cancelSlimeHop(e);
+        if(e.farmGolem)titan.clear(e);
+        resetCombatCadence(e);
+        if(e.aiState==='windup'||e.aiState==='lunge'){e.aiState='chase';e.aiTimer=0;e.attackCD=Math.max(e.attackCD,e.stun+.4);}
+        for(let i=telegraphs.length-1;i>=0;i--)if(telegraphs[i].owner===e)telegraphs.splice(i,1);
         e.moving = mix(e.moving, 0, Math.min(1, dt * 8));
         e.hopY = mix(e.hopY, 0, Math.min(1, dt * 10));
         e.phase += dt * 4.5;
@@ -683,15 +727,33 @@ export function createEnemySystem(world, progression, callbacks) {
       if (e.allyTime > 0) { updateAlly(e,player,dt);if(e.kind==='slime')e.slimeT=((e.slimeT||0)+dt)%SLIME_HOP; continue; }
       if(e.kind==='slime'){
         e.slimeGroundY=H(e.x,e.z);
-        advanceSlime(e,player,dt,walk,damagePlayer);
+        if(!e.slimeHopping&&Math.hypot(e.x-player.x,e.z-player.z)<12&&
+           enemies.some(o=>o!==e&&nearbyThreat(o,player))){e.moving=0;idleCue(e);continue;}
+        const was=e.slimeHopping;
+        advanceSlime(e,player,dt,(o,dx,dz,step)=>{if(!o.slimeAttack)return walk(o,dx,dz,step);const moved=tryStep(o,dx*step,dz*step);if(!moved)o.slimeHit=true;return moved;},(d,x,z)=>{if(canDamage(player,.70))damagePlayer(d,x,z);});
+        if(!was&&e.slimeHopping&&e.slimeAttack){
+          const reach=e.slimeStride*(SLIME_LAND-SLIME_LAUNCH);
+          const end=world.tracePath(e.x,e.z,e.slimeDX,e.slimeDZ,reach,{radius:e.radius});
+          telegraphs.push({owner:e,x:end.x,z:end.z,r:e.radius+.6,t:e.slimeT||0,duration:SLIME_LAND});
+        }
+        if(e.slimeHopping&&e.slimeAttack){
+          const t=e.slimeT;
+          const phase=t<SLIME_LAUNCH?'windup':t<SLIME_LAND?'active':'recovery';
+          const u=phase==='windup'?t/SLIME_LAUNCH:phase==='active'?(t-SLIME_LAUNCH)/(SLIME_LAND-SLIME_LAUNCH):(t-SLIME_LAND)/(SLIME_HOP-SLIME_LAND);
+          cue(e,'slime-hop',phase,u,0,1);
+        }else idleCue(e);
         continue;
       }
       if(e.familyRecovery>0){
         e.familyRecovery=Math.max(0,e.familyRecovery-dt);
+        cue(e,e.combatMove,'recovery',1-e.familyRecovery/(e.recoveryDuration||e.familyRecovery||1));
         e.moving=mix(e.moving,0,Math.min(1,dt*13));
         e.hopY=mix(e.hopY,0,Math.min(1,dt*12));
         e.phase+=dt*3;
         continue;
+      }
+      if(e.aiState!=='windup'&&e.aiState!=='lunge'&&e.aiState!=='training-windup'){
+        if(e.mobComboPending)cue(e,e.combatMove,'idle',0,e.comboStep,e.comboLength);else idleCue(e);
       }
       if (e.aiState !== 'windup' && e.aiState !== 'lunge') separate(e, player, dt);
       const dx = player.x - e.x;
@@ -710,15 +772,16 @@ export function createEnemySystem(world, progression, callbacks) {
         e.attackBlend=mix(e.attackBlend,e.aiState==='training-windup'?1:0,Math.min(1,dt*12));
         if(e.aiState==='training-windup'){
           e.aiTimer-=dt;
-          if(e.aiTimer<=0)e.aiState='chase';
+          cue(e,'training-dodge','windup',1-e.aiTimer/1.02,0,1);
+          if(e.aiTimer<=0){e.aiState='chase';cue(e,'training-dodge','recovery',0,0,1);}
         }
         if(e.aiState!=='training-windup'&&e.attackCD<=0&&dist<7.3){
           const x=player.x,z=player.z,r=1.68,duration=1.02;
-          e.aiState='training-windup';e.aiTimer=duration;e.attackCD=2.38;
+          e.aiState='training-windup';e.aiTimer=duration;e.attackCD=2.38;cue(e,'training-dodge','windup',0,0,1);
           telegraphs.push({owner:e,x,z,r,t:0,duration,training:true,
             onTrigger:()=>{
               if(!callbacks.trainingActive?.())return;
-              const missed=Math.hypot(x-player.x,z-player.z)>r || player.jump>.73;
+              const missed=Math.hypot(x-player.x,z-player.z)>r || !canDamage(player,.73) || !!callbacks.trainingDodgeProtected?.();
               e.strikeBlend=1;
               if(missed)callbacks.onTrainingDodge?.();
               else damagePlayer(5,x,z);
@@ -731,9 +794,10 @@ export function createEnemySystem(world, progression, callbacks) {
       if(e.aiState==='training-windup')e.aiState='chase';
 
       if (e.aiState === 'windup') {
-        e.rot = e.kind==='errante'?Math.atan2(e.lungeDirX,e.lungeDirZ):Math.atan2(dx,dz);
+        e.rot = e.kind==='errante'?Math.atan2(e.lungeDirX,e.lungeDirZ):(e.castAngle??Math.atan2(dx,dz));
         e.moving = 0.25;
         e.aiTimer -= dt;
+        cue(e,e.combatMove|| (e.kind==='errante'?'lunge':'cast'),'windup',1-e.aiTimer/(e.windupDuration||1));
         // Expressive telegraph lift
         if (e.kind === 'rachado' || e.kind === 'training') {
           e.hopY = mix(e.hopY, 0.28, Math.min(1, dt * 6));
@@ -743,15 +807,17 @@ export function createEnemySystem(world, progression, callbacks) {
         if (e.aiTimer <= 0) {
           if (e.kind === 'errante') {
             e.aiState = 'lunge';
-            e.aiTimer = e.rusher?.46:.34;
-            e.lungeDuration=e.aiTimer;
+            e.aiTimer = (e.committedLunge||lungeSpec(e)).duration;
+            e.lungeDuration=e.aiTimer;e.lungeHit=false;
+            cue(e,'lunge','active',0);
             e.hopY = 0.22;
           } else if (e.kind === 'rachado' || e.kind === 'training') {
             const outerMob = e.zone?.tier === 'outer';
-            const spd = e.kind === 'training' ? 4.4 : outerMob ? 7.0 : 5.6;
+            const spec=castSpec(e);
+            const spd=spec.speed;
             const shots = e.multiShot || 1;
             const baseAng = e.castAngle??Math.atan2(dx,dz);
-            const spread = 0.24;
+            const spread=spec.spread;
             const col = e.kind === 'training' ? [0.76, 0.65, 1.0] : (e.tintAmt > 0.35 ? e.tint : [0.95, 0.38, 1.0]);
             for (let s = 0; s < shots; s++) {
               const a = baseAng + (s - (shots - 1) / 2) * spread;
@@ -759,8 +825,8 @@ export function createEnemySystem(world, progression, callbacks) {
             }
             e.strikeBlend = 1.0;
             e.aiState = 'chase';
-            e.attackCD = e.kind === 'training' ? 2.6 : outerMob ? 1.65 : 2.3;
-            if(e.kind==='rachado')e.familyRecovery=.46;
+            finishMobCadence(e,'cast');
+            cue(e,'cast','active',0);e.strikeBlend=1;
             callbacks.onEnemyRelease?.(e,baseAng);
           } else if (e.isBoss) {
             e.slamSquash = 0.42;
@@ -773,28 +839,23 @@ export function createEnemySystem(world, progression, callbacks) {
       }
 
       if (e.aiState === 'lunge') {
+        const oldX=e.x,oldZ=e.z;
         e.aiTimer -= dt;
-        e.hopY = Math.sin((e.aiTimer / (e.lungeDuration||.34)) * Math.PI) * 0.36;
+        e.hopY = Math.sin(Math.max(0,e.aiTimer/(e.lungeDuration||.34))*Math.PI)*.36;
+        cue(e,'lunge','active',1-e.aiTimer/(e.lungeDuration||.34));
         const outerMob = e.zone?.tier === 'outer';
-        const step = dt * (e.rusher ? (outerMob ? 10.6 : 9.0) : (outerMob ? 9.2 : 8.0));
-        if (!tryStep(e, e.lungeDirX * step, e.lungeDirZ * step)) {
-          e.aiTimer = 0;
-        } else if (Math.hypot(player.x - e.x, player.z - e.z) < e.radius + 0.65 && player.jump < 0.75) {
-          damagePlayer(e.damage, e.x, e.z);
-          e.slamSquash = 0.28;
-          e.familyRecovery=.38;
-          e.aiState = 'chase';
-          e.attackCD = outerMob ? 1.2 : 1.85;
+        const step = Math.min(dt,Math.max(0,e.aiTimer+dt))*(e.committedLunge||lungeSpec(e)).speed;
+        if (!tryStep(e, e.lungeDirX * step, e.lungeDirZ * step)) e.aiTimer=0;
+        if(!e.lungeHit&&segmentHit(player.x,player.z,oldX,oldZ,e.x,e.z,e.radius+.65)){
+          e.lungeHit=true;
+          if(canDamage(player,.75))damagePlayer(e.damage,e.x,e.z);
+          e.aiTimer=0;e.slamSquash=.28;
         }
-        if (e.aiTimer <= 0) {
-          e.slamSquash = 0.22;
-          e.hopY = 0;
-          e.aiState = 'chase';
-          e.attackCD = outerMob ? 1.1 : 1.65;
-          e.familyRecovery=.53;
-        }
-        e.moving = 1;
-        e.phase += dt * 18;
+        if(e.aiTimer<=0){
+          e.slamSquash=Math.max(e.slamSquash,.22);e.hopY=0;e.aiState='chase';
+          finishMobCadence(e,'lunge');cue(e,'lunge','active',1);e.moving=0;
+        }else e.moving=1;
+        e.phase+=dt*18;
         continue;
       }
 
@@ -820,6 +881,7 @@ export function createEnemySystem(world, progression, callbacks) {
         (!e.zone || Math.hypot(player.x - e.zone.x, player.z - e.zone.z) < zoneAggroLimit);
 
       if (!engaged) {
+        resetCombatCadence(e);
         e.aiState = 'patrol';
         e.sightTimer = 0;
         e.aiTimer -= dt;
@@ -859,21 +921,20 @@ export function createEnemySystem(world, progression, callbacks) {
         ).hitObstacle;
       }
 
-      const canStartAttack=e.attackCD<=0 && dist<=e.attackRange;
-      const pressured=canStartAttack && dist<18 && enemies.some(o=>o!==e && o.alive && !o.allyTime &&
-        (o.familyCast||o.aiState==='windup'||o.aiState==='lunge') &&
-        Math.hypot(o.x-player.x,o.z-player.z)<14);
-      if (!pressured && nearbySignatures < 2 && tryFamilyCast(e, player, world)) {
+      const canStartAttack=e.attackCD<=0 && dist<=(e.isBoss?Math.min(13,e.aggroRange||13):e.attackRange);
+      const pressured=canStartAttack && dist<18 && enemies.some(o=>o!==e && nearbyThreat(o,player));
+      if (!pressured && nearbySignatures < 1 && !e.mobComboPending && tryFamilyCast(e, player, world)) {
         nearbySignatures++;
         continue;
       }
       if (e.kind === 'errante') {
         if (!pressured && !e.blocked && dist <= e.attackRange && e.attackCD <= 0) {
           e.aiState = 'windup';
-          e.aiTimer = e.rusher?.83:.58;
+          e.aiTimer = startMobCadence(e,'lunge');
           e.lungeDirX=dx/Math.max(.01,dist);
           e.lungeDirZ=dz/Math.max(.01,dist);
-          const reach=e.rusher?4.14:2.72;
+          e.committedLunge=lungeSpec(e);
+          const reach=e.committedLunge.duration*e.committedLunge.speed;
           const end=world.tracePath(e.x,e.z,e.lungeDirX,e.lungeDirZ,reach,{radius:e.radius});
           const distance=Math.hypot(end.x-e.x,end.z-e.z);
           telegraphs.push({
@@ -906,12 +967,14 @@ export function createEnemySystem(world, progression, callbacks) {
 
         if (!pressured && !e.blocked && dist <= e.attackRange && e.attackCD <= 0) {
           e.aiState = 'windup';
-          e.aiTimer = e.kind === 'training' ? 0.68 : 0.62;
+          e.aiTimer = startMobCadence(e,'cast');
           e.castAngle=Math.atan2(dx,dz);
-          if(e.kind==='rachado'){
-            const end=world.tracePath(e.x,e.z,Math.sin(e.castAngle),Math.cos(e.castAngle),Math.min(9,e.attackRange),{radius:.13});
+          const shots=e.multiShot||1, spread=castSpec(e).spread;
+          for(let k=0;k<shots;k++){
+            const angle=e.castAngle+(k-(shots-1)/2)*spread;
+            const end=world.tracePath(e.x,e.z,Math.sin(angle),Math.cos(angle),Math.min(9,e.attackRange),{radius:.13});
             telegraphs.push({owner:e,x:(e.x+end.x)*.5,z:(e.z+end.z)*.5,
-              r:.39,length:Math.hypot(end.x-e.x,end.z-e.z),angle:e.castAngle,t:0,duration:e.aiTimer,arcane:true});
+              r:.39,length:Math.hypot(end.x-e.x,end.z-e.z),angle,t:0,duration:e.aiTimer,arcane:true});
           }
         }
       } else if (e.isBoss) {
@@ -921,169 +984,8 @@ export function createEnemySystem(world, progression, callbacks) {
           callbacks.onShake?.(0.35);
           callbacks.onNotice?.(`⚡ ${e.name} entrou em FÚRIA!`, 3200);
         }
-        if (e.attackCD <= 0) {
-          if (e.biomeBoss) {
-            // Signature 3-attack kits per bespoke Biome Boss!
-            const pattern = e.bossAttackIndex++ % 3;
-            const mk = e.meshKey;
-            const projCol =
-              mk === 'matriarca' ? [0.36, 0.96, 0.84]
-              : mk === 'escriba' ? [0.82, 0.42, 1.0]
-              : mk === 'imperatriz' ? [0.52, 0.92, 1.0]
-              : mk === 'fornalha' ? [1.0, 0.46, 0.14]
-              : [1.0, 0.82, 0.36];
-
-            if (pattern === 0) {
-              // Attack 1: Targeted Eruptions / Rune Blasts / Spore Pods / Crystal Rings under the player!
-              const bursts = phase2 ? 4 : 3;
-              e.aiState = 'windup';
-              e.aiTimer = phase2 ? 0.65 : 0.82;
-              e.attackCD = phase2 ? 2.0 : 2.75;
-              const baseAng = Math.atan2(dx, dz);
-              for (let b = 0; b < bursts; b++) {
-                const spreadDist = b === 0 ? 0 : 2.3 + b * 0.85;
-                const ang = baseAng + (b - 1) * 1.15;
-                const tx = player.x + (b === 0 ? 0 : Math.sin(ang) * spreadDist);
-                const tz = player.z + (b === 0 ? 0 : Math.cos(ang) * spreadDist);
-                const rad = phase2 ? 2.85 : 2.45;
-                telegraphs.push({
-                  owner: e,
-                  x: tx,
-                  z: tz,
-                  r: rad,
-                  t: -b * 0.18,
-                  duration: phase2 ? 0.78 : 0.96,
-                  onTrigger: () => {
-                    sfx.bossSlam();
-                    callbacks.onShake?.(0.24);
-                    callbacks.onBossSlamFX?.(tx, tz, rad);
-                    if (Math.hypot(player.x - tx, player.z - tz) <= rad && player.jump < 0.85) {
-                      damagePlayer(phase2 ? e.damage + 8 : e.damage * 0.9, tx, tz);
-                    }
-                  },
-                });
-              }
-            } else if (pattern === 1) {
-              // Attack 2: Signature Radial / Spiral Volley (8-12 shards/orbs!)
-              const count = phase2 ? (mk === 'imperatriz' || mk === 'artesao' ? 12 : 9) : 6;
-              const baseAng = Math.atan2(dx, dz);
-              const radial = phase2 || mk === 'imperatriz' || mk === 'matriarca' || mk === 'artesao';
-              const stepAng = radial ? TAU / count : 0.28;
-              e.aiState='windup';e.aiTimer=phase2?.52:.74;
-              const release=()=>{
-              if(e.zone && Math.hypot(player.x-e.zone.x,player.z-e.zone.z)>e.zone.r+4.5)return;
-              e.aiState='chase';
-              for (let k = 0; k < count; k++) {
-                const a = radial ? baseAng + k * stepAng : baseAng + (k - (count - 1) / 2) * stepAng;
-                fireProjectile(
-                  e.x,
-                  H(e.x, e.z) + 1.65,
-                  e.z,
-                  Math.sin(a),
-                  Math.cos(a),
-                  phase2 ? 8.0 : 6.5,
-                  e.damage * 0.75,
-                  projCol,
-                  0.36, e
-                );
-              }
-              e.strikeBlend = 1.0;
-              e.familyRecovery=phase2?.60:.82;
-              sfx.bossSlam();
-              callbacks.onEnemyRelease?.(e,baseAng);
-              };
-              telegraphs.push({owner:e,x:e.x,z:e.z,r:e.radius*1.65,t:0,
-                duration:e.aiTimer,arcane:true,onTrigger:release});
-              e.attackCD = phase2 ? 1.85 : 2.55;
-            } else {
-              // Attack 3: Colossal Arena Slam + Secondary Shockwave Ring / Magma Bolts!
-              const slamRadius = phase2 ? 5.2 : 4.2;
-              const slamX = e.x;
-              const slamZ = e.z;
-              e.aiState = 'windup';
-              e.aiTimer = phase2 ? 0.72 : 0.95;
-              e.attackCD = phase2 ? 2.1 : 2.85;
-              telegraphs.push({
-                owner: e,
-                x: slamX,
-                z: slamZ,
-                r: slamRadius,
-                t: 0,
-                duration: e.aiTimer,
-                onTrigger: () => {
-                  sfx.bossSlam();
-                  e.slamSquash = 0.48;
-                  e.aiState='chase';
-                  e.familyRecovery=phase2?.57:.82;
-                  callbacks.onShake?.(0.4);
-                  callbacks.onBossSlamFX?.(slamX, slamZ, slamRadius);
-                  if (Math.hypot(player.x - slamX, player.z - slamZ) <= slamRadius && player.jump < 0.88) {
-                    damagePlayer(phase2 ? e.damage + 14 : e.damage + 4, slamX, slamZ);
-                  }
-                  // Follow-up ring of elemental projectiles on slam!
-                  const bolts = phase2 ? 8 : 5;
-                  for (let k = 0; k < bolts; k++) {
-                    const a = (k * TAU) / bolts + e.rot;
-                    fireProjectile(slamX, H(slamX, slamZ) + 1.2, slamZ, Math.sin(a), Math.cos(a), 6.2, e.damage * 0.65, projCol, 0.32, e);
-                  }
-                },
-              });
-            }
-          } else {
-            // Classic Story Terracotta Golem Boss (unchanged behavior for tests & story!)
-            const pattern = e.bossAttackIndex++ % 2;
-            if (pattern === 0 || dist < 4.0) {
-              const slamRadius = phase2 ? 4.1 : 3.35;
-              const slamX = e.x;
-              const slamZ = e.z;
-              e.aiState = 'windup';
-              e.aiTimer = phase2 ? 0.82 : 1.05;
-              e.attackCD = phase2 ? 2.4 : 3.1;
-              const slam = {
-                owner: e,
-                arenaSlam: !!e.farmGolem,
-                x: slamX,
-                z: slamZ,
-                r: slamRadius,
-                t: 0,
-                duration: e.aiTimer,
-                onTrigger: () => {
-                  sfx.bossSlam();
-                  e.slamSquash = 0.45;
-                  if (e.farmGolem) e.farmSlamImpact = .40;
-                  callbacks.onShake?.(0.35);
-                  callbacks.onBossSlamFX?.(slamX, slamZ, slamRadius);
-                  const pd = Math.hypot(player.x - slamX, player.z - slamZ);
-                  if (pd <= slamRadius && player.jump < 0.85) {
-                    damagePlayer(phase2 ? e.damage + 6 : e.damage, slamX, slamZ);
-                  }
-                },
-              };
-              telegraphs.push(slam);
-              if (e.farmGolem) e.farmSlamRemaining = slam.duration;
-            } else {
-              const count = phase2 ? 5 : 3;
-              const baseAng = Math.atan2(dx, dz);
-              const spread = 0.34;
-              for (let k = 0; k < count; k++) {
-                const a = baseAng + (k - (count - 1) / 2) * spread;
-                fireProjectile(
-                  e.x,
-                  H(e.x, e.z) + 1.55,
-                  e.z,
-                  Math.sin(a),
-                  Math.cos(a),
-                  phase2 ? 6.2 : 5.2,
-                  e.damage * 0.72,
-                  [1.0, 0.56, 0.22],
-                  0.34, e
-                );
-              }
-              e.strikeBlend = 1.0;
-              sfx.bossSlam();
-              e.attackCD = phase2 ? 2.5 : 3.2;
-            }
-          }
+        if(!pressured&&canStartAttack&&beginBossCombat(e,player,ctx)){
+          continue;
         } else if (dist > 2.6) {
           const step = dt * (phase2 ? e.speed * (e.biomeBoss ? 1.38 : 1.25) : e.speed);
           const moved = walk(e, dx, dz, step);
@@ -1113,8 +1015,8 @@ export function createEnemySystem(world, progression, callbacks) {
         continue;
       }
       if(callbacks.onProjectileFlight?.(pr,player,previousX,previousZ))continue;
-      if (Math.hypot(player.x - pr.x, player.z - pr.z) < pr.r + 0.45 && player.jump < 1.15) {
-        damagePlayer(pr.damage, pr.x, pr.z);
+      if (segmentHit(player.x,player.z,previousX,previousZ,pr.x,pr.z,pr.r+.45) && (player.jump||0)<1.15) {
+        if(canDamage(player,1.15))damagePlayer(pr.damage,pr.x,pr.z);
         pr.active = false;
       }
     }

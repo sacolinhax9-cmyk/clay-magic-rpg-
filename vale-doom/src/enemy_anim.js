@@ -1,4 +1,5 @@
-import {drawTripoEnemy} from './enemy-tripo-skin.mjs';
+import {choreographEnemy} from './enemy-choreography.mjs?v=vale-vivo1';
+import {drawTripoEnemy} from './enemy-tripo-skin.mjs?v=vale-vivo1';
 import {clayDetailFor} from './enemy-clay-detail.js';
 import { clamp, matTRS, mul, smooth, mix } from './math.js';
 import { H } from './world.js?v=abismo116';
@@ -14,6 +15,8 @@ function pose(dx = 0, dy = 0, dz = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz
 }
 
 export function computeEnemyPoses(e, time) {
+  const choreographed=choreographEnemy(e,time);
+  if(choreographed)return choreographed;
   const ph = e.phase||0;
   const mv = e.stun > 0 ? 0 : e.moving;
   const atk = e.attackBlend || 0;
@@ -301,7 +304,7 @@ export function drawArticulatedEnemy(renderer, rig, e, time) {
     for (const part of rig.list) {
       const [px, py, pz] = part.pivot;
       const spread = part.name === 'head' ? buckle*.16 : part.name.startsWith('arm') ? buckle*.26 : 0;
-      const localMat = matTRS(
+      let localMat = matTRS(
         px * (1 + spread),
         py * (1 - buckle * 0.33),
         pz * (1 + spread),
@@ -328,11 +331,19 @@ export function drawArticulatedEnemy(renderer, rig, e, time) {
   const poses = computeEnemyPoses(e, time);
   const detail=rig.sculptedClay||typeof renderer.mesh!=="function"?null:clayDetailFor(renderer,e);
   let detailMatrix=null;
+  let parent=null;
+  if(poses.hierarchical && rig.parts?.torso){
+    const [px,py,pz]=rig.parts.torso.pivot, p=poses.torso;
+    parent=matTRS(px+p.dx,py+p.dy,pz+p.dz,p.rx,p.ry,p.rz,p.sx,p.sy,p.sz);
+    parent[12]-=parent[0]*px+parent[4]*py+parent[8]*pz;
+    parent[13]-=parent[1]*px+parent[5]*py+parent[9]*pz;
+    parent[14]-=parent[2]*px+parent[6]*py+parent[10]*pz;
+  }
 
   for (const part of rig.list) {
     const [px, py, pz] = part.pivot;
     const p = poses[part.name] || pose();
-    const localMat = matTRS(
+    let localMat = matTRS(
       px + p.dx,
       py + p.dy,
       pz + p.dz,
@@ -344,6 +355,7 @@ export function drawArticulatedEnemy(renderer, rig, e, time) {
       p.sz
     );
 
+    if(parent&&part.name!=='torso')localMat=mul(parent,localMat);
     if(detail?.socket===part.name) detailMatrix=mul(rootMat,localMat);
     const isShell = e.isBoss && part.name === 'extra';
     const isGlowingShard =

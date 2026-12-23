@@ -72,7 +72,7 @@ export function remapArcaneBossSkin(src,cfg={}) {
  return {...src,groups,pivots,used,arcaneComponents:reports};
 }
 export function arcaneBossPoses(rig,poses,e,time) {
- if(rig.profile?.arcaneBoss!=='artesao')return poses;
+ if(rig.profile?.arcaneBoss!=='artesao'||poses.explicitFourHands)return poses;
  const lower=(base,side)=>{
   const p=base||{},atk=e.attackBlend||0,strike=e.strikeBlend||0,phase=time*3.2+side*Math.PI;
   return {...p,dx:-(p.dx||0)*.65,dy:(p.dy||0)+.035*Math.cos(phase)-.045*atk,dz:(p.dz||0)*.82+.05*strike,

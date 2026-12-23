@@ -1722,3 +1722,9 @@ body[data-hero=energia] .magicpad button.magic small {font-size:clamp(7px,1.65vw
 .paint-lab summary{padding:8px 13px;cursor:pointer;list-style:none}.paint-lab summary::-webkit-details-marker{display:none}
 .paint-lab div{display:flex;gap:8px;align-items:end;justify-content:center;padding:0 8px 8px}.paint-lab label{display:grid;gap:4px;text-align:left}.paint-lab button,.paint-lab select{min-height:34px;border:1px solid #b18d69;border-radius:7px;background:#4a3548;color:#fff6df;padding:5px;font:inherit}
 .paint-lab:not([open]){opacity:.91}
+
+/* Universal evasive step; preserves all existing magic slots. */
+#evade{--stamina:100%;grid-column:1/-1;position:relative;overflow:hidden;min-height:38px;height:clamp(36px,6vh,48px);width:100%;background:linear-gradient(#426a78,#27434f);border-color:#a4dce8;border-radius:12px;font-size:clamp(9px,1.6vmin,12px);letter-spacing:.02em;touch-action:manipulation;display:flex;align-items:center;justify-content:center;gap:5px;color:#ecf7f5;}
+#evade .evade-meter{position:absolute;bottom:0;left:0;height:4px;background:#a1e3b8;width:var(--stamina);box-shadow:0 0 8px #c3ffc9;pointer-events:none;}
+#evade kbd{position:static;font-size:9px;padding:1px 4px;border:1px solid #8aaab8;border-radius:4px;background:#1c3841;}
+#evade:disabled{opacity:.61;} #evade.evading{border-color:white;box-shadow:0 0 9px #8de6f6;}

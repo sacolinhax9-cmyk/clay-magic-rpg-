@@ -1,7 +1,8 @@
 import { blank, crystal, ellipsoid } from './gl.js';
 import { mat, TAU } from './math.js';
 
-import { ENCOUNTER_THEMES, signatureFor } from './encounter-signatures.js';
+import { ENCOUNTER_THEMES, signatureFor } from './encounter-signatures.js?v=vale-vivo1';
+import { cue,idleCue,canDamage } from './combat-cadence.mjs?v=vale-vivo1';
 
 // Every warning uses the same center and radius as the damage check.
 function insideTerritory(e,x,z) {
@@ -18,7 +19,7 @@ function clear(world,e,target) {
 
 export function tryFamilyCast(e, player, world) {
   const family=signatureFor(e);
-  if(!family || e.attackCD>0 || e.blocked || e.familyCast ||
+  if(!family || e.attackCD>0 || e.blocked || e.familyCast ||e.bossCombat||e.darkBladePin||e.doomHeld||
       e.allyTime>0 || e.stun>0 || !e.alive || e.gravityHeld) return false;
   // Preserve the story/tutorial opening, Titan's independent AI, and existing
   // regular attacks. Keep specials in bounds even when the boss sees farther.
@@ -45,34 +46,39 @@ export function tryFamilyCast(e, player, world) {
   e.aiState='windup';
   e.rot=angle;
   e.attackCD=end+family.recover;
+  cue(e,'family:'+family.id,'windup',0,0,Math.min(3,marks.length));
   return true;
 }
 
 export function updateFamilyCast(e,dt,player,damagePlayer,world) {
   const cast=e.familyCast;
   if (!cast) return false;
-  if (e.stun>0 || e.allyTime>0 || !e.alive || e.gravityHeld || !insideTerritory(e,player.x,player.z) || e.aiState!=='windup') {
+  if (e.stun>0 || e.allyTime>0 || !e.alive || e.gravityHeld || e.doomHeld || e.darkBladePin || !insideTerritory(e,player.x,player.z) || e.aiState!=='windup') {
     e.familyCast=null;
-    e.attackBlend=0;
+    e.attackBlend=0;idleCue(e);
     if (e.aiState==='windup') e.aiState='chase';
     return false;
   }
   cast.t+=dt;
   e.moving=0;
-  const first=cast.marks[0].at;
-  e.attackBlend=Math.min(1,cast.t/.28)*Math.max(0,Math.min(1,(first+.22-cast.t)/.22));
+  const first=cast.marks[0].at,last=cast.marks.at(-1).at;
+  const idx=cast.marks.findLastIndex(m=>cast.t>=m.at);
+  const phase=cast.t<first?'windup':cast.t<last+.22?'active':'recovery';
+  const progress=phase==='windup'?cast.t/first:phase==='active'?(cast.t-cast.marks[Math.max(0,idx)].at)/Math.max(.18,cast.family.gap):(cast.t-last-.22)/.16;
+  cue(e,'family:'+cast.family.id,phase,progress,Math.max(0,Math.min(2,idx)),Math.min(3,cast.marks.length));
+  e.attackBlend=phase==='windup'?Math.min(1,cast.t/.28):phase==='active'?.22:0;
   e.hopY*=Math.max(0,1-10*dt);
   e.phase+=dt*3;
   for (const m of cast.marks) {
     if (m.done || cast.t<m.at) continue;
     m.done=true;
-    if (m===cast.marks[0]){
+    {
       e.strikeBlend=1;
       if(cast.family.mode==='drop' || cast.family.mode==='drive')e.slamSquash=.32;
     }
     if (!cast.hit && (!world.groundHeight || Math.abs(
         world.groundHeight(player.x,player.z)-world.groundHeight(m.x,m.z))<1.6) &&
-        (player.jump||0)<.85 && Math.hypot(player.x-m.x,player.z-m.z)<=cast.r &&
+        canDamage(player,.85) && Math.hypot(player.x-m.x,player.z-m.z)<=cast.r &&
         clear(world,e,player)) {
       cast.hit=true;
       damagePlayer(e.damage*(cast.boss ? .84:.68),m.x,m.z);
@@ -81,7 +87,9 @@ export function updateFamilyCast(e,dt,player,damagePlayer,world) {
   if (cast.t>=cast.end) {
     e.familyCast=null;
     e.attackBlend=0;
-    e.familyRecovery=cast.family.recover*(cast.boss?.55:.35);
+    e.familyRecovery=cast.family.recover;
+    e.recoveryDuration=e.familyRecovery;
+    cue(e,'family:'+cast.family.id,'recovery',0);
     e.aiState='chase';
   }
   return true;

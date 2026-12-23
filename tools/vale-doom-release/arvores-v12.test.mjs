@@ -9,32 +9,32 @@ import {makeValeForest} from '../../vale-doom/src/vale-forest.js';
 import {placeValeProps} from '../../vale-doom/src/vale-placement.js';
 import {valeGrade,valeReserved,valeSetpieceReserved,valeIsForest} from '../../vale-doom/src/vale-layout.js';
 const base=new URL('../../vale-doom/assets/vale/',import.meta.url);
-const packed=readFileSync(new URL('bosque-trees-v12.bin.gz',base));
+const packed=readFileSync(new URL('bosque-trees-v12-tripo.bin.gz',base));
 const raw=gunzipSync(packed),ab=raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength);
 const manifest=JSON.parse(readFileSync(new URL('terrain.json',base)));
 let gpuMeshes=0,draws=0;
 const renderer={mesh(data,indices){gpuMeshes++;return {data,indices};},draw(){draws++;}};
 const mockFetch=async()=>new Response(packed,{status:200});
-const current=await(async()=>{const oldFetch=globalThis.fetch;globalThis.fetch=mockFetch;try{return await loadBosqueTrees(renderer,new URL('bosque-trees-v12.bin.gz',base));}finally{globalThis.fetch=oldFetch;}})();
+const current=await(async()=>{const oldFetch=globalThis.fetch;globalThis.fetch=mockFetch;try{return await loadBosqueTrees(renderer,new URL('bosque-trees-v12-tripo.bin.gz',base));}finally{globalThis.fetch=oldFetch;}})();
 const forest=makeValeForest(valeGrade,{skipLegacyGrass:true,collectTrees:true});
 const placements=placeValeProps(manifest.assets,valeGrade,(x,z)=>valeReserved(x,z)||valeSetpieceReserved(x,z));
 const placed=makeBosqueTreePositions(current,forest,placements,valeGrade);
 
-test('All twelve actual source variants use original near geometry and three descending LODs',()=>{
- const packedTextures=readFileSync(new URL('bosque-arvores-v12-textures.bin',base));
+test('All twelve actual source variants use decimated Tripo near geometry and three descending LODs',()=>{
+ const packedTextures=readFileSync(new URL('bosque-arvores-v12-tripo-textures.bin',base));
  const textures=parseBosqueTextureArchive(packedTextures.buffer.slice(packedTextures.byteOffset,packedTextures.byteOffset+packedTextures.byteLength));
- const v=parseBosqueTrees(ab),meta=JSON.parse(readFileSync(new URL('bosque-trees-v12.json',base)));
+ const v=parseBosqueTrees(ab),meta=JSON.parse(readFileSync(new URL('bosque-trees-v12-tripo.json',base)));
  assert.equal(v.length,12);assert.deepEqual(v.map(x=>x.name),BOSQUE_TREE_NAMES);
  assert.equal(new Set(meta.map(x=>x.source)).size,12);
  assert.equal(gpuMeshes,12*3*2);
  for(let i=0;i<12;i++){
   const x=v[i],stats=x.detail.map(l=>l.reduce((n,m)=>n+m.indices.length/3,0));
   assert.deepEqual(x.detail.map(l=>l.map(m=>m.indices.length/3)),meta[i].lods);
-  assert.ok(stats[0]>=10000&&stats[0]<35000);
+  assert.ok(stats[0]>=900&&stats[0]<=8100);
   assert.ok(stats[1]<4900&&stats[2]<1121);
   assert.ok(stats[0]>stats[1]&&stats[1]>stats[2]);
-  assert.ok(x.radius>.2&&x.radius<1);
-  assert.ok(x.trunkRadius>.04&&x.trunkRadius<.35);
+  assert.ok(x.radius>.1&&x.radius<2);
+  assert.ok(x.trunkRadius>.015&&x.trunkRadius<.65);
   assert.equal(textures[i].byteLength,meta[i].atlasBytes);
   assert.equal(createHash('sha256').update(textures[i]).digest('hex'),meta[i].atlasSha256);
   for(const l of x.detail)for(const {data,indices} of l){
