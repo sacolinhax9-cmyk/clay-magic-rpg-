@@ -1,14 +1,14 @@
-import {SLIME_HP,SLIME_DAMAGE,SLIME_COIN,slimeSpawns,slimeInsideForest,advanceSlime,cancelSlimeHop,SLIME_HOP,SLIME_LAUNCH,SLIME_LAND} from './slime-enemy.mjs?v=duelo2';
+import {SLIME_HP,SLIME_DAMAGE,SLIME_COIN,slimeSpawns,slimeInsideForest,advanceSlime,cancelSlimeHop,SLIME_HOP,SLIME_LAUNCH,SLIME_LAND} from './slime-enemy.mjs?v=duelo3';
 import {valeEncounterLimit,valeEncounterSpawn} from './vale-encounters.js?v=vale10';
 import {valeHome} from './vale-layout.js?v=pizza02';
-import { updateFamilyCast, tryFamilyCast } from './family-attacks.js?v=duelo2';
-import { faceWarning,cue,idleCue,canDamage,startMobCadence,finishMobCadence,resetCombatCadence,nearbyThreat,lungeSpec,castSpec } from './combat-cadence.mjs?v=duelo2';
-import { beginBossCombat,advanceBossCombat,clearBossCombat } from './boss-cadence.mjs?v=duelo2';
+import { updateFamilyCast, tryFamilyCast } from './family-attacks.js?v=duelo3';
+import { faceWarning,cue,idleCue,canDamage,startMobCadence,finishMobCadence,resetCombatCadence,nearbyThreat,lungeSpec,castSpec } from './combat-cadence.mjs?v=duelo3';
+import { beginBossCombat,advanceBossCombat,clearBossCombat } from './boss-cadence.mjs?v=duelo3';
 import { TAU, mix } from './math.js';
 import { H, PORTAL_POS, WORLD_LIMIT } from './world.js?v=vale-vivo3';
 import { REGIONS, getOuterBiomes } from './overworld.js?v=vale-vivo2-fix1';
 import { sfx } from './audio.js';
-import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=duelo2';
+import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=duelo3';
 
 const PROJ_POOL_SIZE = 64;
 const DROP_POOL_SIZE = 42;
@@ -816,7 +816,7 @@ export function createEnemySystem(world, progression, callbacks) {
         e.rot=faceWarning(e.turnFrom??aim,aim,e.combatProgress);
         // Expressive telegraph lift
         if (e.kind === 'rachado' || e.kind === 'training') {
-          e.hopY = mix(e.hopY, 0.28, Math.min(1, dt * 6));
+          e.hopY = mix(e.hopY, .13*Math.sin(Math.PI*e.combatProgress), Math.min(1, dt * 14));
         } else if (e.isBoss) {
           e.hopY = mix(e.hopY, 0.35, Math.min(1, dt * 4));
         }
@@ -826,7 +826,7 @@ export function createEnemySystem(world, progression, callbacks) {
             e.aiTimer = (e.committedLunge||lungeSpec(e)).duration;
             e.lungeDuration=e.aiTimer;e.lungeHit=false;
             cue(e,'lunge','active',0);
-            e.hopY = 0.22;
+            e.hopY = 0;
           } else if (e.kind === 'rachado' || e.kind === 'training') {
             const outerMob = e.zone?.tier === 'outer';
             const spec=castSpec(e);
@@ -857,7 +857,7 @@ export function createEnemySystem(world, progression, callbacks) {
       if (e.aiState === 'lunge') {
         const oldX=e.x,oldZ=e.z;
         e.aiTimer -= dt;
-        e.hopY = Math.sin(Math.max(0,e.aiTimer/(e.lungeDuration||.34))*Math.PI)*.36;
+        e.hopY = Math.sin(Math.max(0,e.aiTimer/(e.lungeDuration||.34))*Math.PI)*(e.meshKey==='ourico'?.36:.105);
         cue(e,'lunge','active',1-e.aiTimer/(e.lungeDuration||.34));
         const outerMob = e.zone?.tier === 'outer';
         const step = Math.min(dt,Math.max(0,e.aiTimer+dt))*(e.committedLunge||lungeSpec(e)).speed;

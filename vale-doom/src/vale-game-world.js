@@ -17,7 +17,7 @@ import {valeDressing} from './vale-dressing.js?v=vale-vivo2-fix1';
 import {makeValeForest} from './vale-forest.js?v=vale-vivo2-fix1';
 import {valeScenicSites} from './vale-scenography.js?v=vale-vivo2-fix1';
 import { placeValeProps } from './vale-placement.js?v=pizza02';
-import { loadImageTexture } from './glb.js?v=vale-vivo3';
+import { loadImageTexture } from './glb.js?v=duelo3';
 
 // Direct sample of the laboratory map, at its original 500 × 500 size and
 // 90-unit vertical scale. No legacy height, meadow, paths or biome palette.

@@ -9,7 +9,7 @@ import { cogumelaClipFor, createCogumelaClips } from './cogumela-clips.js?v=vale
 import { applyCogumelaSteps } from './cogumela-step.js?v=033';
 import { nexusMotion, walkTorso } from './locomotion.js';
 import { meleePose } from './melee-pose.js';
-import { parseGLB } from './glb.js?v=vale-vivo3';
+import { parseGLB } from './glb.js?v=duelo3';
 import { clamp, identity, mat, mul, smooth } from './math.js';
 
 const HEIGHT = 1.7;

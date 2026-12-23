@@ -1,4 +1,4 @@
-import {loadTripoEnemy} from './enemy-tripo-skin.mjs?v=vale-vivo3';
+import {loadTripoEnemy} from './enemy-tripo-skin.mjs?v=duelo3';
 import {enemyV4Profiles} from './enemy-v4-profiles.mjs';
 import {sculptedRig} from './boss-clay.js?v=vale-vivo2-fix1';
 /**

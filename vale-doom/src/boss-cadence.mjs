@@ -1,4 +1,4 @@
-import {faceWarning,cadenceFor,combatKey,cue,idleCue,canDamage,cap,resetCombatCadence} from './combat-cadence.mjs?v=duelo2';
+import {faceWarning,cadenceFor,combatKey,cue,idleCue,canDamage,cap,resetCombatCadence} from './combat-cadence.mjs?v=duelo3';
 import {signatureFor,ENCOUNTER_THEMES} from './encounter-signatures.js?v=vale-vivo2';
 const TAU=2*Math.PI;
 const len=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -140,7 +140,7 @@ export function advanceBossCombat(e,p,dt,ctx){
  cue(e,m.kind,phase,progress,b.step,b.queue.length);
  e.attackBlend=phase==='windup'?cap(progress*2):phase==='active'?Math.max(0,.4-.4*progress):0;
  e.strikeBlend=phase==='active'?1:phase==='recovery'?Math.max(0,.3-progress):0;
- e.hopY=phase==='windup'&&m.kind==='slam'?Math.min(.28,progress*.28):Math.max(0,e.hopY-dt*2.8);
+ e.hopY=phase==='windup'&&m.kind==='slam'?(.24*Math.sin(Math.PI*cap((progress-.22)/.78))**2):Math.max(0,e.hopY-dt*2.8);
  e.familyRecovery=phase==='recovery'?Math.max(0,end-m.t):0;
  for(const event of m.events)if(!event.done&&prev<event.at&&m.t>=event.at){
   event.done=true;effect(e,p,m,event,ctx);

@@ -2,7 +2,7 @@ import { blank, crystal, ellipsoid } from './gl.js?v=vale-vivo2-fix1';
 import { mat, TAU } from './math.js';
 
 import { ENCOUNTER_THEMES, signatureFor } from './encounter-signatures.js?v=vale-vivo2';
-import { cue,idleCue,canDamage } from './combat-cadence.mjs?v=duelo2';
+import { cue,idleCue,canDamage } from './combat-cadence.mjs?v=duelo3';
 
 // Every warning uses the same center and radius as the damage check.
 function insideTerritory(e,x,z) {

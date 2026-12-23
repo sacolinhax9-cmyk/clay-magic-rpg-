@@ -2,7 +2,7 @@ import {enemyAssetBuffer} from './enemy-assets-v4.mjs';
 import {remapArcaneBossSkin,arcaneBossPoses} from './arcane-boss-parts.mjs?v=vale-vivo1';
 // Drop beside glb.js in Vale Doom. Uses the established Titan GPU-skin encoding,
 // not the Titan's animation. No shader change and no per-frame vertex upload.
-import {loadImageTexture} from './glb.js?v=vale-vivo3';
+import {loadImageTexture} from './glb.js?v=duelo3';
 import {matTRS,mul,smooth,mix,clamp} from './math.js';
 
 export const TRIPO_GROUPS=['torso','head','arm_L','arm_R','leg_L','leg_R','extra','wing_L','wing_R','forearm_L','forearm_R','shin_L','shin_R'];
@@ -49,7 +49,8 @@ function classify(name,[x,y,z],pivot,cfg){
  if(Math.abs(x)<.016){const r=/right|[_. -]r$|^r[_. -]/.test(label);side=r?'R':'L';}
  if(/wing|asa/.test(k))return 'wing_'+side;
  if(/flame|fire|cinder|chama|tail|halo|ornament|gem/.test(k))return 'extra';
- if(/head|neck|face|facial|jaw|ear|eye|antenna|horn/.test(k))return 'head';
+ // ForeArm contains 'ear'. Only match an ear at the end of a bone name.
+ if(/head|neck|face|facial|jaw|ear$|eye|antenna|horn/.test(k))return 'head';
  if(/forearm|lowerarm|hand|thumb|index|mid[0-9]|ring[0-9]|middlefinger|ringfinger|pinky|wrist|elbow/.test(k))return 'forearm_'+side;
  if(/(?:left|right)arm$|shoulder|clavic|upperarm/.test(k))return 'arm_'+side;
  if(/upleg|thigh|upperleg/.test(k))return 'leg_'+side;
@@ -195,13 +196,14 @@ export function prepareTripoSkin(buf,cfg={}){
  if(shape.wings){anchor.wing_L=[-sx*.75,sy+.1,-.11];anchor.wing_R=[sx*.75,sy+.1,-.11];}
  const used=new Array(groups.length).fill(0), hasNative=batches.some(b=>!!b.skin&&!!b.joints&&!!b.weights);
  if(!hasNative&&!cfg.allowUnrigged)throw Error('Tripo: export não tem pesos/rig; usar inimigo anterior');
- const hinges={};let nativeVertices=0;
+ const wrists={},hinges={};let nativeVertices=0;
  // Native weights preserve welding. Named joints map to the actual control point;
  // unnamed segments use spatial grouping rather than relying on vendor bone order.
  for(const b of batches){
   const data=b.skin?.joints?.map((node,id)=>{
    const p=normalize(orient(vec(world.get(node)||I(),[0,0,0]))), n=j.nodes[node]?.name;
    const key=classify(n,p,anchor,cfg), lname=String(n||'').toLowerCase();
+   if(key.startsWith('forearm_')&&/(?:hand|wrist)$/.test(lname))wrists[key.slice(-1)]=p;
    const primary=key==='torso'?/(hips?|pelvis)$/:key==='head'?/neck(?:twist01)?$/:key.startsWith('arm')?/(?:upperarm|leftarm|rightarm)$/:key.startsWith('forearm')?/(?:forearm|lowerarm)$/:key.startsWith('leg')?/(?:thigh|upleg)$/:key.startsWith('shin')?/(?:leftleg|rightleg|shin|lowerleg)$/:key.startsWith('wing')?/(?:wing|asa)(?:[_.]?[lr]|[_.]?01)?$/:/flame(?:root)?$/;
    const d=(p[0]-anchor[key]?.[0])**2+(p[1]-anchor[key]?.[1])**2-(primary.test(lname)?.15:0);
    if(anchor[key]&&(!hinges[key]||d<hinges[key].d))hinges[key]={p,d};
@@ -244,7 +246,7 @@ export function prepareTripoSkin(buf,cfg={}){
   for(const b of batches)for(let k=0;k<b.pos.length;k+=3)y=Math.min(y,.5+c*(b.pos[k+1]-.5)-s*b.pos[k+2]);
   return Math.max(0,-y);
  }):null;
- return {batches,pivots,used,nativeVertices,maxSide,height,groups,angle,forward,rollFloor,floorVertices:cfg.quadruped?floorSupport(batches):null};
+ return {batches,wrists,pivots,used,nativeVertices,maxSide,height,groups,angle,forward,rollFloor,floorVertices:cfg.quadruped?floorSupport(batches):null};
 }
 
 export async function loadEnemyTexture(gl,url,im){

@@ -6,6 +6,9 @@ from pathlib import Path
 import bpy, json, base64, subprocess, math
 import numpy as np
 root=Path(__file__).resolve().parents[1]
+import sys
+sys.path.insert(0,str(root/"blender"))
+from golpes import tracks
 file='vale-doom/src/blender-motion-v3-data.mjs'
 source=subprocess.check_output(['git','show','1df06118cdb24ef90450b57c47978bd14be15ae7:'+file],cwd=root).decode()
 header,body=source.split('=',1)
@@ -44,21 +47,26 @@ for index,(name,model) in enumerate(data.items()):
  for i,g in enumerate(model['groups']):
   bone=arm.edit_bones.new(g);bone.head=(i*.1,0,0);bone.tail=(i*.1,0,.22)
  bpy.ops.object.mode_set(mode='OBJECT')
- for bone in obj.pose.bones:bone.rotation_mode='XYZ'
+ for bone in obj.pose.bones:bone.rotation_mode='ZXY'
  anim=obj.animation_data_create()
  for move,encoded in model['attack'].items():
   action=bpy.data.actions.new(name+' / '+move);action.use_fake_user=True;anim.action=action
   slime=name=='slime';length,width=(65,6) if slime else (51,9)
   original=np.frombuffer(base64.b64decode(encoded),dtype='<i2').reshape(length,-1,width)/4096.
   result=original.copy()
+  authored=tracks(name,move)
   for i,g in enumerate(model['groups']):
    for h in range(width):
     samples=original[:,i,h]
-    if not np.ptp(samples) and not slime:continue
+    if not np.ptp(samples) and not slime and g not in authored:continue
     prop,channel=divmod(h+(3 if slime else 0),3)
     path=obj.pose.bones[g].path_from_id(['location','rotation_euler','scale'][prop])
     curve=action.fcurves.new(path,index=channel,action_group=g)
-    if slime:
+    if g in authored:
+     # Author a single continuous curve and share boundary samples.
+     frames=[0]+[t for t,v in authored[g]]+[48]
+     values=[samples[0]]+[v[h] for t,v in authored[g]]+[samples[-1]]
+    elif slime:
      # Keep launch and landing on the gameplay clock, add a second compression.
      frames=[0,5,12,16,19,24,32,40,44,47,50,55,60,64]
      vals=np.interp(frames,[0,12,19,32,47,50,55,64],[0,14,19,32,47,51,54,64])
@@ -95,7 +103,7 @@ for index,(name,model) in enumerate(data.items()):
     for point,x,y in zip(curve.keyframe_points,frames,values):
      point.co=(x+1,y);point.interpolation='BEZIER';point.handle_left_type=point.handle_right_type='AUTO_CLAMPED'
     curve.update()
-    result[:,i,h]=[curve.evaluate(f+1) for f in range(length)]
+    result[:,i,h]=[curve.evaluate(f+1-(f//17 if g in authored else 0)) for f in range(length)]
   assert np.isfinite(result).all() and np.abs(result).max()<8
   assert np.array_equal(np.rint(result[[0,-1]]*4096),original[[0,-1]]*4096)
   packed=base64.b64encode(np.rint(result*4096).astype('<i2').tobytes()).decode()

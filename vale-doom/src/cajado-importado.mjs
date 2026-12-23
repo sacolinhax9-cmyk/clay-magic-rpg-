@@ -1,5 +1,5 @@
 import {dodgeStaffClearance} from './vale-dodge-contact.mjs?v=vale-vivo3';
-import {parseGLB,loadImageTexture} from './glb.js?v=vale-vivo3';
+import {parseGLB,loadImageTexture} from './glb.js?v=duelo3';
 import {mat,matTRS,mul} from './math.js';
 
 // Original Tripo model supplied by the player; this file is its mobile LOD.

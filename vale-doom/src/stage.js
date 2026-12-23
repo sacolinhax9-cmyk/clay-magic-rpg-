@@ -1,6 +1,6 @@
 import {valeHome} from './vale-layout.js?v=pizza02';
 import {applyHeroStaffClip} from './hero-staff-transfer.js?v=vale-vivo2-fix1';
-import { registerCutGLB } from './glb.js?v=vale-vivo3';
+import { registerCutGLB } from './glb.js?v=duelo3';
 import { previewFrame } from './animation-preview.js?v=vale-vivo2-fix1';
 import { H } from './world.js?v=vale-vivo3';
 import { blank, branch, crystal, discRing, ellipsoid, vertex } from './gl.js?v=vale-vivo2-fix1';

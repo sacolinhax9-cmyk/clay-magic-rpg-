@@ -2,7 +2,7 @@
 // Keep native AI clock and collision. Decode one clip at first use, sample
 // normalized phases; linear interpolation of densely baked Bézier samples.
 import {BLENDER_COMBAT_DATA} from './blender-combat-data.mjs?v=vale-vivo2';
-import {BLENDER_MOTION_V3} from './blender-motion-v3-data.mjs?v=duelo2';
+import {BLENDER_MOTION_V3} from './blender-motion-v3-data.mjs?v=duelo3';
 const N=17,SCALE=4096,DEFAULT={dx:0,dy:0,dz:0,rx:0,ry:0,rz:0,sx:1,sy:1,sz:1};
 const props=Object.keys(DEFAULT), cache=new Map();
 const sat=x=>Math.max(0,Math.min(1,Number(x)||0));

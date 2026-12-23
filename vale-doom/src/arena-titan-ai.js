@@ -3,7 +3,7 @@ import { H } from './world.js?v=vale-vivo3';
 import { REGIONS } from './overworld.js?v=vale-vivo2-fix1';
 import { mix } from './math.js';
 import { sfx } from './audio.js';
-import {cue,idleCue,canDamage} from './combat-cadence.mjs?v=duelo2';
+import {cue,idleCue,canDamage} from './combat-cadence.mjs?v=duelo3';
 
 export const TITAN_LEASH = Object.freeze({player:12,boss:11.35,reenter:4.65});
 const arena=REGIONS.arena;
