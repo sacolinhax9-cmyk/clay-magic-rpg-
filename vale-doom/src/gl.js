@@ -249,7 +249,7 @@ varying highp vec3 vW;
 varying mediump vec2 vUV;
 uniform sampler2D uTex, uValeClay, uValeCrown;
 uniform float uValeSurface, uValeCrownOn, uValeAlpha;
-uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha, uJelly, uFinish;
+uniform float uTextured, uShadow, uGlow, uTintAmt, uCrack, uAlpha, uJelly, uFinish, uHeroToon;
 uniform vec3 uEye, uTint, uFogColor,uHaze;
 uniform float uDoomNight;
 uniform highp vec4 uAbismoGround;
@@ -393,7 +393,7 @@ void main() {
 
 
   // Protect translucent effects, hit flashes and emissive telegraphs.
-  if(uInk.x>.5 && uAlpha>.99 && uGlow<.08 && uTintAmt<.04 && uCrack<.01){
+  if((uInk.x>.5 || uHeroToon>.5) && uAlpha>.99 && uGlow<.08 && uTintAmt<.04 && uCrack<.01){
     float scenery=max(uValeSurface,step(.5,uFinish)*(1.-step(1.5,uFinish)));
     float sand=(1.-smoothstep(42.,88.,distance(vW.xz,vec2(144.,-16.))))*scenery;
     float lum=dot(base,vec3(.26,.62,.12));
@@ -415,7 +415,7 @@ void main() {
     float fresnel=(1.-facing)*(1.-facing);
     float bounce=fresnel*fresnel*smoothstep(-.52,.38,n.y)*(.42+.58*penumbra);
     cel+=mix(vec3(.31,.40,.61),vec3(.63,.42,.27),sand)*bounce*.38;
-    if(uInk.x>1.5){
+    if(uInk.x>1.5 || uHeroToon>.5){
       float edge=(1.-smoothstep(.065,.185,facing))*(1.-smoothstep(12.,61.,distance(uEye,vW)));
       cel=mix(cel,vec3(.16,.085,.18),edge*.83*(1.-smoothstep(.68,.91,abs(n.y))));
 
@@ -427,7 +427,7 @@ void main() {
     }
     col=mix(col,cel,mix(.90,.96,scenery)*(1.-emitPop*.63));
   }
-  if(uPaint.x>.5 && uBosqueTree<1.5 && uAlpha>.99 && uGlow<.075 && uCrack<.015){
+  if(uPaint.x>.5 && uHeroToon<.5 && uBosqueTree<1.5 && uAlpha>.99 && uGlow<.075 && uCrack<.015){
     float scene=max(uValeSurface,step(.5,uFinish)*(1.-step(1.5,uFinish)));
     float sun=dot(n,normalize(vec3(.60,.39,-.70)));
     float wash=smoothstep(-.23,.64,sun);
@@ -540,7 +540,7 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
   for (const k of [
     'uVP', 'uModel', 'uMeadowWind', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder','uStaffPose','uNinjaArmL','uNinjaArmR', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
     'uTex', 'uValeClay', 'uValeCrown', 'uValeSurface', 'uValeCrownOn', 'uValeAlpha', 'uTextured', 'uShadow', 'uGlow',
-    'uInk','uBosqueTree','uBosqueFade','uHaze','uDoomNight','uAbismoGround','uAbismoCount','uAbismoScars[0]','uPaint','uPaintSun','uPaintShade','uPaintLamp','uPaintTime','uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uFinish', 'uMageLegClip', 'uClayCut', 'uClayCutOffset', 'uTitanSkin', 'uTitanBones[0]',
+    'uInk','uBosqueTree','uBosqueFade','uHaze','uDoomNight','uAbismoGround','uAbismoCount','uAbismoScars[0]','uPaint','uPaintSun','uPaintShade','uPaintLamp','uPaintTime','uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uFinish', 'uHeroToon', 'uMageLegClip', 'uClayCut', 'uClayCutOffset', 'uTitanSkin', 'uTitanBones[0]',
     'uScenerySlice', 'uSceneryDepth', 'uScenerySideA', 'uScenerySideB', 'uSceneryCut',
   ]) {
     U[k] = gl.getUniformLocation(prog, k);
@@ -646,6 +646,7 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
     gl.uniform1f(U.uShadow, opts.shadow || 0);
     gl.uniform1f(U.uGlow, opts.glow || 0);
     gl.uniform1f(U.uJelly, opts.jelly || 0);
+    gl.uniform1f(U.uHeroToon, opts.heroToon?1:0);
     gl.uniform1f(U.uTintAmt, opts.tintAmt || 0);
     gl.uniform1f(U.uCrack, opts.crack || 0);
     gl.uniform1f(U.uAlpha, opts.alpha !== undefined ? opts.alpha : 1.0);

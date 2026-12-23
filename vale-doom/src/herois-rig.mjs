@@ -4,7 +4,7 @@ import {createRig,pose,skinMesh} from './cogumela.js?v=locomocao63-raildo4';
 import {sampleStaffCompatibleLocomotion,overlayStaffOnAuthoredGait,preserveStaffLowerDuringFade,selectStaffGaitKey} from './hero-staff-transfer.js?v=locomocao63-raildo4';
 import {createCogumelaClips} from './cogumela-clips.js?v=locomocao63-raildo4';
 import {parseGLB} from './glb.js';
-import {blank,branch,crystal,ellipsoid} from './gl.js';
+import {blank,branch,crystal,ellipsoid} from './gl.js?v=herois4-raildo11';
 import {mat,matTRS,mul,smooth} from './math.js';
 
 const filenames={mage:'mago',energia:'maga',nexus:'nexus'};
@@ -26,8 +26,9 @@ export function heroRigData({gltf,readAccessor:R}){
 }
 
 export async function loadNewHero(renderer,hero){
- const {gl,U}=renderer, uri=new URL('../assets/'+filenames[hero]+'-3-0-jogavel.glb?v=locomocao63-raildo4',import.meta.url);
- const raw=await parseGLB(uri), r=heroRigData(raw);
+ const {gl,U}=renderer;
+ let raw,r,version='4.0';
+ try{raw=await parseGLB(new URL('../assets/'+filenames[hero]+'-4-0-jogavel.glb?v=herois4-raildo11',import.meta.url));r=heroRigData(raw);}catch(error){console.warn('Modelo 4.0 indisponível, preservando herói anterior:',hero,error);version='3.0';raw=await parseGLB(new URL('../assets/'+filenames[hero]+'-3-0-jogavel.glb?v=locomocao63-raildo4',import.meta.url));r=heroRigData(raw);}
  const {p,n,uv,j,w,indices,rig,authored,image,min,max}=r;
  const positions=new Float32Array(p.length),normals=new Float32Array(n.length);
  const scale=heights[hero]/(max[1]-min[1]),mesh=renderer.mesh({p,n,uv,c:new Float32Array(p.length).fill(1)},indices);
@@ -114,7 +115,7 @@ export async function loadNewHero(renderer,hero){
    const model=mat(player.x,player.y-(floor+(min[1]-floor)*aerial)*scale,player.z,player.rot,scale);
    const bone=(name)=>{const i=rig.bones[name];return i===undefined||!cache.palette[i]?null:mul(model,mul(cache.palette[i],mat(...rig.pivots[i])));};
    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(U.uTex,0);
-   renderer.draw(mesh,model,{textured:1,tint:[1,.35,.28],tintAmt:player.hitFlash>0?.65:0,glow:Math.max(options.flare||0,player.invuln>.15?.25:0)});
+   renderer.draw(mesh,model,{textured:1,heroToon:version==='4.0',tint:[1,.35,.28],tintAmt:player.hitFlash>0?.65:0,glow:Math.max(options.flare||0,player.invuln>.15?.25:0)});
    const usedImported=hero!=='energia'&&renderer.importedStaff?.draw(bone,hero,player,options.flare||0,texture);
    if(staff&&!usedImported){
      const left=bone('LeftHandMiddle1'), {hit=0,load=0,yaw=0}=options;
@@ -122,7 +123,7 @@ export async function loadNewHero(renderer,hero){
    }
    return {model,positions,indices,bone,base:[player.x,player.y,player.z],clip:authoredKey};
  }
- return {draw,texture,version:'3.0'};
+ return {draw,texture,version};
 }
 
 function makeStaff(renderer){

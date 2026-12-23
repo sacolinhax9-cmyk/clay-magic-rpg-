@@ -8,8 +8,8 @@ import {createDoomCast} from './doom-cast.mjs?v=vale-doom100';
 import {createDoomVisual} from './doom-visual.mjs?v=vale-doom100';
 import {LIFT} from './doom-physics.mjs?v=vale-doom100';
 import {createValeDoomCamera} from './vale-doom-camera.mjs?v=vale100';
-import {loadEnergyRig} from './energia-rig.js?v=locomocao63-raildo4';
-import {loadNewHero} from './herois-rig.mjs?v=locomocao63-raildo4';
+import {loadEnergyRig} from './energia-rig.js?v=herois4-raildo11';
+import {loadNewHero} from './herois-rig.mjs?v=herois4-raildo11';
 import {createEnergyKit,createEnergyFX,ENERGY_SKILLS} from './energia-kit.js?v=energia-rastreio-v57';
 import {createIntent,GRACE} from './combat-input.js';
 import {loadWizard} from './mage2.js?v=locomocao63-raildo4';
@@ -34,7 +34,7 @@ import { createNexusKitFX } from './nexus-kit-vfx.js?v=abismo116';
 import { createOriginalNexus } from './nexus-original.js?v=doom-v62';
 import { createNexusCombo } from './nexus-combo.js';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective, smooth } from './math.js';
-import { createRenderer } from './gl.js?v=estavel61';
+import { createRenderer } from './gl.js?v=herois4-raildo11';
 import {loadAllAssets} from './glb.js?v=vale171';
 import { ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, FRAGMENT_DEFS } from './world.js?v=vale171';
 import { createProgression } from './progression.js?v=grimorio170';
@@ -129,7 +129,7 @@ async function boot() {
         draw.texture=hero.texture;draw.version=hero.version;
         return draw;
       }).catch(error=>{
-        console.warn('Mago 3.0 indisponível; usando o Mago 2.0.',error);
+        console.warn('Mago atualizado indisponível; usando o Mago 2.0.',error);
         return loadWizard(renderer,{signal:AbortSignal.timeout(25000)});
       }).then(wizard=>{
         assets.wizard=wizard;
@@ -818,19 +818,19 @@ async function boot() {
     const mobileNexus=(nexusWeb??nexusChunks[0])?.dataset.profile==='mobile';
     const nexusLabel=mobileNexus?'Nexus da edição leve':'Nexus original 4K';
     let nativeState='idle';
-    nexusMessage('Nexus 3.0 incluído no jogo.');
+    nexusMessage('Nexus incluído no jogo.');
     async function tryEmbeddedNexus(){
       if(nativeState!=='idle')return;
       nativeState='loading';
-      nexusMessage('Carregando Nexus 3.0…');
+      nexusMessage('Carregando Nexus…');
       try{
         nexusNew=await loadNewHero(renderer,'nexus');
         nativeState='ready';
-        nexusMessage('Nexus 3.0');
+        nexusMessage('Nexus '+nexusNew.version);
         if(menu.isOpen)menu.syncAvailability();
         document.body.removeAttribute('data-nexus-blocked');
         return;
-      }catch(error){console.warn('Nexus 3.0 indisponível; tentando a edição anterior.',error);}
+      }catch(error){console.warn('Nexus atualizado indisponível; tentando a edição anterior.',error);}
       const pendingLOD=original.prepareLOD();
       try{
         nexusMessage('Carregando '+nexusLabel+'…');

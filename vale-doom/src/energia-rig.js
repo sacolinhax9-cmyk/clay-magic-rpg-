@@ -1,7 +1,7 @@
 import {castPosePacket,energyCastVisual,withCastPose} from './conjuracao.mjs?v=locomocao63-raildo4';
 import { mat, mul, clamp, smooth } from './math.js';
-import { blank, triCols } from './gl.js';
-import { loadNewHero } from './herois-rig.mjs?v=locomocao63-raildo4';
+import { blank, triCols } from './gl.js?v=herois4-raildo11';
+import { loadNewHero } from './herois-rig.mjs?v=herois4-raildo11';
 
 const I=mat(), NEUTRAL_R=[0,0,0,1],ZERO=[0,0,0],ONE=[1,1,1];
 const A=(f)=>new URL('../assets/energia-'+f+'?v=grimorio168',import.meta.url);
@@ -142,7 +142,7 @@ export async function loadEnergyRig(renderer,{signal}={}){
   const {gl}=renderer;
   const [meta,bin,replacement]=await Promise.all([
     checked(A('rig.json'),'json',signal),checked(A('rig.bin'),'arrayBuffer',signal),
-    loadNewHero(renderer,'energia').catch(error=>{console.warn('Maga 3.0 indisponível; usando a anterior.',error);return null;})
+    loadNewHero(renderer,'energia').catch(error=>{console.warn('Maga atualizada indisponível; usando a anterior.',error);return null;})
   ]);
   const {pose,mesh,weapon,pp,nn,clips,relativeRotations}=makeEnergySampler(meta,bin);
   const rest=pose(null,0),scale=1.72/(rest.top-rest.floor);
