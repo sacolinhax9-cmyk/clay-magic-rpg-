@@ -2,7 +2,7 @@ import {enemyAssetBuffer} from './enemy-assets-v4.mjs';
 import {remapArcaneBossSkin,arcaneBossPoses} from './arcane-boss-parts.mjs?v=vale-vivo1';
 // Drop beside glb.js in Vale Doom. Uses the established Titan GPU-skin encoding,
 // not the Titan's animation. No shader change and no per-frame vertex upload.
-import {loadImageTexture} from './glb.js?v=vale-vivo1';
+import {loadImageTexture} from './glb.js?v=vale-vivo2';
 import {matTRS,mul,smooth,mix,clamp} from './math.js';
 
 export const TRIPO_GROUPS=['torso','head','arm_L','arm_R','leg_L','leg_R','extra','wing_L','wing_R','forearm_L','forearm_R','shin_L','shin_R'];

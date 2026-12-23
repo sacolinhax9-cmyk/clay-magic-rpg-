@@ -1,23 +1,23 @@
-import {loadBosqueTrees} from './vale-blender-trees.js?v=vale-vivo1';
+import {loadBosqueTrees} from './vale-blender-trees.js?v=vale-vivo2';
 import {makeBosqueTreePositions,grassSolidFootprints,isBosqueTreePlacement,isLegacyTree,addTrunkFootprint,newTreeGrassBlocker} from './vale-bosque-positions.mjs?v=vale-vivo1';
-import {loadBosqueGrass,planBosque,loadBosquePlan,isBosqueGrass,gapTuft} from './vale-bosque-capim.mjs?v=arvores12';
+import {loadBosqueGrass,planBosque,loadBosquePlan,isBosqueGrass,gapTuft} from './vale-bosque-capim.mjs?v=vale-vivo2';
 import {excavationDelta,excavationSites} from './abismo-ground.mjs';
 import {craterDelta} from './abismo-world.mjs?v=116';
-import {ARENAS,buildArena} from './boss-arenas.mjs?v=v99-live';
-import {buildClayMeadow} from './clay-meadow.mjs?v=capim-tr3';
+import {ARENAS,buildArena} from './boss-arenas.mjs?v=vale-vivo2';
+import {buildClayMeadow} from './clay-meadow.mjs?v=vale-vivo2';
 import {valeCoast,sectorAt} from './vale-sectors.mjs?v=so-mapa96';
-import {resolveMapPlacements,landmarkObstacles,createMapCollisionIndex,rockHeightSampler,createCanopyShade,restoreVacatedGrass} from './vale-map-physics.mjs?v=vale-vivo1';
-import {makeSnowHut} from './vale-hut.mjs?v=pizza02';
-import {terracotta} from './terracotta.js';
-import { blank, crystal, discRing, ellipsoid, vertex } from './gl.js';
-import { createCuttablePillars } from './cuttable-pillars.js?v=abismo116';
+import {resolveMapPlacements,landmarkObstacles,createMapCollisionIndex,rockHeightSampler,createCanopyShade,restoreVacatedGrass} from './vale-map-physics.mjs?v=vale-vivo2';
+import {makeSnowHut} from './vale-hut.mjs?v=vale-vivo2';
+import {terracotta} from './terracotta.js?v=vale-vivo2';
+import { blank, crystal, discRing, ellipsoid, vertex } from './gl.js?v=vale-vivo2';
+import { createCuttablePillars } from './cuttable-pillars.js?v=vale-vivo2';
 import { identity, mat } from './math.js';
 import { valeGrade, valePaint, valeReserved, valeRoadDistance, VALE_AREAS, VALE_ROADS, SNOW_TERRACES, VALE_START, VALE_LAKE, TERRAIN_DIVS, valeLakeRadius,valeSetpieceReserved,valeIsForest } from './vale-layout.js?v=capim-tr3';
-import {valeDressing} from './vale-dressing.js?v=pizza02';
-import {makeValeForest} from './vale-forest.js?v=capim-tr3';
-import {valeScenicSites} from './vale-scenography.js?v=vale-vivo1';
+import {valeDressing} from './vale-dressing.js?v=vale-vivo2';
+import {makeValeForest} from './vale-forest.js?v=vale-vivo2';
+import {valeScenicSites} from './vale-scenography.js?v=vale-vivo2';
 import { placeValeProps } from './vale-placement.js?v=pizza02';
-import { loadImageTexture } from './glb.js?v=vale-vivo1';
+import { loadImageTexture } from './glb.js?v=vale-vivo2';
 
 // Direct sample of the laboratory map, at its original 500 × 500 size and
 // 90-unit vertical scale. No legacy height, meadow, paths or biome palette.
@@ -53,17 +53,55 @@ const DIR='./assets/vale/';
 const PIGMENT={Leaves_NormalTree:[.57,.77,.28],Leaves_TwistedTree:[.94,.34,.29],Leaves_Pine:[.22,.60,.41],Bark_NormalTree:[.69,.38,.25],Bark_DeadTree:[.70,.48,.34],Bark_TwistedTree:[.60,.31,.21],Rocks:[.64,.60,.65],PathRocks:[.75,.61,.51],Grass:[.56,.73,.25]};
 const FRAME_LIMIT=245000;
 
+// Sphere vs all six camera planes. A tree can be anywhere on the island,
+// including above or below the player; only actual off-screen geometry is culled.
+export function cameraSphereVisibility(vp){
+ if(!vp||vp.length!==16)return ()=>true;
+ const planes=[];
+ for(let a=0;a<3;a++)for(const sign of [-1,1]){
+  const row=[vp[3]+sign*vp[a],vp[7]+sign*vp[4+a],vp[11]+sign*vp[8+a],vp[15]+sign*vp[12+a]],l=Math.hypot(row[0],row[1],row[2]);
+  if(l>1e-8)planes.push(row.map(v=>v/l));
+ }
+ return (x,z,r,y=0)=>planes.every(p=>p[0]*x+p[1]*y+p[2]*z+p[3]>=-r);
+}
 export function buildValeTerrain(renderer, shade=()=>0,style){
-  const tiles=[], step=500/TERRAIN_DIVS;
+  const tiles=[], step=500/TERRAIN_DIVS, half=step*8;
   function stamp(x,z){
     const y=valeGround(x,z), a=valeGround(x+.65,z)-valeGround(x-.65,z), b=valeGround(x,z+.65)-valeGround(x,z-.65), d=Math.hypot(a,1.3,b);
     return [[x,y,z],[-a/d,1.3/d,-b/d],valeColor(x,y,z,style).map(v=>v*(1-shade(x,z))),[0,0]];
   }
   for(let iz=0;iz<TERRAIN_DIVS;iz+=16) for(let ix=0;ix<TERRAIN_DIVS;ix+=16){
-    const v=blank(), indices=[];v.scenery=true;
-    for(let j=0;j<=16;j++)for(let i=0;i<=16;i++)vertex(v,...stamp(-250+(ix+i)*step,-250+(iz+j)*step));
-    for(let j=0;j<16;j++)for(let i=0;i<16;i++){const k=j*17+i,x=-250+(ix+i)*step,z=-250+(iz+j)*step;if(valeCoast(x+step*.34,z+step*.34))indices.push(k,k+17,k+1);if(valeCoast(x+step*.67,z+step*.67))indices.push(k+1,k+17,k+18);}
-    if(indices.length)tiles.push({x:-250+(ix+8)*step,z:-250+(iz+8)*step, mesh:renderer.mesh(v,indices)});
+    const v=blank(), indices=[],cells=[];v.scenery=true;
+    let lo=Infinity,hi=-Infinity;
+    for(let j=0;j<=16;j++)for(let i=0;i<=16;i++){
+      const s=stamp(-250+(ix+i)*step,-250+(iz+j)*step);lo=Math.min(lo,s[0][1]);hi=Math.max(hi,s[0][1]);vertex(v,...s);
+    }
+    for(let j=0;j<16;j++)for(let i=0;i<16;i++){
+      const k=j*17+i,x=-250+(ix+i)*step,z=-250+(iz+j)*step,cell=[];
+      if(valeCoast(x+step*.34,z+step*.34))cell.push(k,k+17,k+1);
+      if(valeCoast(x+step*.67,z+step*.67))cell.push(k+1,k+17,k+18);
+      cells.push(cell);indices.push(...cell);
+    }
+    if(!indices.length)continue;
+    // Far terrain reuses full vertices on every tile border, so neighbouring
+    // low/high meshes have identical edge heights and cannot open cracks.
+    // Preserve the exact original shoreline cells around the sea.
+    const far=[],idx=(i,j)=>j*17+i;
+    for(let j=0;j<16;j+=4)for(let i=0;i<16;i+=4){
+      const square=[];
+      for(let b=j;b<j+4;b++)for(let a=i;a<i+4;a++)square.push(cells[b*16+a]);
+      if(square.some(c=>c.length!==6)){for(const c of square)far.push(...c);continue;}
+      const ring=[idx(i,j)];
+      for(let b=j+1;b<=j+4;b++)ring.push(idx(i,b));
+      for(let a=i+1;a<=i+4;a++)ring.push(idx(a,j+4));
+      for(let b=j+3;b>=j;b--)ring.push(idx(i+4,b));
+      for(let a=i+3;a>i;a--)ring.push(idx(a,j));
+      const center=idx(i+2,j+2);
+      for(let k=0;k<ring.length;k++)far.push(center,ring[k],ring[(k+1)%ring.length]);
+    }
+    const mesh=renderer.mesh(v,indices),meshFar=renderer.meshLOD?.(mesh,far)??renderer.mesh(v,far);
+    tiles.push({x:-250+(ix+8)*step,z:-250+(iz+8)*step,y:(lo+hi)*.5,
+      r:Math.hypot(half*Math.SQRT2,(hi-lo)*.5)+.1,half,mesh,meshFar});
   }
   return tiles;
 }
@@ -277,7 +315,11 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
   const bosqueTrees=resolved.trees;
   propStats.objects=placements.length;
   const placementStats=resolved.stats;
-  const tiles=buildValeTerrain(renderer,createCanopyShade(bosqueTrees,treeFactory),groundStyle);
+  const canopyShade=createCanopyShade(bosqueTrees,treeFactory);
+  const tiles=buildValeTerrain(renderer,canopyShade,groundStyle);
+  // Keep exact fine terrain under every tree and its roots, even at the
+  // horizon; other distant tiles use their crack-free coarse mesh.
+  for(const tile of tiles)tile.treeGround=bosqueTrees.some(q=>Math.abs(q.x-tile.x)<tile.half+q.hitRadius+1&&Math.abs(q.z-tile.z)<tile.half+q.hitRadius+1);
   for(const q of placements){
     q.y=valeGround(q.x,q.z);
     q.mtx=mat(q.x,q.y,q.z,q.r,q.h,q.h,q.h);
@@ -321,6 +363,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
   if(grassFactory&&!bakedGrass&&typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches)throw Error('Não consegui baixar os dados do Bosque. Verifique a conexão e tente novamente.');
   const plan=grassFactory?(bakedGrass??planBosque(valeGrade,solidForGrass)):null;
   let restoredGrass=null;
+  if(plan)plan.canopyShade=canopyShade;
   if(plan&&bakedGrass){plan.treeBlocked=newTreeGrassBlocker(obstacles);
     restoredGrass=restoreVacatedGrass(plan,[...placementStats.oldTreeRoots,...placementStats.oldRockRoots],plan.treeBlocked,isBosqueGrass,gapTuft);
   }
@@ -440,14 +483,19 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
       const dx=wx-frustum.x,dz=wz-frustum.z,forward=dx*frustum.fx+dz*frustum.fz;
       return forward>=-pad&&Math.abs(dx*frustum.fz-dz*frustum.fx)<=pad+Math.max(0,forward)*frustum.tan;
     };
-    renderer.draw(sea,identity,{glow:.42});
+    const sphereView=grassView?.vp?cameraSphereVisibility(grassView.vp):null;
+    const terrainView=t=>sphereView?sphereView(t.x,t.z,t.r,t.y):view(t.x,t.z,t.r);
+    const eye=grassView?.eye??[x,0,z];
+    renderer.draw(sea,identity,{glow:.25});
     drawCliffs(x,z);
     if(renderer.painted&&Math.hypot(x-overlook.x,z-overlook.z)<115&&view(overlook.x,overlook.z,12))overlook.draw();
     const mask=renderer.U.uAbismoGround, scars=terrainScars.filter(t=>Math.hypot(t.x-x,t.z-z)<168&&view(t.x,t.z,t.mask+32));
     const zones=(wx,wz,r)=>scars.filter(t=>Math.abs(t.x-wx)<r+t.mask&&Math.abs(t.z-wz)<r+t.mask);
-    for(const t of tiles)if(Math.hypot(t.x-x,t.z-z)<150&&view(t.x,t.z,26)){
-      if(scars.length)setFloorMasks(zones(t.x,t.z,500/TERRAIN_DIVS*8+.1));
-      renderer.draw(t.mesh,identity,{});
+    for(const t of tiles)if(terrainView(t)){
+      if(scars.length)setFloorMasks(zones(t.x,t.z,t.half+.1));
+      const d=Math.hypot(t.x-eye[0],t.z-eye[2]);
+      t.close=d<(t.close?135:115);
+      renderer.draw(t.treeGround||t.close?t.mesh:t.meshFar,identity,{});
     }
     if(scars.length)setFloorMasks([]);
     for(const q of arenas){
@@ -499,11 +547,11 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
     }
     if(treeFactory){
       const vGrass=grassView?.frustum;
-      const forestView=vGrass?(wx,wz,pad)=>{
+      const forestView=sphereView??(vGrass?(wx,wz,pad)=>{
         const dx=wx-vGrass.x,dz=wz-vGrass.z, f=dx*vGrass.fx+dz*vGrass.fz;
         return f>=-pad&&Math.abs(dx*vGrass.fz-dz*vGrass.fx)<=pad*(1+vGrass.tan)+Math.max(0,f)*vGrass.tan;
-      }:view;
-      treeFactory.draw(bosqueTrees,x,z,forestView,cuttablePillars);
+      }:view);
+      treeFactory.draw(bosqueTrees,x,z,forestView,cuttablePillars,grassView?.eye);
     }
     const cx=Math.floor(x/32),cz=Math.floor(z/32), visible=[];
     for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++)for(const q of buckets.get((cx+i)+':'+(cz+j))??[]){

@@ -1,5 +1,5 @@
-import {createTitanBoulderMesh} from './titan-arena-fx.js';
-import { blank, ellipsoid, tri } from './gl.js?v=abismo116';
+import {createTitanBoulderMesh} from './titan-arena-fx.js?v=vale-vivo2';
+import { blank, ellipsoid, tri } from './gl.js?v=vale-vivo2';
 import { clamp, color, mat, matTRS, smooth } from './math.js';
 import { METEOR_IMPACT_AT, METEOR_LIFE, METEOR_CORE, METEOR_WAVE_SECONDS, METEOR_WAVE_MAX, meteorWaveRadius } from './nexus-meteor.js';
 

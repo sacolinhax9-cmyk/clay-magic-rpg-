@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
   <link rel="icon" href="data:," />
   <title>Clay Magic · Grimório do Vale · v63 Raildo</title>
-  <link rel="stylesheet" href="./styles.css?v=vale-vivo1" />
+  <link rel="stylesheet" href="./styles.css?v=vale-vivo2" />
   <style>#dash.needs-enxerto .skill-body small{color:#ffd99e} #dash.needs-enxerto .skill-body svg{opacity:.55}</style>
 <link rel="stylesheet" href="./grimorio/book.css?v=folio1"><script type="importmap">{"imports":{"three":"./grimorio/vendor/three.module.min.js","three/addons/":"./grimorio/vendor/addons/"}}</script>
 <style>#altar-modal{padding:0;backdrop-filter:none;-webkit-tap-highlight-color:transparent}#grimorio-v2-card{width:100%;max-width:none;height:100%;max-height:100dvh;padding:0;position:relative;overflow:hidden;background:#152023;border-radius:0}#grimorio-v2{display:block;width:100%;height:100%;border:0;outline:0;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}#grimorio-v2-card>#altar-close{position:absolute;right:calc(6px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top));z-index:2;-webkit-tap-highlight-color:transparent}#grimorio-v2-card.grimorio-fallback{width:min(1200px,100%);height:auto;max-height:100dvh}#grimorio-original-controls[hidden],#grimorio-v2[hidden]{display:none}#grimorio-v2-card.grimorio-fallback{overflow:auto}#book-game-settings{pointer-events:auto}#book-game-settings:not([open]){padding:.35rem .5rem;background:rgba(24,38,31,.9);border:1px solid rgba(255,232,174,.34);border-radius:10px;color:#fff2ce;font:700 12px system-ui;cursor:pointer}#book-game-settings>summary{cursor:pointer;list-style:none}#book-game-settings[open] .book-controls button{margin:3px}#book-game-settings[open]{background:#1d272a;color:#ffe5ad;max-height:60dvh;overflow:auto;padding:.45rem .65rem;pointer-events:auto}</style></head>
@@ -81,7 +81,7 @@
       <div class="hud-right">
         <button id="btn-altar-quick" class="tool-btn" type="button" aria-haspopup="dialog" title="Abrir Grimório (M)">Grimório <kbd>M</kbd></button>
         <button id="hud-characters" class="tool-btn" type="button" aria-haspopup="dialog" aria-keyshortcuts="P" title="Trocar personagem (P)">Personagens <kbd>P</kbd></button>
-                <button id="open-explorer-map" class="tool-btn" type="button" aria-controls="explorer-map" aria-haspopup="dialog" aria-expanded="false">Mapa do Vale</button>
+                <button id="open-explorer-map" class="tool-btn" type="button" aria-controls="explorer-map" aria-haspopup="dialog" aria-expanded="false" aria-keyshortcuts="B">Mapa do Vale <kbd>B</kbd></button>
               <details class="book-details" id="book-game-settings"><summary>Ajustes do jogo</summary>
                 <div class="book-controls">
                   <div id="book-energy-level"></div>
@@ -90,6 +90,7 @@
                   <button id="settings" type="button">Centralizar câmera</button>
                   <button id="btn-audio" type="button">Som ligado</button>
                   <button id="art-mode" type="button">Arte · Ilustrado</button>
+                  <button id="render-quality" type="button" aria-label="Alterar qualidade gráfica">Gráficos · Alta</button>
                   <button id="ink-toggle" type="button" aria-controls="ink-options" aria-expanded="false">Ajustar sombras</button>
                   <button id="vale-vfx" type="button" aria-pressed="true">VFX: ligado</button>
                 </div>
@@ -153,6 +154,7 @@
           <button id="doom" type="button" hidden aria-label="Conjurar DOOM"><span class="doom-mark" aria-hidden="true"></span><b>DOOM</b> <kbd>X</kbd> <small></small></button>
           <button id="line-cut" type="button" hidden aria-pressed="false"><kbd>G</kbd> Corte Traçado <small></small></button>
           <button id="evade" type="button" aria-keyshortcuts="C" aria-label="Esquiva universal"><span class="evade-meter" aria-hidden="true"></span><kbd>C</kbd> <strong>ESQUIVAR</strong></button>
+          <button id="target-lock" type="button" aria-keyshortcuts="Z" aria-label="Fixar mira no inimigo" aria-pressed="false"><kbd>Z</kbd><strong>MIRA</strong></button>
           <button id="run"><kbd class="hotkey">SHIFT</kbd><span>»</span>CORRER</button>
           <button id="jump"><kbd class="hotkey">ESPAÇO</kbd><span>↑</span>PULAR</button>
         </div>
@@ -321,6 +323,6 @@
   </div>
 
   <script type="application/json" id="nexus-web-manifest" data-profile="mobile">{"count":12,"size":10543676}</script>
-  <script type="module" src="./src/vale-boot.js?v=vale-vivo1"></script>
+  <script type="module" src="./src/vale-boot.js?v=vale-vivo2"></script>
 </body>
 </html>

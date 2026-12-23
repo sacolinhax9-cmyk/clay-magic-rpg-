@@ -1,9 +1,9 @@
 import {valeHome} from './vale-layout.js?v=pizza02';
-import {applyHeroStaffClip} from './hero-staff-transfer.js?v=locomocao63-raildo4';
-import { registerCutGLB } from './glb.js?v=terra12';
-import { previewFrame } from './animation-preview.js?v=locomocao63-raildo4';
-import { H } from './world.js?v=abismo116';
-import { blank, branch, crystal, discRing, ellipsoid, vertex } from './gl.js';
+import {applyHeroStaffClip} from './hero-staff-transfer.js?v=vale-vivo2';
+import { registerCutGLB } from './glb.js?v=vale-vivo2';
+import { previewFrame } from './animation-preview.js?v=vale-vivo2';
+import { H } from './world.js?v=vale-vivo2';
+import { blank, branch, crystal, discRing, ellipsoid, vertex } from './gl.js?v=vale-vivo2';
 import { color, createRng, identity, look, mat, mul, perspective, TAU } from './math.js';
 
 // Cenário independente da simulação. Todo o diorama estático usa um único desenho.
@@ -117,7 +117,7 @@ function buildClearing() {
   return b;
 }
 
-import { LANCE } from './energia-kit.js?v=energia-rastreio-v57';
+import { LANCE } from './energia-kit.js?v=vale-vivo2';
 
 export function createStage(renderer, assets, getCogumela, world, drawNexus, mageMotion, drawEnergy) {
   const { gl, U, mesh, draw } = renderer;

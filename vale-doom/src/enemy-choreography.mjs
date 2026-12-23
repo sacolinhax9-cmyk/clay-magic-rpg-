@@ -1,3 +1,4 @@
+import {sampleBlenderCombat} from './blender-combat-runtime.mjs?v=vale-vivo2';
 /**
  * Visual-only, deterministic Clay Magic enemy choreography.
  * Combat clock comes from gameplay; no renderer-side mutation, damage, range,
@@ -235,7 +236,14 @@ export function choreographEnemy(e,time){
  // authored against exact sockets. Do not overwrite the dedicated timeline.
  if(key==='titan'&&(e.titanMove||e.farmSlamRemaining!=null||e.farmSlamImpact>0||e.aiState==='windup'||e.aiState==='lunge'))return null;
  const idle=idlePose(profile,e,time), clock=combatClock(e);
- let q=clock.phase==='idle'?idle:sampledAttack(idle,attackKeys(profile,key,clock,e,time),clock,e,profile);
+ const limbFollowers=q=>{
+  const bend=arm=>L(-Math.max(0,-arm.rx)*(key==='errante'||key==='fundido'?.16:.26),arm.ry*.08,arm.rz*.07);
+  q.forearm_L=bend(q.arm_L);q.forearm_R=bend(q.arm_R);
+  q.shin_L=L(Math.max(0,-q.leg_L.rx)*.24);q.shin_R=L(Math.max(0,-q.leg_R.rx)*.24);
+ };
+ if(!profile.gait.quadruped)limbFollowers(idle);
+ const authored=sampleBlenderCombat(key,clock,e,idle);
+ let q=authored??(clock.phase==='idle'?idle:sampledAttack(idle,attackKeys(profile,key,clock,e,time),clock,e,profile));
  if(key==='ourico'&&clock.phase==='active'&&clock.move==='lunge'){
   // One complete visually rolling body rotation during the committed charge,
   // not frame-dependent absolute time. Head and paws cannot detach.
@@ -255,7 +263,7 @@ export function choreographEnemy(e,time){
  if(profile.gait.wing)q.explicitWings=true;
  const hurt=e.hitFlash>0?s(0,.15,e.hitFlash):0;
  if(hurt&&!e.gravityHeld&&!e.darkBladePin){q.torso.rx-=.09*hurt;q.head.rx-=.12*hurt;q.arm_L.rx+=.10*hurt;q.arm_R.rx+=.10*hurt;}
- if(!profile.gait.quadruped){
+ if(!profile.gait.quadruped&&!authored){
   // Elbow/knee follow exact native named joint weights when present. Other
   // nonhuman skeleton groups ignore these controls, retaining their anatomy.
   const handBend=(arm)=>L(-Math.max(0,-arm.rx)*(key==='errante'||key==='fundido'?.16:.26),arm.ry*.08,arm.rz*.07);

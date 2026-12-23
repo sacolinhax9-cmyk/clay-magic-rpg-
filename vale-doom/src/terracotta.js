@@ -1,4 +1,4 @@
-import {blank,triCols} from './gl.js'
+import {blank,triCols} from './gl.js?v=vale-vivo2'
 import {mat,color,smooth} from './math.js'
 // Horizon only. As a site enters the playable foreground its silhouette
 // sinks below grade. No obstacle, spawn, cut target or path is registered.

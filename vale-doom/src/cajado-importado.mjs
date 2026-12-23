@@ -1,4 +1,4 @@
-import {parseGLB,loadImageTexture} from './glb.js';
+import {parseGLB,loadImageTexture} from './glb.js?v=vale-vivo2';
 import {mat,matTRS,mul} from './math.js';
 
 // Original Tripo model supplied by the player; this file is its mobile LOD.

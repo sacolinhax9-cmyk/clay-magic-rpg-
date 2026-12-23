@@ -1,4 +1,4 @@
-import {sampleRpgGround} from './rpg-motion.mjs?v=locomocao63-raildo4';
+import {sampleRpgGround} from './rpg-motion.mjs?v=vale-vivo2';
 // Retargeted from private staff lab 696ee1f, with gameplay phase adapter.
 import {staffPose,timing} from './hero-staff-motion.js';
 import {locomotion} from './hero-staff-gait-data.js';

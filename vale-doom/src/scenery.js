@@ -1,7 +1,7 @@
 // Static scenery only. Reuse latitude rings between instances and omit collapsed
 // polar triangles. UV.x carries a finish index on untextured scenery meshes.
 import { color, norm, TAU } from './math.js';
-import { branch as tube, vertex } from './gl.js';
+import { branch as tube, vertex } from './gl.js?v=vale-vivo2';
 
 const profiles = new Map();
 const foliage = new Set(['256853','408653','79a744','bad65f','96c84e','317766','599e59','9cc85a']);

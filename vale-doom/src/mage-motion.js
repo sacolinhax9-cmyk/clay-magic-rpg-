@@ -1,7 +1,7 @@
 import { clamp, matTRS, smooth } from './math.js';
 import { nexusMotion, walkTorso } from './locomotion.js';
 import { meleePose } from './melee-pose.js';
-import { blank, crystal, ellipsoid } from './gl.js';
+import { blank, crystal, ellipsoid } from './gl.js?v=vale-vivo2';
 
 const combos = [
   {lead:1, twist:.93, pitch:.34, load:.29, drop:.09, lay:.13, reach:.25, power:.72},

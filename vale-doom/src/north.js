@@ -1,7 +1,7 @@
 // The two watchstones and the shelf of ironstone. World coordinates, in metres.
 // Relief is baked into indexed rings, with normals sampled after deformation.
 import { color, cross, norm, sub, TAU, identity } from './math.js';
-import { blank, vertex } from './gl.js';
+import { blank, vertex } from './gl.js?v=vale-vivo2';
 
 const { sin, cos, PI } = Math;
 const round = (x,p) => Math.sign(x)*Math.abs(x)**p;

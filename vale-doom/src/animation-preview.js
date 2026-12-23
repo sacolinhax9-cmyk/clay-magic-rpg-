@@ -1,5 +1,5 @@
 import { clamp, smooth, TAU } from './math.js';
-import { HERO_STAFF_MELEE } from './hero-staff-transfer.js?v=locomocao63-raildo4';
+import { HERO_STAFF_MELEE } from './hero-staff-transfer.js?v=vale-vivo2';
 
 import { landingSource, takeoffSource } from './locomotion.js?v=ritmo-original';
 

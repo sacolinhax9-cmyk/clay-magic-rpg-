@@ -1,5 +1,5 @@
-import {branch} from './scenery.js';
-import {crystal,ellipsoid} from './gl.js';
+import {branch} from './scenery.js?v=vale-vivo2';
+import {crystal,ellipsoid} from './gl.js?v=vale-vivo2';
 import {VALE_AREAS,valeRoadDistance} from './vale-layout.js?v=pizza02';
 
 const plans={

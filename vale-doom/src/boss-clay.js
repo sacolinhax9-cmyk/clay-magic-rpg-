@@ -1,5 +1,5 @@
 // Hand-shaped surfaces in local joint space. Each joint remains one indexed draw.
-import {blank,vertex} from './gl.js';
+import {blank,vertex} from './gl.js?v=vale-vivo2';
 import {color,cross,norm,sub,TAU} from './math.js';
 const {sin,cos,PI}=Math;
 // Exact node translations from the project's articulated GLBs (checked by tests).

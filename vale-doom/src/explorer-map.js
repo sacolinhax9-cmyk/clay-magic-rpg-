@@ -7,8 +7,8 @@ import {
   getAllTrails,
   getOuterBiomes,
   regionAt,
-} from './overworld.js?v=pizza02';
-import { ALTAR_POS, PORTAL_POS } from './world.js?v=abismo116';
+} from './overworld.js?v=vale-vivo2';
+import { ALTAR_POS, PORTAL_POS } from './world.js?v=vale-vivo2';
 
 const fmt = new Intl.NumberFormat('pt-BR');
 
@@ -155,7 +155,7 @@ export function createExplorerMap(player, progression, clearInput, callbacks = {
   }
 
   function show() {
-    if (dialog.open) return;
+    if (dialog.open || callbacks.blocked?.()) return;
     clearInput();
     renderMapGraphic();
     document
@@ -167,20 +167,23 @@ export function createExplorerMap(player, progression, clearInput, callbacks = {
     document.getElementById('map-xp').textContent = fmt.format(progression.state.arenaXp) + ' XP de Arena';
     dialog.showModal();
     button.setAttribute('aria-expanded', 'true');
+    document.getElementById('close-explorer-map')?.focus({preventScroll:true});
   }
 
   function close() {
     if (dialog.open) dialog.close();
   }
 
-  button.onclick = show;
+  button.addEventListener('click', show);
   document.getElementById('close-explorer-map').onclick = close;
   dialog.addEventListener('click', (e) => {
     if (e.target === dialog) close();
   });
+  dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
   dialog.addEventListener('close', () => {
     button.setAttribute('aria-expanded', 'false');
     clearInput();
+    button.focus?.({preventScroll:true});
   });
 
   return {

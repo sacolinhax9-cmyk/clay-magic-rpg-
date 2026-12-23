@@ -54,21 +54,29 @@ export function createInk({gl,U,program},button,lab=false){
   }
   if(grade.x>.5){
    float horiz=smoothstep(-.065,.52,y);
-   vec3 autumn=mix(paintSky,vec3(.58,.65,.81),horiz*.58);
+   vec3 autumn=mix(paintSky,paintSky*vec3(.72,.91,1.08),horiz*.68);
    float d=max(0.,dot(dir,normalize(vec3(.60,.34,-.70))));
    autumn=mix(autumn,vec3(1.,.90,.62),pow(d,16.)*.35+pow(d,150.)*.23);
    // The warm bands are world-space directional haze; camera mouse movement
    // does not drag them along the screen.
    float heading=atan(dir.x,-dir.z);
    float glow=pow(d,6.)*(1.-smoothstep(.12,.57,y))*(.48+.52*sin(18.*heading-9.*y+sin(heading*4.)));
-   autumn+=vec3(.16,.105,.054)*glow*grade.y;
+   autumn+=vec3(.10,.067,.038)*glow*grade.y;
+   if(y>0.&&y<.52){
+    float u=heading*.159154943;
+    float cloud=min(bank(u,y-.081,7.,.27),bank(u,(y-.230)*.74,5.,.72));
+    float cloudAlpha=1.-smoothstep(-.005,.008,cloud);
+    float warmCap=smoothstep(.066,.145,y);
+    vec3 cloudColor=mix(vec3(.77,.83,.92),vec3(1.,.98,.87),warmCap);
+    autumn=mix(autumn,cloudColor,cloudAlpha*.85);
+   }
    vec3 winter=mix(paintSky,vec3(.018,.045,.108),horiz);
    float theta=atan(dir.x,-dir.z), pulse=grade.w*.062;
    for(int i=0;i<3;i++){
     float q=float(i), u=theta+q*1.93;
     float ribbon=.16+q*.096+.078*sin(u*2.8+pulse)+.035*sin(u*5.5-pulse*.8);
     float h=y-ribbon;
-    float fringe=(.20+.80*pow(.5+.5*sin(57.*u+.50*sin(u*25.)-pulse*1.54),1.72));
+    float fringe=(.32+.68*pow(.5+.5*sin(30.*u+.50*sin(u*12.)-pulse*1.54),1.2));
     float fold=.34+.66*pow(.5+.5*sin(4.5*u-q*1.6),2.5);
     float floorLight=exp(-abs(h)*56.)*.36+exp(-max(0.,h)*12.)*smoothstep(-.013,.008,h)*.30;
     float band=fringe*fold*floorLight;
@@ -76,7 +84,7 @@ export function createInk({gl,U,program},button,lab=false){
    }
    vec2 stars=floor(vec2(theta,y)*145.);
    float v=fract(sin(dot(stars,vec2(127.1,311.7)))*43758.5453);
-   winter+=vec3(.25,.31,.42)*step(.994,v)*smoothstep(.2,.55,y);
+   winter+=vec3(.15,.20,.29)*step(.997,v)*smoothstep(.2,.55,y);
    c=mix(autumn,winter,grade.z);
   }
   gl_FragColor=vec4(c,1.);

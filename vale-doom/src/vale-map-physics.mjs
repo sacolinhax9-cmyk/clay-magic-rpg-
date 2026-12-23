@@ -170,7 +170,7 @@ export function resolveMapPlacements({placements,trees,factory,rockParts,fixed=[
   const crown=meshFootprint([foliage],q.yaw,q.h);
   const local=shape(0,0,convexHull([...root,...hull]),'tree',q.h,Math.max(v.radius*q.h,hullRadius(full.hull,0,0)));
   local.canopyHull=full.hull;local.crownLow=crown.bottom;local.crownHigh=crown.top;
-  const result=find(q,local,i+rocks.length,treeValid,52,.20);
+  const result=find(q,local,i+rocks.length,treeValid,94,.20);
   if(!result){stats.treeDropped++;(stats.treeDroppedSites??=[]).push([q.x,q.z,q.h,q.variant]);continue;}
   if(result.d>.001){stats.treeMoved++;stats.oldTreeRoots.push(shapeAt(shape(0,0,root,'tree'),q.x,q.z));}
   q.x=result.f.x;q.z=result.f.z;q.y=ground(q.x,q.z)-.018;

@@ -1,5 +1,5 @@
-import {cadenceFor,combatKey,cue,idleCue,canDamage,cap,resetCombatCadence} from './combat-cadence.mjs?v=vale-vivo1';
-import {signatureFor,ENCOUNTER_THEMES} from './encounter-signatures.js?v=vale-vivo1';
+import {cadenceFor,combatKey,cue,idleCue,canDamage,cap,resetCombatCadence} from './combat-cadence.mjs?v=vale-vivo2';
+import {signatureFor,ENCOUNTER_THEMES} from './encounter-signatures.js?v=vale-vivo2';
 const TAU=2*Math.PI;
 const len=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 function inside(e,p){
@@ -46,15 +46,22 @@ function startMove(e,p,ctx){
  // A close slam is never launched pointlessly from across the arena.
  if(move==='slam'&&len(e,p)>5.5)move=e.biomeBoss&&b.step%2===0?'eruption':'volley';
  const dx=p.x-e.x,dz=p.z-e.z,angle=Math.atan2(dx,dz);
- // Telegraph may shorten slightly after phase transition, never below .84 s.
- const wind=Math.max(.84,cfg.wind+(move==='volley'?-.06:move==='slam'?.08:0)-(late?.10:0));
+ // Fast readable anticipation. Commitment is locked before contact;
+ // follow-ups shorten modestly without turning into zero-warning hits.
+ const follow=b.step>0;
+ const wind=Math.max(.54,cfg.wind+(move==='volley'?-.045:move==='slam'?.10:0)-(late?.07:0)-(follow?.055:0));
  const count=late?3:cfg.burst;
  const radius=move==='slam'?(e.biomeBoss?(late?4.65:4.05):(late?3.95:3.35)):(late?2.20:1.95);
- const m=b.move={kind:move,wind,active:move==='eruption'?.30*(count-1)+.16:.24,
-  recover:(b.step+1<b.queue.length?cfg.between:cfg.recover)+(move==='slam'?.12:0),
+ const burstGap=cfg.burstGap-(late?.015:0);
+ const active=move==='eruption'?burstGap*(count-1)+.18:move==='slam'?.23:.20;
+ const chained=b.step+1<b.queue.length;
+ // Last impact + recovery + next cue leaves a dodge cycle.
+ const recover=(chained?Math.max(.30,cfg.between):cfg.recover)+(move==='slam'?.10:0);
+ const m=b.move={kind:move,wind,active,burstGap,
+  recover:recover,
   angle,x:e.x,z:e.z,radius,t:0,events:[],hit:false};
  b.phase='windup';b.timer=0;e.aiState='windup';e.rot=angle;e.moving=0;e.familyRecovery=0;
- e.attackCD=wind+m.active+m.recover+.18;
+ e.attackCD=wind+m.active+m.recover+.10;
  if(move==='eruption'){
   // Freeze the snapshots before revealing danger. No moving tracking circles.
   const theme=signatureFor(e);
@@ -63,7 +70,7 @@ function startMove(e,p,ctx){
    const side=i===1?1:-1;
    const radialAngle=angle+(forward?0:side*(1.40+(i===2?.35:0)));
    const spread=i===0?0:forward?i*2.75:3.45+.35*(i-1);
-   const q={x:p.x+Math.sin(radialAngle)*spread,z:p.z+Math.cos(radialAngle)*spread,at:wind+i*.30,r:radius};
+   const q={x:p.x+Math.sin(radialAngle)*spread,z:p.z+Math.cos(radialAngle)*spread,at:wind+i*burstGap,r:radius};
    if(!inside(e,q)||!closeToHeight(p,q,ctx.world))continue;
    m.events.push(q);warn(ctx,e,q);
   }
@@ -142,7 +149,7 @@ export function advanceBossCombat(e,p,dt,ctx){
    startMove(e,p,ctx);
   }else{
    e.bossCombat=null;e.familyRecovery=0;e.attackBlend=e.strikeBlend=0;
-   e.aiState='chase';e.attackCD=Math.max(.42,e.attackCD);idleCue(e);
+   e.aiState='chase';e.attackCD=Math.max(.22,e.attackCD);idleCue(e);
   }
  }
  return true;

@@ -1,8 +1,8 @@
 import {organizeValeEncounters,VALE_HABITAT_RADIUS} from './vale-encounters.js?v=vale10';
 import {placeValeBiome,VALE_AREAS,VALE_START,valeHome,valeGate} from './vale-layout.js?v=pizza02';
-import { bell, peak, tuft, summitArch, kilnCrown, moldCuff } from './biome-decoration.js';
-import { branch, ellipsoid } from './scenery.js';
-import { blank, crystal, tri } from './gl.js';
+import { bell, peak, tuft, summitArch, kilnCrown, moldCuff } from './biome-decoration.js?v=vale-vivo2';
+import { branch, ellipsoid } from './scenery.js?v=vale-vivo2';
+import { blank, crystal, tri } from './gl.js?v=vale-vivo2';
 import { TAU, clamp, color, mix, smooth } from './math.js';
 
 /**

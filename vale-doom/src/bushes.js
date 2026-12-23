@@ -1,5 +1,5 @@
-import {blank,vertex} from './gl.js';
-import {branch} from './scenery.js';
+import {blank,vertex} from './gl.js?v=vale-vivo2';
+import {branch} from './scenery.js?v=vale-vivo2';
 import {clamp,color,cross,matTRS,norm,sub} from './math.js';
 
 const tints={

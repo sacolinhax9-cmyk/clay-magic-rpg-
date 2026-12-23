@@ -1,7 +1,7 @@
 import {VALE_AREAS,valeRegionId} from './vale-layout.js?v=pizza02';
-import { createNorth } from './north.js?v=terra12';
-import { branch, ellipsoid } from './scenery.js';
-import { blank, crystal, tri, triCols } from './gl.js';
+import { createNorth } from './north.js?v=vale-vivo2';
+import { branch, ellipsoid } from './scenery.js?v=vale-vivo2';
+import { blank, crystal, tri, triCols } from './gl.js?v=vale-vivo2';
 import { color, createRng, identity, mix, smooth, TAU } from './math.js';
 import {
   BIOME_DEFS,
@@ -15,7 +15,7 @@ import {
   getOuterBiomes,
   outerBiomeInfluence,
   registerBiome,
-} from './biomes.js?v=pizza02';
+} from './biomes.js?v=vale-vivo2';
 
 export {
   BIOME_DEFS,

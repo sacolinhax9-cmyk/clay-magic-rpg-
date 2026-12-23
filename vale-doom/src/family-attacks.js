@@ -1,8 +1,8 @@
-import { blank, crystal, ellipsoid } from './gl.js';
+import { blank, crystal, ellipsoid } from './gl.js?v=vale-vivo2';
 import { mat, TAU } from './math.js';
 
-import { ENCOUNTER_THEMES, signatureFor } from './encounter-signatures.js?v=vale-vivo1';
-import { cue,idleCue,canDamage } from './combat-cadence.mjs?v=vale-vivo1';
+import { ENCOUNTER_THEMES, signatureFor } from './encounter-signatures.js?v=vale-vivo2';
+import { cue,idleCue,canDamage } from './combat-cadence.mjs?v=vale-vivo2';
 
 // Every warning uses the same center and radius as the damage check.
 function insideTerritory(e,x,z) {
@@ -63,9 +63,9 @@ export function updateFamilyCast(e,dt,player,damagePlayer,world) {
   e.moving=0;
   const first=cast.marks[0].at,last=cast.marks.at(-1).at;
   const idx=cast.marks.findLastIndex(m=>cast.t>=m.at);
-  const phase=cast.t<first?'windup':cast.t<last+.22?'active':'recovery';
-  const progress=phase==='windup'?cast.t/first:phase==='active'?(cast.t-cast.marks[Math.max(0,idx)].at)/Math.max(.18,cast.family.gap):(cast.t-last-.22)/.16;
-  cue(e,'family:'+cast.family.id,phase,progress,Math.max(0,Math.min(2,idx)),Math.min(3,cast.marks.length));
+  const phase=cast.t<first?'windup':'active';
+  const progress=phase==='windup'?cast.t/first:(cast.t-first)/Math.max(.18,cast.end-first);
+  cue(e,'family:'+cast.family.id,phase,progress,0,Math.min(3,cast.marks.length));
   e.attackBlend=phase==='windup'?Math.min(1,cast.t/.28):phase==='active'?.22:0;
   e.hopY*=Math.max(0,1-10*dt);
   e.phase+=dt*3;

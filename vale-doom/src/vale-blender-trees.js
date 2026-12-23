@@ -1,5 +1,4 @@
 import {mat} from './math.js';
-import {loadImageTexture} from './glb.js?v=vale-vivo1';
 export const BOSQUE_TREE_NAMES=['Carvalho Real','Bétula Prateada','Árvore do Vento','Carvalho Gêmeo','Álamo Dourado','Abeto Esmeralda','Salgueiro','Ginkgo Âmbar','Ancião do Bosque','Bordo Rubro','Árvore do Arco','Pinheiro Ancestral'];
 export function parseBosqueTrees(bin){
  const d=new DataView(bin);let p=0;
@@ -44,6 +43,36 @@ export function parseBosqueTextureArchive(bin){
  if(p!==d.byteLength)throw Error('Arquivo de textura incompatível');
  return images;
 }
+// The twelve Tripo atlases are power-of-two textures. Their own mip chain
+// removes distant leaf shimmer; non-POT fallback atlas remains WebGL1 safe.
+function loadTreeTexture(gl,url){
+ return new Promise((resolve,reject)=>{
+  const img=new Image();img.crossOrigin='anonymous';
+  let settled=false,tex=null;
+  const finish=(error)=>{if(settled)return;settled=true;clearTimeout(timeout);img.onload=img.onerror=null;img.removeAttribute?.('src');if(error){if(tex)gl.deleteTexture?.(tex);reject(error);}else resolve(tex);};
+  const timeout=setTimeout(()=>finish(Error('Tempo excedido na textura da árvore')),20000);
+  img.onerror=()=>finish(Error('Textura da árvore inválida'));
+  img.onload=()=>{
+   if(settled)return;
+   try{
+    if(gl.isContextLost?.())throw Error('Contexto gráfico indisponível');
+    tex=gl.createTexture();if(!tex)throw Error('Textura não alocada');gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,pot=v=>v>0&&!(v&(v-1));
+    if(pot(w)&&pot(h)&&gl.generateMipmap){
+     gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+     const aniso=gl.getExtension?.('EXT_texture_filter_anisotropic')||gl.getExtension?.('WEBKIT_EXT_texture_filter_anisotropic');
+     if(aniso&&gl.texParameterf)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(4,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)||1));
+    }else gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    finish();
+   }catch(error){finish(error);}
+  };
+  img.src=url;
+ });
+}
 export async function loadBosqueTrees(renderer,url=new URL('../assets/vale/bosque-trees-v12-tripo.bin.gz?v=tripo12a',import.meta.url)){
  const response=await fetch(url,{signal:AbortSignal.timeout(24000)});if(!response.ok)throw Error('Não foi possível carregar as doze árvores do Bosque');
  let buffer=await response.arrayBuffer();
@@ -59,7 +88,7 @@ export async function loadBosqueTrees(renderer,url=new URL('../assets/vale/bosqu
    const images=parseBosqueTextureArchive(await response.arrayBuffer());
    await Promise.all(variants.map(async(v,i)=>{
     const blobURL=URL.createObjectURL(new Blob([images[i]],{type:'image/webp'}));
-    try{v.texture=await loadImageTexture(renderer.gl,blobURL);}
+    try{v.texture=await loadTreeTexture(renderer.gl,blobURL);}
     catch(error){console.warn('Textura da árvore indisponível; mantendo a cor original:',v.name,error);}
     finally{URL.revokeObjectURL(blobURL);}
    }));
@@ -77,7 +106,10 @@ export async function loadBosqueTrees(renderer,url=new URL('../assets/vale/bosqu
    const radius=site.radius??site.obstacle?.[2]??Math.max(.34,site.h*.105);
    if(tooClose||blocked(x,z,radius))continue;
    // Preserve the previous terrain positions, rotation and scale cycle.
-   const variant=points.length%variants.length,h=site.h*sizes[points.length%sizes.length],y=H(x,z)-.018;
+   const variant=points.length%variants.length;
+   const ranges=[[7.8,10.9],[10,14],[7.1,9.2],[8.2,11],[10,13.5],[10,14.8],[7.1,9.4],[7.6,10.4],[8.9,11.5],[7.5,10.2],[7.5,10.4],[10.8,15]];
+   const range=ranges[variant],variation=.5+.5*Math.sin(x*1.829+z*3.412+variant*13.1);
+   const h=range[0]+(range[1]-range[0])*variation,y=H(x,z)-.018;
    const yaw=site.r??site.turn??((Math.sin(x*29.33+z*17.41)*949.136)%1)*Math.PI*2;
    const q={...site,x,z,y,h,variant,yaw,radius,mtx:mat(x,y,z,yaw,h,h,h),level:2};
    const cell=bx+':'+bz;if(!cells.has(cell))cells.set(cell,[]);cells.get(cell).push(q);points.push(q);
@@ -98,40 +130,70 @@ export async function loadBosqueTrees(renderer,url=new URL('../assets/vale/bosqu
   }
   return {data,indices};
  }
- const stats={records:0,drawn:0,triangles:0};
- function draw(points,x,z,view,cut){
-  stats.records=points.length;stats.drawn=stats.triangles=0;
-  let close=0;
-  for(const q of [...points].sort((a,b)=>(a.x-x)**2+(a.z-z)**2-(b.x-x)**2-(b.z-z)**2)){
+ const stats={records:0,drawn:0,triangles:0,drawCalls:0,batched:0,far:0};
+ const identity=mat();
+ function draw(points,x,z,view=()=>true,cut,eye=null){
+  stats.records=points.length;stats.drawn=stats.triangles=stats.drawCalls=stats.batched=stats.far=0;
+  const candidates=[],groups=new Map();
+  for(const q of points){
    if(cut?.split(q.cutId))continue;
    const pose=cut?.gravityPose(q.cutId);if(pose?.stored)continue;
-   const px=pose?.x??q.x,pz=pose?.z??q.z,d=Math.hypot(px-x,pz-z);
-   const v=variants[q.variant],padding=v.radius*q.h+3.3;
-   if(d>151+padding||!view(px,pz,padding))continue;
-   const now=performance.now();
-   const prior=q.level;
-   let wanted=d<(prior===0?12:9.5)?0:d<(prior<2?35:30)?1:2;
-   if(wanted===0&&++close>2)wanted=1;
-   if(!q.lodInitialized){q.lodInitialized=true;q.level=wanted;}
-   else if(wanted!==q.level){
-    const from=q.lodFade&&now-q.lodFade.start<105?q.lodFade.from:q.level;
-    q.level=wanted;q.lodFade={from,start:now};
+   const px=pose?.x??q.x,pz=pose?.z??q.z,py=pose?.y??q.y;
+   const v=variants[q.variant],padding=Math.hypot(v.radius*q.h,q.h*.57)+.50+(pose?q.h:0);
+   // Frustum only. Every intact tree has a persistent far 3D LOD across
+   // the entire 500m island; no player-distance spawn/despawn threshold.
+   if(!view(px,pz,padding,py+q.h*.48))continue;
+   const d=eye?Math.hypot(px-eye[0],py+q.h*.40-eye[1],pz-eye[2]):Math.hypot(px-x,pz-z);
+   candidates.push({q,v,pose,d});
+  }
+  candidates.sort((a,b)=>a.d-b.d);
+  let close=0;
+  function bind(v,opts){
+   if(v.texture&&renderer.gl){
+    // Use the same original mipmapped atlas in all three LODs: no
+    // colour changes from swapping textured and baked shading.
+    renderer.gl.activeTexture(renderer.gl.TEXTURE0);renderer.gl.bindTexture(renderer.gl.TEXTURE_2D,v.texture);opts.textured=1;
    }
-   const paint=(level,fade=0)=>{
+  }
+  for(const {q,v,pose,d} of candidates){
+   const prior=q.level;
+   // Hysteresis hides LOD churn at the boundary; no pixel checkerboard
+   // or disappearing tree while the camera moves. All LODs are preloaded.
+   let level=d<(prior===0?18:15)?0:d<(prior<2?54:45)?1:2;
+   if(level===0&&++close>3)level=1;
+   q.lodInitialized=true;q.level=level;q.lodFade=null;
+   if(level===2)stats.far++;
+   stats.drawn++;
+   const individual=!!pose||!!cut?.active?.(q.cutId);
+   if(renderer.drawTreeBatch&&!individual){
+    const key=q.variant+':'+level;
+    if(!groups.has(key))groups.set(key,{v,level,items:[]});
+    groups.get(key).items.push(q);
+   }else{
     for(const [i,part] of v.detail[level].entries()){
-     const opts={bosqueTree:i===1?2:1,bosqueFade:fade};
-     if(level===0&&v.texture){
-      renderer.gl.activeTexture(renderer.gl.TEXTURE0);renderer.gl.bindTexture(renderer.gl.TEXTURE_2D,v.texture);opts.textured=1;
-     }
+     const opts={bosqueTree:i===1?2:1};
+     bind(v,opts);
      if(cut&&q.cutId!=null)cut.gravityDraw(q.cutId,part.mesh,q.mtx,opts);
      else renderer.draw(part.mesh,q.mtx,opts);
-     stats.triangles+=part.indices.length/3;
+     stats.triangles+=part.indices.length/3;stats.drawCalls++;
     }
-   };
-   const f=q.lodFade?Math.max(.02,Math.min(1,(now-q.lodFade.start)/210)):1;
-   if(f<1&&q.lodFade.from!==q.level){paint(q.lodFade.from,-f);paint(q.level,f);}
-   else {q.lodFade=null;paint(q.level);}
-   stats.drawn++;
+   }
+  }
+  for(const {v,level,items} of groups.values()){
+   const roots=new Float32Array(items.length*8);
+   for(let i=0;i<items.length;i++){
+    const q=items[i];roots.set([q.x,q.y,q.z,q.h,Math.cos(q.yaw),Math.sin(q.yaw),0,0],i*8);
+   }
+   for(const [i,part] of v.detail[level].entries()){
+    const opts={bosqueTree:i===1?2:1};bind(v,opts);
+    if(renderer.drawTreeBatch(part.mesh,identity,roots,opts)!==false){
+     stats.triangles+=part.indices.length/3*items.length;stats.drawCalls++;stats.batched+=items.length;
+    }else{
+     // Older WebGL1 contexts without ANGLE still render every visible tree,
+     // at its preloaded LOD; visibility and gameplay are not compromised.
+     for(const q of items){renderer.draw(part.mesh,q.mtx,opts);stats.triangles+=part.indices.length/3;stats.drawCalls++;}
+    }
+   }
   }
  }
  return {variants,place,draw,cutData,stats};

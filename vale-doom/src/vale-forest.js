@@ -1,5 +1,5 @@
-import { blank,ellipsoid,tri,triCols } from './gl.js';
-import {branch} from './scenery.js';
+import { blank,ellipsoid,tri,triCols } from './gl.js?v=vale-vivo2';
+import {branch} from './scenery.js?v=vale-vivo2';
 import {color,createRng} from './math.js';
 import {VALE_AREAS,VALE_CAMP,VALE_LAKE,VALE_ROADS,valeIsForest,valeLakeRadius,valeRoadDistance,valeSetpieceReserved,clearingTurf} from './vale-layout.js?v=clareira98';
 

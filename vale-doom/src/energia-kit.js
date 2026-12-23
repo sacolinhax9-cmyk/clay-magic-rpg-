@@ -1,5 +1,5 @@
 import { mat, smooth, clamp, TAU } from './math.js';
-import { blank, discRing } from './gl.js';
+import { blank, discRing } from './gl.js?v=vale-vivo2';
 import { animationTime,createOriginalScene } from './energia-original/scene.js?v=56';
 
 export const ENERGY_SKILLS={

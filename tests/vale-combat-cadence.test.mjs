@@ -36,7 +36,7 @@ function pureContext(e,player){
 test('all 19 model families plus rusher variant have authored cadence (no generic fallback)',()=>{
  assert.equal(bosses.length+minor.filter(x=>x[0]!=='erranteRusher').length+1,19);
  for(const k of [...bosses,...minor.map(x=>x[0]),'titan']){
-  const profile=CADENCE[k];assert.ok(profile,k);assert.ok(profile.wind>=.45&&profile.recover>=.76&&profile.between>=.54,k);
+  const profile=CADENCE[k];assert.ok(profile,k);assert.ok(profile.wind>=.45&&profile.recover>=.72&&profile.between>=.30,k);
  }
 });
 for(const key of bosses){
@@ -44,11 +44,11 @@ for(const key of bosses){
   test(key+' phase '+(phase2?2:1)+' has committed 2/3-hit choreography, visible warnings and punish gaps',()=>{
    const e=bossActor(key,phase2),p={x:0,z:2.2,jump:0,invuln:0},sim=pureContext(e,p);
    assert.ok(beginBossCombat(e,p,sim.ctx));
-   assert.equal(e.comboLength,phase2?3:2);assert.equal(e.combatPhase,'windup');
-   const expected=e.bossCombat.queue.length,starts=[],recoveries=new Map(),seen=new Set();
+   assert.equal(e.comboLength,phase2?3:CADENCE[key].length);assert.equal(e.combatPhase,'windup');
+   const expected=e.bossCombat.queue.length,starts=[],recoveries=new Map(),seen=new Set();let lastContact=-Infinity;
    let step=-1,lastPhase=null;
    for(let i=0;i<2000&&e.bossCombat;i++){
-    if(e.comboStep!==step){step=e.comboStep;starts.push(sim.time);assert.ok(sim.ctx.telegraphs.length,'warning '+key);assert.ok(e.bossCombat.move.wind>=.84);}
+    if(e.comboStep!==step){step=e.comboStep;starts.push(sim.time);let next=e.bossCombat.move;assert.ok(sim.time+next.wind-lastContact>=.54,'entire dodge cycle between separate attacks');lastContact=sim.time+Math.max(...next.events.map(v=>v.at),next.wind);assert.ok(sim.ctx.telegraphs.length,'warning '+key);assert.ok(e.bossCombat.move.wind>=.54);}
     if(e.combatPhase==='recovery')recoveries.set(step,(recoveries.get(step)||0)+DT);
     seen.add(e.combatMove);lastPhase=e.combatPhase;
     assert.ok(Number.isFinite(e.combatProgress)&&e.combatProgress>=0&&e.combatProgress<=1);
@@ -56,8 +56,8 @@ for(const key of bosses){
    }
    assert.equal(e.bossCombat,null,key);assert.equal(starts.length,expected,key);
    assert.ok(seen.size>=2,key);assert.equal(e.combatPhase,'idle');
-   for(let k=0;k<expected;k++)assert.ok((recoveries.get(k)||0)>=.54,'recovery '+key+' '+k);
-   assert.ok((recoveries.get(expected-1)||0)>=1.05,'final punish window');
+   for(let k=0;k<expected;k++)assert.ok((recoveries.get(k)||0)>=.29,'recovery '+key+' '+k);
+   assert.ok((recoveries.get(expected-1)||0)>=.90,'final punish window');
    if(key!=='golem')assert.ok(sim.impacts.length+sim.bolts.length>0,key);
    for(const h of sim.hits)assert.equal(h.phase,'active',key);
    for(const b of sim.bolts)assert.equal(b.phase,'active',key);
@@ -129,10 +129,10 @@ for(const [key,kind,rusher] of minor){
 }
 test('outer minion visibly chains second strike with recovery and second windup, not a same-frame hit',()=>{
  const e={meshKey:'errante',kind:'errante',zone:{tier:'outer'},mobAttackCount:2};
- const wind=startMobCadence(e,'lunge');assert.ok(wind>=.73);assert.equal(e.comboLength,2);
- finishMobCadence(e,'lunge');assert.ok(e.familyRecovery>=.54);
+ const wind=startMobCadence(e,'lunge');assert.ok(wind>=.64);assert.equal(e.comboLength,2);
+ finishMobCadence(e,'lunge');assert.ok(e.familyRecovery>=.46);
  assert.equal(e.mobComboPending,1);startMobCadence(e,'lunge');assert.equal(e.comboStep,1);
- finishMobCadence(e,'lunge');assert.equal(e.mobComboPending,0);assert.ok(e.familyRecovery>=.85);
+ finishMobCadence(e,'lunge');assert.equal(e.mobComboPending,0);assert.ok(e.familyRecovery>=.76);
 });
 test('nearby enemies do not begin two attacks together',()=>{
  const {sys,e}=gameActor('errante','errante',false);

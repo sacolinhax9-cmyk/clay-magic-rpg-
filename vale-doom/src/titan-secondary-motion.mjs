@@ -1,3 +1,4 @@
+import {sampleBlenderTitan} from './blender-combat-runtime.mjs?v=vale-vivo2';
 const cap=x=>Math.max(0,Math.min(1,Number(x)||0));
 const sm=(a,b,x)=>{let t=cap((x-a)/(b-a));return t*t*(3-2*t);};
 // Keep the hand trajectory and exact existing attack/ground contacts. Only
@@ -21,5 +22,8 @@ export function titanSecondaryPose(poses,e){
    q.leg_L={...poses.leg_L,rz:(poses.leg_L?.rz||0)-.075*open};
    q.leg_R={...poses.leg_R,rz:(poses.leg_R?.rz||0)+.075*open};
  }
+ const clip=sampleBlenderTitan(e);
+ if(clip?.head)q.head=clip.head;
+ if(clip&&(m.kind==='titan-sweep'||m.kind==='titan-charge')){q.leg_L=clip.leg_L;q.leg_R=clip.leg_R;}
  return q;
 }

@@ -1,3 +1,4 @@
+import {renderScale,qualityMode} from './vale-quality.mjs?v=vale-vivo2';
 import { PI, TAU, color, cross, mul, norm, sub } from './math.js';
 
 import { waistShader } from './locomotion.js';
@@ -5,6 +6,8 @@ import { waistShader } from './locomotion.js';
 const VERT_SRC = `
 attribute vec3 aPos, aNorm, aColor;
 attribute vec2 aUV;
+attribute vec4 aTreeRoot,aTreeRotation;
+uniform float uTreeInstanced;
 uniform mat4 uVP, uModel;
 uniform vec4 uHeroBody, uMageHem;
 uniform vec3 uNinjaArmL,uNinjaArmR;
@@ -233,6 +236,11 @@ void main() {
   }
   vec4 world = uModel * vec4(p, 1.0);
   vec3 nn = normalize(mat3(uModel) * n);
+  if(uTreeInstanced>.5){
+    vec2 r=aTreeRotation.xy;
+    world=vec4(aTreeRoot.xyz+aTreeRoot.w*vec3(r.x*p.x+r.y*p.z,p.y,-r.y*p.x+r.x*p.z),1.);
+    nn=normalize(vec3(r.x*n.x+r.y*n.z,n.y,-r.y*n.x+r.x*n.z));
+  }
   vW = world.xyz;
   vN = normalize(nn);
   vColor = uTitanSkin>.5?vec3(1.0):aColor;
@@ -268,10 +276,6 @@ uniform highp vec3 uClayCutOffset;
 uniform highp vec4 uScenerySlice, uSceneryDepth, uScenerySideA, uScenerySideB;
 uniform highp vec4 uSceneryCut; // depth start, depth front, strength, half-width
 
-float hash(vec3 p) {
-  vec3 q = mod(p, 64.0);
-  return fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 4375.5453);
-}
 
 void main() {
   if(uAbismoCount>0){
@@ -323,7 +327,7 @@ void main() {
     if (uValeSurface > 0.5) {
       vec2 stampUV = fract(vUV * 1.24);
       float pressed = texture2D(uValeClay, stampUV).r;
-      base *= (0.72 + 0.52 * pressed);
+      base *= (0.90 + 0.18 * pressed);
       if (uValeCrownOn > 0.5) {
         vec3 nWeight = pow(abs(normalize(vN)), vec3(2.0));
         nWeight /= max(0.001, nWeight.x + nWeight.y + nWeight.z);
@@ -331,7 +335,7 @@ void main() {
         vec3 clayC = texture2D(uValeCrown, fract(p.zy)).rgb * nWeight.x
                    + texture2D(uValeCrown, fract(p.xz)).rgb * nWeight.y
                    + texture2D(uValeCrown, fract(p.xy)).rgb * nWeight.z;
-        base = mix(base, clayC * (0.70 + 0.60 * pressed), 0.89);
+        base = mix(base, clayC * (0.88 + 0.24 * pressed), 0.89);
       }
     }
   }
@@ -339,48 +343,44 @@ void main() {
     base = mix(base, uTint, uTintAmt);
   }
 
-  float diffuse = max(dot(n, normalize(vec3(-0.55, 1.0, 0.45))), 0.0);
-  float fill = max(dot(n, normalize(vec3(0.6, 0.35, -0.5))), 0.0) * 0.14;
-  float rim = pow(1.0 - max(dot(n, normalize(uEye - vW)), 0.0), 3.0);
-  vec3 wMod = mod(vW, 128.0);
-  float noise = hash(floor(wMod * 65.0));
-  float clay = sin(wMod.x * 24.0 + wMod.z * 12.0 + sin(wMod.y * 13.0) * 2.0) * 0.015 + (noise - 0.5) * 0.052;
-
-  // Give Cycles-baked textured characters richer sculptural depth & vivid color punch
-  float amb = mix(0.64, 0.52, uTextured);
-  float difK = mix(0.44, 0.58, uTextured);
+  const vec3 sunDirection=vec3(-.52,.79,.34);
+  float distanceToEye=distance(uEye,vW);
+  float sunDot=dot(n,sunDirection);
+  float diffuse=smoothstep(-.06,.80,sunDot);
+  float fill=.09*max(dot(n,normalize(vec3(.6,.4,-.5))),0.);
+  float skyLift=smoothstep(-.65,.85,n.y);
+  float rim=pow(1.-max(dot(n,normalize(uEye-vW)),0.),4.);
+  // Soft hemispherical bounce and warm directional highlights, never a
+  // high-frequency pseudo-random film grain. Preserve the source textures.
+  float amb=mix(.48,.45,uTextured)+.105*skyLift;
+  float difK=mix(.53,.60,uTextured);
 
   // Let bright saturated emissive accents (glowing eyes, molten cracks, amethyst crystals) stay vivid!
   float maxC = max(base.r, max(base.g, base.b));
   float minC = min(base.r, min(base.g, base.b));
   float emitPop = uTextured * smoothstep(0.76, 0.96, maxC) * smoothstep(0.32, 0.62, maxC - minC);
 
-  vec3 lit = base * (amb + difK * diffuse + fill + clay) + vec3(0.08, 0.065, 0.04) * rim;
+  vec3 lightTint=mix(vec3(.89,.95,1.055),vec3(1.075,1.025,.955),diffuse);
+  vec3 lit=base*(amb+difK*diffuse+fill)*lightTint+vec3(.036,.042,.044)*rim;
   vec3 col = mix(lit, base * 1.32, emitPop * 0.78) + base * uGlow;
-  // Matte clay. The five biome bosses use local coordinates so marks follow
-  // the animated pieces. Preserve emissive details and damage feedback.
-  if (uFinish > .5 && uInk.x!=1.) {
-    vec3 p = uFinish > 1.5 ? vLocal * 2.0 : vW;
-    float material = uFinish > 1.5 ? 1.0 : vUV.x;
-    float nearFade = 1.0 - smoothstep(3.0, 13.0, distance(vW,uEye));
-    float warmth = .045*n.y;
-    vec3 wash = vec3(warmth,.012,-warmth);
-    if (material < .5) {
-      wash += .037*sin(p.x*1.6+p.z*.85)*sin(p.z*2.15-p.x*.65);
-    } else if (material > 2.5) {
-      wash -= vec3(.15,.19,.22)*smoothstep(.35,1.,sin((p.x+p.z)*32.+sin(p.y*5.)));
-    } else if (material > 1.5) {
-      wash += vec3(.08,.045,-.035)*n.y;
-    } else {
-      wash += .038*sin(p.y*14.+p.x*2.+p.z*1.5);
-    }
-    if (nearFade > .01) {
-      vec2 uv = vec2(p.x+.57*p.y,p.z+.87*p.y)*1.65;
-      vec2 stamp = fract(uv+.15*sin(uv.yx*1.7))-.5;
-      float radius = length(stamp*vec2(1.25,.86));
-      wash += nearFade*.023*(1.-smoothstep(.18,.42,radius))*sin(radius*86.);
-    }
-    col += base*wash*(1.-emitPop);
+  // Sculpted solid colours retain broad handmade material tone, not
+  // fingerprint/screen-door grain. Tripo trees use their own surface art.
+  if(uFinish>.5&&uInk.x!=1.&&uBosqueTree<.5){
+    vec3 p=uFinish>1.5?vLocal*2.:vW;
+    float nearDetail=1.-smoothstep(9.,33.,distanceToEye);
+    float daub=sin(p.x*.82+p.z*.53+sin(p.y*.71));
+    vec3 wash=vec3(.024*n.y,.009,-.013*n.y)+nearDetail*.012*daub;
+    col+=base*wash*(1.-emitPop);
+  }
+  if(uBosqueTree>.5&&uAlpha>.99&&uGlow<.075){
+    float penumbra=smoothstep(-.16,.20,sunDot);
+    float sunlight=smoothstep(.43,.77,sunDot);
+    float diffuseTone=.53+.23*penumbra+.29*sunlight+.07*skyLift;
+    vec3 treeLight=mix(vec3(.82,.91,1.02),vec3(1.08,1.025,.92),penumbra);
+    float leaf=step(1.5,uBosqueTree);
+    // Warm backscatter through foliage adds depth without changing leaf hue.
+    float leafBounce=leaf*.08*smoothstep(.0,.72,-sunDot)*skyLift;
+    col=base*(diffuseTone+leafBounce)*treeLight+base*.055*rim;
   }
   if (uJelly > .5) {
     vec3 V=normalize(uEye-vW);
@@ -393,7 +393,7 @@ void main() {
 
 
   // Protect translucent effects, hit flashes and emissive telegraphs.
-  if((uInk.x>.5 || uHeroToon>.5) && uAlpha>.99 && uGlow<.08 && uTintAmt<.04 && uCrack<.01){
+  if((uInk.x>.5 || uHeroToon>.5) && uBosqueTree<.5 && uAlpha>.99 && uGlow<.08 && uTintAmt<.04 && uCrack<.01){
     float scenery=max(uValeSurface,step(.5,uFinish)*(1.-step(1.5,uFinish)));
     float sand=(1.-smoothstep(42.,88.,distance(vW.xz,vec2(144.,-16.))))*scenery;
     float lum=dot(base,vec3(.26,.62,.12));
@@ -404,7 +404,7 @@ void main() {
     dye=mix(dye,vec3(1.,.664,.398)*(.49+.79*lum),sand*ochre*.56);
     float sun=dot(n,normalize(vec3(-.56,.83,.34)));
     // Two soft boundaries give three stable tones without screen-space dithering.
-    float width=max(.012,uInk.z);
+    float width=max(.045,uInk.z);
     float penumbra=smoothstep(.07-width,.07+width,sun);
     float bright=smoothstep(.64-width,.64+width,sun);
     float stepLight=.46+.325*penumbra+.377*bright;
@@ -416,8 +416,8 @@ void main() {
     float bounce=fresnel*fresnel*smoothstep(-.52,.38,n.y)*(.42+.58*penumbra);
     cel+=mix(vec3(.31,.40,.61),vec3(.63,.42,.27),sand)*bounce*.38;
     if(uInk.x>1.5 || uHeroToon>.5){
-      float edge=(1.-smoothstep(.065,.185,facing))*(1.-smoothstep(12.,61.,distance(uEye,vW)));
-      cel=mix(cel,vec3(.16,.085,.18),edge*.83*(1.-smoothstep(.68,.91,abs(n.y))));
+      float edge=(1.-smoothstep(.045,.19,facing))*(1.-smoothstep(18.,72.,distanceToEye));
+      cel=mix(cel,vec3(.16,.085,.18),edge*.60*(1.-smoothstep(.68,.91,abs(n.y))));
 
       if(sand>.015 && abs(n.y)<.72 && vUV.x<-.5){
         float bed=vW.y*1.43+.24*sin(vW.x*.47+vW.z*.18)+.082*sin(vW.z*1.44);
@@ -427,23 +427,21 @@ void main() {
     }
     col=mix(col,cel,mix(.90,.96,scenery)*(1.-emitPop*.63));
   }
-  if(uPaint.x>.5 && uHeroToon<.5 && uBosqueTree<1.5 && uAlpha>.99 && uGlow<.075 && uCrack<.015){
+  if(uPaint.x>.5 && uHeroToon<.5 && uBosqueTree<.5 && uAlpha>.99 && uGlow<.075 && uCrack<.015){
     float scene=max(uValeSurface,step(.5,uFinish)*(1.-step(1.5,uFinish)));
-    float sun=dot(n,normalize(vec3(.60,.39,-.70)));
+    float sun=sunDot;
     float wash=smoothstep(-.23,.64,sun);
     float foliage=smoothstep(.025,.13,base.g-base.r)*smoothstep(.05,.21,base.g-base.b);
     float lum=dot(base,vec3(.28,.60,.12));
     highp vec3 p=vW;
-    float daub=sin(p.x*3.1+p.z*4.2+p.y*1.35 + .9*sin(p.z*1.44-p.y*.65));
-    float blocks=hash(floor(vec3(p.x*.8+p.z*.55,p.y*.90,p.z*1.45)));
-    float textureWash=(.042*daub+.124*(blocks-.5))*(1.-smoothstep(19.,60.,distance(uEye,vW)));
-    vec3 dye=mix(vec3(lum),base,1.10);
-    vec3 spice=mix(vec3(.48,.20,.10),vec3(1.,.69,.18),smoothstep(.16,.68,lum+textureWash*.56));
-    spice=mix(spice,vec3(1.,.55,.095),.44*blocks);
-    dye=mix(dye,spice,scene*foliage*uPaint.y*.93);
-    vec3 washCol=dye*mix(uPaintShade,uPaintSun,wash)*mix(.86,1.12,wash);
-    // Warm light hits selected faces; blue/brown shadows are deliberately not grey.
-    washCol+=(vec3(.06,.031,.019)+textureWash*.54)*(scene*.78+.22)*(1.-uPaint.z*.72);
+    float daub=sin(p.x*.72+p.z*.62+p.y*.35+.4*sin(p.z*.37-p.y*.31));
+    float textureWash=.012*daub*(1.-smoothstep(22.,65.,distanceToEye));
+    vec3 dye=mix(vec3(lum),base,1.08);
+    vec3 spice=mix(vec3(.50,.30,.14),vec3(1.,.73,.26),smoothstep(.16,.68,lum));
+    // Retain the green palette; golden highlights never recolour every leaf.
+    dye=mix(dye,spice,scene*foliage*uPaint.y*.18);
+    vec3 washCol=dye*mix(uPaintShade,uPaintSun,wash)*mix(.90,1.07,wash);
+    washCol+=(vec3(.022,.018,.013)+textureWash)*(scene*.72+.25)*(1.-uPaint.z*.72);
     vec3 lampDelta=uPaintLamp-vW;
     float lampShape=1.-smoothstep(.45,7.6,length(lampDelta));
     float lightOn=max(dot(n,normalize(lampDelta+vec3(.0,.003,.0))),.10);
@@ -461,34 +459,21 @@ void main() {
     col = mix(col, crackCol * 1.35, vein * uCrack * 0.9);
   }
 
-  float fog = smoothstep(42.0, 140.0, distance(uEye, vW));
-  if(uInk.x>.5){
-    float dist=distance(uEye,vW);
-    float veil=.11*smoothstep(16.,54.,dist)+.71*smoothstep(42.,146.,dist);
-    // Warm light and cool colored shadows, without a full-screen filter.
-    if(uInk.x>1.5 && uAlpha>.99 && uGlow<.08){
-      float value=dot(col,vec3(.2126,.7152,.0722));
-      float sun=smoothstep(.18,.68,value);
-      vec3 painted=mix(vec3(.88,.94,1.12),vec3(1.10,1.04,.90),sun);
-      col=max(vec3(0.),mix(vec3(value),col,1.13)*painted);
-    }
-    vec3 air=mix(uHaze,vec3(.72,.82,1.),uInk.x>1.5?.15:0.);
-    col=mix(col,air,veil);
-  }else col = mix(col, uFogColor, fog * 0.85);
-  if(uPaint.x>.5){
-    float aerial=.07*smoothstep(19.,49.,distance(uEye,vW))+.30*smoothstep(40.,142.,distance(uEye,vW));
-    col=mix(col,uFogColor,aerial*(1.-min(.75,uGlow)));
-  }
+  // Aerial perspective creates depth, but must not erase the real far
+  // trees or flatten the terrain into a solid wall of painted haze.
+  float isTree=step(.5,uBosqueTree);
+  float hazeTerrain=.09*smoothstep(35.,100.,distanceToEye)+.55*smoothstep(105.,690.,distanceToEye);
+  float hazeTree=.055*smoothstep(55.,140.,distanceToEye)+.32*smoothstep(155.,760.,distanceToEye);
+  float aerial=mix(hazeTerrain,hazeTree,isTree)*(1.-min(.6,uGlow));
+  vec3 air=uInk.x>.5?mix(uHaze,uFogColor,.38):uFogColor;
+  col=mix(col,air,aerial);
   float cutEdge = step(.5, dot(uClayCut.xyz,uClayCut.xyz)) * (1. - smoothstep(0.,.065,float(cutDistance)));
   col = mix(col, mix(vec3(.65,.30,.16),vec3(1.,.88,.56),smoothstep(.12,.9,uSceneryCut.z)), sceneryRim*.92);
   if(uBosqueTree>.5){
-    if(abs(uBosqueFade)>.0001){
-      float b=fract(dot(mod(floor(gl_FragCoord.xy),4.),vec2(.754877,.56984)));
-      if((uBosqueFade>0.&&b>uBosqueFade)||(uBosqueFade<0.&&b<=-uBosqueFade))discard;
-    }
     float facing=abs(dot(n,normalize(uEye-vW)));
-    float contour=(1.-smoothstep(.035,.18,facing))*(1.-smoothstep(14.,55.,distance(uEye,vW)));
-    col=mix(col,vec3(.085,.118,.064),contour*.56);
+    float contour=(1.-smoothstep(.035,.18,facing))*(1.-smoothstep(20.,85.,distanceToEye));
+    // A thin stable cartoon silhouette, not dithered individual speckles.
+    col=mix(col,vec3(.075,.095,.058),contour*.59);
   }
   col=mix(col, col*vec3(.64,.29,.42)+vec3(.075,.009,.025),uDoomNight);
   gl_FragColor = vec4(mix(col,vec3(.75,.91,1.),cutEdge*.88), uAlpha);
@@ -498,8 +483,9 @@ void main() {
 export function createRenderer(canvas, {onContextLost=()=>location.reload()}={}) {
   const mobile=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches;
   const gl =
-    canvas.getContext('webgl', { alpha: false, antialias: !mobile, powerPreference: mobile?'default':'high-performance' }) ||
-    canvas.getContext('experimental-webgl', { alpha: false, antialias: !mobile });
+    canvas.getContext('webgl', { alpha: false, antialias: true, powerPreference: 'high-performance' }) ||
+    canvas.getContext('experimental-webgl', { alpha: false, antialias: true }) ||
+    canvas.getContext('webgl', { alpha: false, antialias: false });
   if (!gl) {
     throw new Error('WebGL indisponível neste navegador.');
   }
@@ -531,14 +517,17 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
   }
   gl.useProgram(prog);
   gl.disable(gl.CULL_FACE);
+  gl.disable(gl.DITHER);
+  const treeInst=gl.getExtension?.("ANGLE_instanced_arrays");
+  const treeBuffer=treeInst?gl.createBuffer():null;
 
   const A = {};
-  for (const k of ['aPos', 'aNorm', 'aColor', 'aUV']) {
+  for (const k of ['aPos', 'aNorm', 'aColor', 'aUV','aTreeRoot','aTreeRotation']) {
     A[k] = gl.getAttribLocation(prog, k);
   }
   const U = {};
   for (const k of [
-    'uVP', 'uModel', 'uMeadowWind', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder','uStaffPose','uNinjaArmL','uNinjaArmR', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
+    'uVP', 'uModel', 'uTreeInstanced', 'uMeadowWind', 'uHeroBody', 'uMageHem', 'uHeroWalkBody', 'uHeroShoulder','uStaffPose','uNinjaArmL','uNinjaArmR', 'uAnim', 'uMove', 'uPlayer', 'uAttack', 'uStrike', 'uHurt', 'uStun',
     'uTex', 'uValeClay', 'uValeCrown', 'uValeSurface', 'uValeCrownOn', 'uValeAlpha', 'uTextured', 'uShadow', 'uGlow',
     'uInk','uBosqueTree','uBosqueFade','uHaze','uDoomNight','uAbismoGround','uAbismoCount','uAbismoScars[0]','uPaint','uPaintSun','uPaintShade','uPaintLamp','uPaintTime','uEye', 'uTint', 'uFogColor', 'uTintAmt', 'uCrack', 'uAlpha', 'uJelly', 'uFinish', 'uHeroToon', 'uMageLegClip', 'uClayCut', 'uClayCutOffset', 'uTitanSkin', 'uTitanBones[0]',
     'uScenerySlice', 'uSceneryDepth', 'uScenerySideA', 'uScenerySideB', 'uSceneryCut',
@@ -573,6 +562,14 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
       m.count = idxArr.length;
     }
     return m;
+  }
+
+  // Terrain LODs share the exact same vertex buffers (positions, colours
+  // and normals), reducing memory. Only the distant index buffer differs.
+  function meshLOD(source,indices){
+    const i=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,i);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices instanceof Uint16Array?indices:new Uint16Array(indices),gl.STATIC_DRAW);
+    return {...source,i,count:indices.length};
   }
 
   let lastFinish = 0, lastValeSurface = false;
@@ -614,6 +611,8 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
     if(skin)gl.uniformMatrix4fv(U['uTitanBones[0]'],false,opts.titanSkin);
     gl.uniformMatrix4fv(U.uModel, false, matrix);
     gl.uniform1f(U.uPlayer, opts.player || 0);
+    const instances=opts.treeInstances;
+    gl.uniform1f(U.uTreeInstanced,instances?.length&&treeInst?1:0);
     gl.uniform1f(U.uBosqueTree,Number(opts.bosqueTree)||0);
     gl.uniform1f(U.uBosqueFade,opts.bosqueFade||0);
     if((opts.player||0)>=4.5){
@@ -672,6 +671,22 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
     gl.enableVertexAttribArray(A.aUV);
     gl.vertexAttribPointer(A.aUV, 2, gl.FLOAT, false, 0, 0);
 
+    if(instances?.length&&treeInst&&m.i){
+      // Dynamic buffer contains only visible intact trees for this draw.
+      // All ordinary object and separate grass attributes are reset below.
+      gl.bindBuffer(gl.ARRAY_BUFFER,treeBuffer);gl.bufferData(gl.ARRAY_BUFFER,instances,gl.DYNAMIC_DRAW);
+      for(const [a,off] of [[A.aTreeRoot,0],[A.aTreeRotation,16]]){
+        gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,4,gl.FLOAT,false,32,off);treeInst.vertexAttribDivisorANGLE(a,1);
+      }
+      try{
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.i);
+        treeInst.drawElementsInstancedANGLE(gl.TRIANGLES,m.count,gl.UNSIGNED_SHORT,0,instances.length/8);
+      }finally{
+        for(const a of [A.aTreeRoot,A.aTreeRotation]){treeInst.vertexAttribDivisorANGLE(a,0);gl.disableVertexAttribArray(a);}
+        gl.uniform1f(U.uTreeInstanced,0);
+      }
+      return;
+    }
     if (m.i) {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i);
       gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
@@ -681,14 +696,33 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
     }
   }
 
+  function drawTreeBatch(mesh,matrix,instances,options){
+    if(!treeInst||!mesh.i||!instances?.length)return false;
+    draw(mesh,matrix,{...options,treeInstances:instances});return true;
+  }
+
   // On Android browser chrome and slow frame-time feedback can cause a new
   // drawing buffer every frame. Only allocate after a stable size, inside the render frame.
   let pendingSize='', pendingSince=0, firstResize=true;
+  let lastFrame=0,adjustedAt=0,slowFrames=0,fastFrames=0,quality=1;
+  let qualityPreset='alta';
+  function setQualityPreset(mode){qualityPreset=qualityMode(mode);quality=1;slowFrames=fastFrames=0;adjustedAt=performance.now();return qualityPreset;}
   function resize(factor=1, now=performance.now()) {
     if(!Number.isFinite(factor))factor=1;
+    // Start in clean high quality, then adapt cautiously only to sustained
+    // slow frames. Resize hysteresis prevents Android browser chrome flicker.
+    const dt=now-lastFrame;lastFrame=now;
+    if(mobile&&factor===1&&dt>5&&dt<180){
+      if(dt>35){slowFrames++;fastFrames=Math.max(0,fastFrames-2);}
+      else if(dt<21){fastFrames++;slowFrames=Math.max(0,slowFrames-2);}
+      else {slowFrames=Math.max(0,slowFrames-1);fastFrames=Math.max(0,fastFrames-1);}
+      if(now-adjustedAt>1800){
+        if(slowFrames>24){quality=Math.max(.72,quality-.08);adjustedAt=now;slowFrames=fastFrames=0;}
+        else if(fastFrames>100&&quality<1){quality=Math.min(1,quality+.04);adjustedAt=now;slowFrames=fastFrames=0;}
+      }
+    }
     const cssW=window.innerWidth, cssH=window.innerHeight;
-    const scale=Math.min(window.devicePixelRatio||1,mobile?1:1.2,
-       Math.sqrt((mobile?640000:1080000)/Math.max(1,cssW*cssH)))*factor;
+    const scale=renderScale({mode:qualityPreset,mobile,dpr:window.devicePixelRatio||1,width:cssW,height:cssH,adaptive:quality,factor});
     const w=Math.max(1,Math.round(cssW*scale)),h=Math.max(1,Math.round(cssH*scale));
     if(canvas.width===w&&canvas.height===h){pendingSize='';firstResize=false;return false;}
     const key=w+':'+h;
@@ -717,7 +751,7 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
     setPlane(U.uScenerySideB,sideB,true);
     gl.uniform4f(U.uSceneryCut,range[0],range[1],Math.min(1,Math.max(0,strength)),Math.min(.65,Math.max(.012,width)));
   }
-  return { gl, U, mesh, draw, withModelTransform, clayHalf, beginSceneryCut, endSceneryCut, resize, program: prog };
+  return { gl, U, mesh, meshLOD, draw, drawTreeBatch, withModelTransform, clayHalf, beginSceneryCut, endSceneryCut, resize, setQualityPreset, get qualityPreset(){return qualityPreset;}, program: prog };
 }
 
 export const blank = () => ({ p: [], n: [], c: [], uv: [] });

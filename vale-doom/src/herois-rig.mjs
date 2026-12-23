@@ -1,11 +1,13 @@
+import {heroEvading,sampleHeroEvade} from './vale-dodge-pose.mjs?v=vale-vivo2';
+import {createBakedLegCloth,applyBakedLegCloth} from './hero-leg-cloth-runtime.mjs?v=vale-vivo2';
 import {patchMageCape,createClothRun} from './hero-cloth-fix.mjs?v=roupas1';
-import {rpgJumpActive,sampleRpgJump} from './rpg-motion.mjs?v=locomocao63-raildo4';
-import {castBasePalette,composeCastPalette} from './conjuracao.mjs?v=locomocao63-raildo4';
-import {createRig,pose,skinMesh} from './cogumela.js?v=locomocao63-raildo4';
-import {sampleStaffCompatibleLocomotion,overlayStaffOnAuthoredGait,preserveStaffLowerDuringFade,selectStaffGaitKey} from './hero-staff-transfer.js?v=locomocao63-raildo4';
-import {createCogumelaClips} from './cogumela-clips.js?v=locomocao63-raildo4';
-import {parseGLB} from './glb.js';
-import {blank,branch,crystal,ellipsoid} from './gl.js?v=herois4-raildo11';
+import {rpgJumpActive,sampleRpgJump} from './rpg-motion.mjs?v=vale-vivo2';
+import {castBasePalette,composeCastPalette} from './conjuracao.mjs?v=vale-vivo2';
+import {createRig,pose,skinMesh} from './cogumela.js?v=vale-vivo2';
+import {sampleStaffCompatibleLocomotion,overlayStaffOnAuthoredGait,preserveStaffLowerDuringFade,selectStaffGaitKey} from './hero-staff-transfer.js?v=vale-vivo2';
+import {createCogumelaClips} from './cogumela-clips.js?v=vale-vivo2';
+import {parseGLB} from './glb.js?v=vale-vivo2';
+import {blank,branch,crystal,ellipsoid} from './gl.js?v=vale-vivo2';
 import {mat,matTRS,mul,smooth} from './math.js';
 
 const filenames={mage:'mago',energia:'maga',nexus:'nexus'};
@@ -33,6 +35,7 @@ export async function loadNewHero(renderer,hero){
  const {p,n,uv,j,w,indices,rig,authored,image,min,max}=r;
  if(version==='4.0'&&hero==='mage')patchMageCape(j,w);
  const clothRun=version==='4.0'?createClothRun(hero,indices,p.length/3):null;
+ const legCloth=version==='4.0'?createBakedLegCloth(hero,indices,p):null;
  const positions=new Float32Array(p.length),normals=new Float32Array(n.length);
  const scale=heights[hero]/(max[1]-min[1]),mesh=renderer.mesh({p,n,uv,c:new Float32Array(p.length).fill(1)},indices);
  for(const [b,v] of [[mesh.p,p],[mesh.n,n]]){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,v,gl.DYNAMIC_DRAW);}
@@ -53,14 +56,15 @@ export async function loadNewHero(renderer,hero){
  const staff=hero==='mage'?makeStaff(renderer):null;
  const kit={palette:null,skinFloor:min[1],state:null,start:0,last:-Infinity,frame:-1,out:null};
  function draw(player,time=0,id=null,progress=0,options={}){
+   const dodge=heroEvading(player,id,options.portrait);
    const staffEligible=hero!=='energia';
-   const conjuration=!options.portrait?player.ninja?.conjuration:null;
-   const staffGait=staffEligible&&id==='melee'&&player.ninja?.dualStaff?player.ninja.gaitLayer:null;
+   const conjuration=!dodge&&!options.portrait?player.ninja?.conjuration:null;
+   const staffGait=!dodge&&staffEligible&&id==='melee'&&player.ninja?.dualStaff?player.ninja.gaitLayer:null;
    const rpgAir=rpgJumpActive(authored,player);
-   const authoredKey=!id?(rpgAir?'jump':!player.gaitAir&&!(player.land>0&&player.landAge<.18)?selectClip(player):null):null;
+   const authoredKey=!dodge&&!id?(rpgAir?'jump':!player.gaitAir&&!(player.land>0&&player.landAge<.18)?selectClip(player):null):null;
    const key=options.portrait?'menu:':'play:';
    const cache=options.portrait?(kit.menu??={palette:null,skinFloor:min[1],state:null,start:0,last:-Infinity,frame:-1,out:null}):kit;
-   const state=key+(conjuration?'conjure:'+conjuration.id:(authoredKey??id??'air'));
+   const state=key+(dodge?'evade':conjuration?'conjure:'+conjuration.id:(authoredKey??id??'air'));
    const fps=authoredKey==='look_around'?24:60;
    const frame=Math.floor(time*fps);
    // Both views use the same GPU buffer; upload when returning from the menu too.
@@ -74,7 +78,9 @@ export async function loadNewHero(renderer,hero){
      authored.clothPose=null;
      let palette,gaitPalette=null;
      const castingBase=conjuration?castBasePalette(authored,player,t):null;
-     if(castingBase){
+     if(dodge){
+       palette=sampleHeroEvade(rig,hero,player.evadeProgress??progress);
+     }else if(castingBase){
        gaitPalette=castingBase;
        palette=composeCastPalette(rig,castingBase,conjuration);
      }else if(authoredKey){
@@ -98,7 +104,7 @@ export async function loadNewHero(renderer,hero){
          palette=overlayStaffOnAuthoredGait(rig,palette,gaitPalette,staffGait?.weight??1);
        }
      }
-     const fade=smooth(0,id ? .09 : .16,t);
+     const fade=smooth(0,dodge ? .045 : id ? .09 : .16,t);
      if(cache.out&&fade<1){
        palette=palette.map((m,i)=>m.map((v,j)=>cache.out[i][j]+(v-cache.out[i][j])*fade));
        if(gaitPalette)palette=preserveStaffLowerDuringFade(rig,palette,gaitPalette,staffGait?.weight??1);
@@ -108,6 +114,7 @@ export async function loadNewHero(renderer,hero){
      cache.palette=palette;
      cache.skinFloor=skinMesh(p,n,j,w,palette,positions,normals,min[1]+(max[1]-min[1])*.13);
      if(clothRun&&authored.clothPose?.key==='run')clothRun(positions,normals,authored.clothPose.time,gaitPalette?1:fade);
+     if(!dodge&&!id&&!player.gaitAir)applyBakedLegCloth(legCloth,authored,player,positions,normals,cache.out?fade:1);
      gl.bindBuffer(gl.ARRAY_BUFFER,mesh.p);gl.bufferSubData(gl.ARRAY_BUFFER,0,positions);
      gl.bindBuffer(gl.ARRAY_BUFFER,mesh.n);gl.bufferSubData(gl.ARRAY_BUFFER,0,normals);
      cache.frame=frame;kit.buffer=cache;

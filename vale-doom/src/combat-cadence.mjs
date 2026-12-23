@@ -1,22 +1,22 @@
 // Cadence data is deliberately in seconds; never tied to frame rate.
 // Keep the existing family identity, combat damage, hitboxes and VFX.
-const boss=(order,wind,recover,between,burst,radial)=>Object.freeze({order,wind,recover,between,burst,radial,length:2});
+const boss=(order,wind,recover,between,burst,radial,length=2,burstGap=.25)=>Object.freeze({order,wind,recover,between,burst,radial,length,burstGap});
 const mob=(wind,recover,between,length)=>Object.freeze({wind,recover,between,length});
 export const CADENCE=Object.freeze({
- golem:boss(['slam','volley'],1.10,1.20,.60,2,false),
- colosso:boss(['slam','eruption','volley'],1.18,1.28,.62,2,false),
- matriarca:boss(['eruption','volley','slam'],1.16,1.25,.62,3,true),
- escriba:boss(['volley','eruption','slam'],1.03,1.20,.62,3,false),
- imperatriz:boss(['volley','slam','eruption'],1.20,1.22,.56,3,true),
- fornalha:boss(['eruption','slam','volley'],1.16,1.24,.60,3,false),
- artesao:boss(['volley','eruption','slam'],1.24,1.34,.62,3,true),
- titan:boss(['titan-sweep','titan-fissure','titan-boulder'],1.10,1.24,.60,3,false),
- magoTreino:mob(.88,1.02,.67,1),magoRachado:mob(.84,.86,.56,2),
- errante:mob(.80,.89,.58,2),erranteRusher:mob(1.04,1.02,.67,2),
- xama:mob(.95,.94,.61,2),ourico:mob(.76,.83,.57,2),
- porcelana:mob(.88,.94,.60,2),gargula:mob(1.06,1.03,.60,2),
- fundido:mob(1.0,1.08,.66,2),brasa:mob(.85,.90,.57,2),
- sombra:mob(.94,.91,.59,2),slime:mob(14/30,.76,.62,1),
+ golem:boss(['slam','volley','eruption'],.83,1.05,.42,2,false,2,.27),
+ colosso:boss(['slam','eruption','volley'],.85,1.04,.37,2,false,2,.26),
+ matriarca:boss(['eruption','volley','slam'],.78,.98,.36,3,true,3,.24),
+ escriba:boss(['volley','eruption','slam'],.66,.93,.31,3,false,3,.23),
+ imperatriz:boss(['volley','slam','eruption'],.75,.95,.34,3,true,2,.24),
+ fornalha:boss(['eruption','slam','volley'],.83,1.02,.37,3,false,2,.25),
+ artesao:boss(['volley','eruption','slam'],.73,1.01,.34,3,true,3,.23),
+ titan:boss(['titan-sweep','titan-fissure','titan-boulder'],.82,1.08,.42,3,false,2,.26),
+ magoTreino:mob(.88,1.02,.67,1),magoRachado:mob(.71,.76,.47,2),
+ errante:mob(.65,.78,.48,2),erranteRusher:mob(.82,.88,.54,2),
+ xama:mob(.79,.84,.48,2),ourico:mob(.65,.73,.46,2),
+ porcelana:mob(.72,.80,.48,2),gargula:mob(.86,.90,.52,2),
+ fundido:mob(.83,.95,.55,2),brasa:mob(.71,.78,.47,2),
+ sombra:mob(.77,.82,.48,2),slime:mob(14/30,.76,.62,1),
 });
 export const combatKey=e=>e.farmGolem?'titan':e.isBoss&&e.biomeBoss&&e.meshKey==='golem'?'colosso':
  e.kind==='training'?'magoTreino':e.meshKey==='errante'&&e.rusher?'erranteRusher':

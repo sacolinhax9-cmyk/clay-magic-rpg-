@@ -1,5 +1,5 @@
 import {VALE_AREAS,clearingTurf} from './vale-layout.js?v=clareira98';
-import {blank,vertex,ellipsoid} from './gl.js?v=clareira98';
+import {blank,vertex,ellipsoid} from './gl.js?v=vale-vivo2';
 import {color,createRng} from './math.js';
 
 const tips=['a5ca54','c2d964','81ad42','a8c441','d8dc75'].map(color);

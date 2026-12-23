@@ -1,9 +1,9 @@
 // Arena boss only. Story Golem stays on its original behavior.
-import { H } from './world.js?v=abismo116';
-import { REGIONS } from './overworld.js?v=pizza02';
+import { H } from './world.js?v=vale-vivo2';
+import { REGIONS } from './overworld.js?v=vale-vivo2';
 import { mix } from './math.js';
 import { sfx } from './audio.js';
-import {cue,idleCue,canDamage} from './combat-cadence.mjs?v=vale-vivo1';
+import {cue,idleCue,canDamage} from './combat-cadence.mjs?v=vale-vivo2';
 
 export const TITAN_LEASH = Object.freeze({player:12,boss:11.35,reenter:4.65});
 const arena=REGIONS.arena;
@@ -14,10 +14,10 @@ const rotate=(e,x,z,dt)=>{
  e.rot+=Math.atan2(Math.sin(a-e.rot),Math.cos(a-e.rot))*Math.min(1,dt*10);
 };
 const defs={
-  'titan-boulder': {windup:1.55,release:2.43,duration:3.18,r:2.2,range:[0,14],damage:30,jump:1.25},
-  'titan-sweep': {windup:.83,release:1.12,duration:1.81,r:4.25,range:[0,4.6],damage:20,jump:.61},
-  'titan-fissure': {windup:.78,release:1.47,duration:2.14,r:1.04,range:[0,12],damage:22,jump:.81},
-  'titan-charge': {windup:.88,release:1.55,duration:2.28,r:1.22,range:[2.6,10.5],damage:24,jump:.96},
+  'titan-boulder': {windup:1.16,release:1.94,duration:2.50,r:2.2,range:[0,14],damage:30,jump:1.25},
+  'titan-sweep': {windup:.65,release:.92,duration:1.43,r:4.25,range:[0,4.6],damage:20,jump:.61},
+  'titan-fissure': {windup:.66,release:1.28,duration:1.80,r:1.04,range:[0,12],damage:22,jump:.81},
+  'titan-charge': {windup:.70,release:1.32,duration:1.82,r:1.22,range:[2.6,10.5],damage:24,jump:.96},
   'slam': {range:[0,3.9]},
 };
 function overshoot(from,toward,length){
@@ -63,21 +63,22 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
   cue(e,kind,'windup',0,comboStep,comboLength);
   e.aiState='windup';
   if(kind==='slam'){
-   const x=e.x,z=e.z,r=enraged?4.1:3.35,duration=enraged?.82:1.05;
-   e.aiTimer=duration;e.attackCD=duration+(e.titanComboRemaining?.74:1.25);e.farmSlamRemaining=duration;
+   const x=e.x,z=e.z,r=enraged?4.1:3.35,duration=enraged?.64:.79;
+   e.aiTimer=duration;e.attackCD=duration+(e.titanComboRemaining?.46:.96);e.farmSlamRemaining=duration;
    telegraphs.push({owner:e,arenaSlam:true,x,z,r,t:0,duration,onTrigger:(damagePlayer)=>{
     if(!valid(e,player))return;
     e.slamSquash=.45;e.farmSlamImpact=.40;e.aiState='chase';cue(e,'slam','active',0);
-    e.titanRecoveryDuration=e.titanRecovery=e.titanComboRemaining?.65:1.10;
+    e.titanRecoveryDuration=e.titanRecovery=e.titanComboRemaining?.40:.90;
     effect(x,z,r,.35);
     if(Math.hypot(player.x-x,player.z-z)<=r&&canDamage(player,.85))damagePlayer(enraged?e.damage+6:e.damage,x,z);
    }});
    return;
   }
   const def=defs[kind];
+  const trim=kind==='titan-boulder'?(enraged?.08:0)+(follow?.035:0):(enraged?.05:0)+(follow?.035:0);
   const a={owner:e,kind,t:0,phase:'windup',progress:0,locked:kind!=='titan-boulder',
    fromX:e.x,fromZ:e.z,toX:e.x,toZ:e.z,x:e.x,z:e.z,width:def.r,projectile:null,stuck:false,hit:false,
-   windup:def.windup,release:def.release,duration:def.duration,r:def.r,damage:def.damage+(enraged?4:0),jump:def.jump};
+   windup:def.windup-trim,release:def.release-trim,duration:def.duration-trim,r:def.r,damage:def.damage+(enraged?4:0),jump:def.jump};
   if(kind==='titan-boulder') {
    a.toX=a.x=player.x;a.toZ=a.z=player.z;
   } else if(kind==='titan-charge'||kind==='titan-fissure'){
@@ -105,7 +106,7 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
    }
   }
   e.titanMove=a;attacks.push(a);
-  e.attackCD=a.duration+(e.titanComboRemaining?.65:1.08);
+  e.attackCD=a.duration+(e.titanComboRemaining?.44:.94);
  }
  function hit(a,player,damagePlayer,amount=a.damage){
   if(a.hit||(player.jump||0)>=a.jump)return;
@@ -201,7 +202,7 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
   if(a.t>=a.duration) {
    if(attacks.includes(a))attacks.splice(attacks.indexOf(a),1);
    e.titanMove=null;
-   e.titanRecoveryDuration=e.titanRecovery=e.titanComboRemaining?.61:.99;
+   e.titanRecoveryDuration=e.titanRecovery=e.titanComboRemaining?.40:.90;
    cue(e,a.kind,'recovery',0);
   }
  }

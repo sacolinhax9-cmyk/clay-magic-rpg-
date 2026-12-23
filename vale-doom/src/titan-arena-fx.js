@@ -1,5 +1,5 @@
-import { createEarthWave } from './earth-wave.js';
-import {blank, crystal, ellipsoid, tri} from './gl.js?v=abismo116';
+import { createEarthWave } from './earth-wave.js?v=vale-vivo2';
+import {blank, crystal, ellipsoid, tri} from './gl.js?v=vale-vivo2';
 import {clamp, color, mat, mix} from './math.js';
 
 export function createTitanBoulderMesh(renderer) {

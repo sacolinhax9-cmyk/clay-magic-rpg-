@@ -112,6 +112,7 @@ uniform float tempo;
 uniform vec4 foot,trail;
 varying mediump vec3 pigment,normal;
 varying highp vec3 world;
+varying mediump float tuftKey;
 void main(){
  float dist=length(root.xz-eye.xz),keep=1.-smoothstep(fade.x+tint.w,fade.y+tint.w,dist);
  vec3 raw=vec3(p.x*root.w,p.y*pose.z,p.z*root.w);
@@ -136,12 +137,14 @@ void main(){
  vec3 q=n/vec3(root.w,pose.z,root.w);
  normal=normalize(vec3(q.x*pose.x+q.z*pose.y,q.y,-q.x*pose.y+q.z*pose.x));
  pigment=c.rgb*tint.rgb;
+ tuftKey=fract(sin(dot(mod(root.xz,64.),vec2(12.9898,78.233)))*43758.5453);
  gl_Position=vp*vec4(world,1.);
 }`;
 export const CAPIM_FS=`
 precision mediump float;
 varying mediump vec3 pigment,normal;
 varying highp vec3 world;
+varying mediump float tuftKey;
 uniform highp vec3 eye;
 uniform vec3 fog;
 uniform float night,lodMix;
@@ -149,15 +152,17 @@ uniform vec3 scars[12];
 uniform int scarCount;
 void main(){
  if(abs(lodMix)>.0001){
-  float noise=fract(dot(mod(floor(gl_FragCoord.xy),8.),vec2(.754877,.56984)));
+  float noise=tuftKey;
   if((lodMix>0.&&noise>lodMix)||(lodMix<0.&&noise<=-lodMix))discard;
  }
  for(int i=0;i<12;i++){if(i>=scarCount)break;vec3 h=scars[i];if(distance(world.xz,h.xy)<h.z*.92)discard;}
- float light=.65+.33*max(0.,dot(normalize(normal),normalize(vec3(-.55,.8,.49))));
- float bounce=.09*max(normal.y,0.);
- vec3 c=pigment*vec3(.92,1.,.89)*(light+bounce);
- float haze=smoothstep(41.,142.,distance(world,eye));
- c=mix(c,fog,haze*.87);
+ vec3 n=normalize(normal);
+ float facing=smoothstep(-.10,.75,dot(n,normalize(vec3(-.52,.79,.34))));
+ float light=.55+.34*facing;
+ float bounce=.115*smoothstep(-.4,.9,n.y);
+ vec3 c=pigment*mix(vec3(.90,.98,1.05),vec3(1.04,1.015,.88),facing)*(light+bounce);
+ float d=distance(world,eye),haze=.08*smoothstep(42.,112.,d)+.32*smoothstep(110.,215.,d);
+ c=mix(c,fog,haze);
  c=mix(c,c*vec3(.64,.29,.42)+vec3(.075,.009,.025),night);
  gl_FragColor=vec4(c,1.);
 }`;
@@ -223,7 +228,8 @@ export async function loadBosqueGrass(renderer){
     const x=floor(p.x/fine),z=floor(p.z/fine),slot=x+':'+z;
     let t=q.sub.get(slot);if(!t){t={x:(x+.5)*fine,z:(z+.5)*fine,size:fine,bounds:worldBounds(),instances:[]};q.sub.set(slot,t);}
     bounds(q.bounds,p);bounds(t.bounds,p);q.count++;
-    t.instances.push(p.x,p.y,p.z,limit*(.92+.08*p.rank)/MODEL_RADIUS,cos(p.yaw),sin(p.yaw),max(2.18,p.height),limit,...p.tint.map(gamma),(p.rank-.5)*7.6);
+    const shade=plan.canopyShade?.(p.x,p.z)??0,tone=p.tint.map((v,i)=>gamma(v)*(1-shade*(i===2?.54:i===1?.66:.70)));
+    t.instances.push(p.x,p.y,p.z,limit*(.92+.08*p.rank)/MODEL_RADIUS,cos(p.yaw),sin(p.yaw),max(2.18,p.height),limit,...tone,(p.rank-.5)*7.6);
    }
    const groups=[];
    let uploaded=0;

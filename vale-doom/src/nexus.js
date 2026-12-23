@@ -1,9 +1,9 @@
 import {aimEnemy,createWorldMeteor,targetable} from './abismo-world.mjs?v=116';
-import {HORIZON_CENTER_HEIGHT} from './gravity-optics.js?v=abismo116';
+import {HORIZON_CENTER_HEIGHT} from './gravity-optics.js?v=vale-vivo2';
 import { METEOR_IMPACT_AT, METEOR_LIFE, METEOR_CORE, METEOR_WAVE_MAX, METEOR_WAVE_SECONDS, meteorWaveRadius } from './nexus-meteor.js';
-import { blank, ellipsoid } from './gl.js';
+import { blank, ellipsoid } from './gl.js?v=vale-vivo2';
 import { clamp, mat, smooth, TAU } from './math.js';
-import { H } from './world.js?v=abismo116';
+import { H } from './world.js?v=vale-vivo2';
 import { sfx } from './audio.js';
 
 export const NEXUS_SKILLS = {

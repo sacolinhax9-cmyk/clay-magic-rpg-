@@ -1,4 +1,4 @@
-import {blank,ellipsoid,tri} from './gl.js';
+import {blank,ellipsoid,tri} from './gl.js?v=vale-vivo2';
 import {mat,color} from './math.js';
 
 const palette={
@@ -46,7 +46,7 @@ export function ambientLayer(renderer,H,...buttons){
   if(!enabled)return 0;
   const hot=id==='furnace',wet=id==='swamp',c=palette[id]||palette.core;
   const snow=id==='porcelain',sand=id==='desert',voidAir=id==='abyss',woods=id==='woods';
-  const count=light?26:40;
+  const count=light?18:28;
   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
   // Repeat a deterministic world-space cell around the player. Wrap only
   // beyond the fade distance, so motes don't stick to the camera.
@@ -58,7 +58,7 @@ export function ambientLayer(renderer,H,...buttons){
    const dz=wrap(i*5.21+.47*Math.cos(t*.42+i)+t*gust*.35,z);
    const a=Math.min(1,Math.max(0,8-Math.hypot(dx-x,dz-z)))*Math.sin(u*Math.PI);
    if(a<.02)continue;
-   const fall=painted&&(id==='core'||id==='woods'||id==='ridge')&&i%2===0;
+   const fall=painted&&(id==='core'||id==='woods'||id==='ridge')&&i%3===0;
    const y=H(dx,dz)+.19+(snow||fall?1-u:u)*(snow?5.4:fall?4.7:hot?4.2:sand?.72:voidAir?3.3:woods?1.85:2.45);
    const haze=(wet||hot||sand||voidAir)&&i%4===0;
    const size=haze?(sand?2.8:2.1):snow?.065:wet?.070:hot?.056:.048;
@@ -69,7 +69,7 @@ export function ambientLayer(renderer,H,...buttons){
     continue;
    }
    renderer.draw(mote,mat(dx,haze?H(dx,dz)+.43+.39*u:y,dz,i,size,haze?(wet?.43:sand?.14:.25):size*(hot?2.75:1),haze?.84:size),
-    {tint,cloud:haze,tintAmt:1,alpha:a*(haze?(wet?.36:.24):.96),glow:haze?.23:.83});
+    {tint,cloud:haze,tintAmt:1,alpha:a*(haze?(wet?.30:.18):.72),glow:haze?.14:.49});
   }
   if(fire&&Math.hypot(x-fire.x,z-fire.z)<29){
     for(let i=0;i<6;i++){

@@ -12,7 +12,7 @@ const between=(text,start,end)=>{
 function controls(){
  const c=vm.createContext({performance:{now:()=>42}});
  vm.runInContext(`
- let evade={active:false,protected:false,cancel(){}},expeditions={journalOpen:false},usingNexus=()=>true,nativeState='ready',nexusReady=()=>true;
+ let evade={active:false,protected:false,cancel(){}},expeditions={journalOpen:false},npcJobs={open:false},usingNexus=()=>true,nativeState='ready',nexusReady=()=>true;
  let action=null,freeLook=false,cutAim=false,cutCd=0,pinch=null,drag=null,yaw=0,yawVel=0,started=0,hit=0;
  const zoomPointers=new Map(),sfx={unlock(){},playerHit(){hit++}},progression={state:{lineCutEquipped:true},getDerivedStats:()=>({damageReduction:0,maxHp:100})};
  const ui={isModalOpen:false,notice(){},spawnFloatingText(){}},menu={isOpen:false},explorer={open:false},combat={state:{}};

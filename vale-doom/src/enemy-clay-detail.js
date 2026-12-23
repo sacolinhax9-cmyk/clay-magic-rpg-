@@ -1,5 +1,5 @@
-import {blank,branch,crystal,ellipsoid} from './gl.js';
-import {ENCOUNTER_THEMES,signatureFor} from './encounter-signatures.js';
+import {blank,branch,crystal,ellipsoid} from './gl.js?v=vale-vivo2';
+import {ENCOUNTER_THEMES,signatureFor} from './encounter-signatures.js?v=vale-vivo2';
 
 // The reference rigs stay intact. Hand-sculpted accents are clipped to an
 // existing animated socket, with one cached mesh per silhouette.

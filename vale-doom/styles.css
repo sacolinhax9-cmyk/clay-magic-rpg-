@@ -1728,3 +1728,16 @@ body[data-hero=energia] .magicpad button.magic small {font-size:clamp(7px,1.65vw
 #evade .evade-meter{position:absolute;bottom:0;left:0;height:4px;background:#a1e3b8;width:var(--stamina);box-shadow:0 0 8px #c3ffc9;pointer-events:none;}
 #evade kbd{position:static;font-size:9px;padding:1px 4px;border:1px solid #8aaab8;border-radius:4px;background:#1c3841;}
 #evade:disabled{opacity:.61;} #evade.evading{border-color:white;box-shadow:0 0 9px #8de6f6;}
+
+/* Mapa visível e de fato clicável: HUD é pointer-events:none por design. */
+#hud #open-explorer-map{pointer-events:auto;touch-action:manipulation;cursor:pointer;min-height:44px;padding:6px 10px;position:relative;z-index:2}
+#explorer-map[open]{touch-action:pan-y;overscroll-behavior:contain}
+#explorer-map .fast-travel-btn{min-height:36px;touch-action:manipulation}
+#close-explorer-map{touch-action:manipulation;min-height:44px}
+#target-lock{width:100%;min-height:38px;height:clamp(36px,6vh,48px);grid-column:auto;display:flex;align-items:center;justify-content:center;gap:3px;font-size:clamp(8px,1.5vmin,11px);background:linear-gradient(#69583d,#3c3024);color:#fff0ce;border:1px solid #d6b780;border-radius:12px;touch-action:manipulation;cursor:pointer}
+#target-lock kbd{position:static;font-size:8px;padding:1px 3px;border:1px solid #a99371;border-radius:3px;background:#2c231a}
+#target-lock.locked{background:linear-gradient(#bb8240,#825324);border-color:#fff0c1;box-shadow:0 0 9px #ffd582}
+#evade{grid-column:auto;gap:2px}
+@media(max-height:500px) and (orientation:landscape),(max-width:660px){#evade kbd,#target-lock kbd{display:none}#evade strong,#target-lock strong{font-size:8px}#hud #open-explorer-map{min-height:38px;padding:5px 6px}}
+
+#hud .hud-right>details{pointer-events:auto} #render-quality{touch-action:manipulation;min-height:36px;cursor:pointer}

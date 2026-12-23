@@ -1,3 +1,4 @@
+import {sampleBlenderSlime} from './blender-combat-runtime.mjs?v=vale-vivo2';
 const cap=x=>Math.max(0,Math.min(1,Number(x)||0));
 const smooth=(a,b,x)=>{const t=cap((x-a)/(b-a));return t*t*(3-2*t);};
 const qm=(a,b)=>[
@@ -11,6 +12,16 @@ const qm=(a,b)=>[
 export function slimeChoreography(native,e,launch,land,end){
  if(e.dying||e.stun>0||e.darkBladePin||e.gravityHeld||!e.slimeHopping)return native;
  const t=Math.max(0,Math.min(end,Number(e.slimeT)||0)),attack=!!e.slimeAttack;
+ const authored=sampleBlenderSlime(t,end);
+ if(authored){
+  // Contact at the original launch/land frames: no root translation or
+  // collision drift. Only the Blender-authored squash and angular follow.
+  if(Math.abs(t-launch)<1e-6||Math.abs(t-land)<1e-6)return native;
+  const force=attack?1:.65,[pitch,yaw,roll]=authored.angles.map(x=>x*force);
+  const sx=Math.sin(pitch/2),cx=Math.cos(pitch/2),sz=Math.sin(roll/2),cz=Math.cos(roll/2);
+  const q=qm(native.q,[sx*cz,sx*sz,cx*sz,cx*cz]),mag=Math.hypot(...q)||1;
+  return {...native,q:q.map(v=>v/mag),s:native.s.map((v,i)=>v*(1+(authored.scale[i]-1)*force))};
+ }
  let squash=0,stretch=0,pitch=0,roll=0;
  if(t<launch){
    squash=(attack?.13:.075)*smooth(0,launch*.72,t)*(1-smooth(launch*.80,launch,t));

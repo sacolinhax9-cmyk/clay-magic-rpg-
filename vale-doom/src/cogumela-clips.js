@@ -70,6 +70,7 @@ export function createCogumelaClips(gltf, skin, readAccessor) {
 
   return {
     clips,
+    jointNames:skin.joints.map(id=>nodes[id].name?.split(':').at(-1)),
     sample(name,seconds,{loop=true}={}){
       const {tracks,duration}=clips.get(name), time=loop?((seconds%duration)+duration)%duration:clamp(seconds,0,duration);
       for(const [id,parent,node] of chain){

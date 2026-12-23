@@ -1,7 +1,7 @@
 // Contoured clay shells. Sections are [height, radius, pigment], bottom to top.
 // The seam wraps by index. Normals follow both the scallops and the profile.
-import { vertex } from './gl.js';
-import { branch, ellipsoid } from './scenery.js';
+import { vertex } from './gl.js?v=vale-vivo2';
+import { branch, ellipsoid } from './scenery.js?v=vale-vivo2';
 import { color, cross, norm, sub, TAU } from './math.js';
 
 function shell(b,x,y,z,r,h,sections,steps,lobes,depth,finish=1) {

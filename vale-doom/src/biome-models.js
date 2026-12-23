@@ -1,4 +1,4 @@
-import { blank, branch, crystal, ellipsoid } from './gl.js';
+import { blank, branch, crystal, ellipsoid } from './gl.js?v=vale-vivo2';
 import { PI, TAU } from './math.js';
 
 /**
