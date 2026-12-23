@@ -29,6 +29,9 @@ export function addTrunkFootprint(site,factory,obstacle){
  }
  const poly=hull(points);
  if(poly.length>=3)obstacle.plantHull=poly;
+ // Width of the actual replacement trunk; retain the previous minimum
+ // collider and expand when a newly sculpted trunk is broader.
+ if(Number.isFinite(v.trunkRadius))obstacle[2]=Math.max(obstacle[2],v.trunkRadius*site.h);
  return obstacle;
 }
 export function grassSolidFootprints(obstacles){
@@ -39,3 +42,32 @@ export function grassSolidFootprints(obstacles){
   });
 }
 export function legacyObstacleList(placements){return placements.flatMap(q=>SOLID[q.m.kind]?[[q.x,q.z,q.h*SOLID[q.m.kind],q.m.kind]]:[]);}
+
+// The baked field has the old trees' footprints. Preserve every planted
+// tuft unless the new sculpted root hull physically intersects its radius.
+// Query only the handful of trunks near a point; no global replanning.
+export function newTreeGrassBlocker(obstacles){
+ const cells=new Map(),size=8,key=(x,z)=>Math.floor(x/size)+':'+Math.floor(z/size);
+ for(const o of obstacles){
+  if(!o.bosqueModel||!o.plantHull?.length)continue;
+  const poly=o.plantHull,[x,z]=o,r=Math.max(...poly.map(([a,b])=>Math.hypot(a-x,b-z)))+.7;
+  for(let i=Math.floor((x-r)/size);i<=Math.floor((x+r)/size);i++)for(let j=Math.floor((z-r)/size);j<=Math.floor((z+r)/size);j++){
+   const k=i+':'+j;if(!cells.has(k))cells.set(k,[]);cells.get(k).push({poly,x,z,r});
+  }
+ }
+ return (x,z,rootRadius=0)=>{
+  const margin=Math.max(0,Math.min(.6,rootRadius))+.035;
+  for(const {poly,r,x:u,z:v} of cells.get(key(x,z))??[]){
+   if((x-u)**2+(z-v)**2>r*r)continue;
+   let inside=true;
+   for(let i=0;i<poly.length;i++){
+    const [ax,az]=poly[i],[bx,bz]=poly[(i+1)%poly.length],dx=bx-ax,dz=bz-az,px=x-ax,pz=z-az;
+    inside=inside&&dx*pz-dz*px>=0;
+    const t=Math.max(0,Math.min(1,(px*dx+pz*dz)/(dx*dx+dz*dz||1)));
+    if((px-t*dx)**2+(pz-t*dz)**2<margin*margin)return true;
+   }
+   if(inside)return true;
+  }
+  return false;
+ };
+}

@@ -1,6 +1,6 @@
-import {loadBosqueTrees} from './vale-blender-trees.js?v=bosque-verde54';
-import {makeBosqueTreePositions,grassSolidFootprints,isBosqueTreePlacement,isLegacyTree,addTrunkFootprint} from './vale-bosque-positions.mjs?v=bosque-verde54';
-import {loadBosqueGrass,planBosque,loadBosquePlan} from './vale-bosque-capim.mjs?v=estavel61';
+import {loadBosqueTrees} from './vale-blender-trees.js?v=arvores12';
+import {makeBosqueTreePositions,grassSolidFootprints,isBosqueTreePlacement,isLegacyTree,addTrunkFootprint,newTreeGrassBlocker} from './vale-bosque-positions.mjs?v=arvores12';
+import {loadBosqueGrass,planBosque,loadBosquePlan} from './vale-bosque-capim.mjs?v=arvores12';
 import {excavationDelta,excavationSites} from './abismo-ground.mjs';
 import {craterDelta} from './abismo-world.mjs?v=116';
 import {ARENAS,buildArena} from './boss-arenas.mjs?v=v99-live';
@@ -254,6 +254,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
   const solidForGrass=grassFactory?grassSolidFootprints(obstacles):[];
   if(grassFactory&&!bakedGrass&&typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches)throw Error('Não consegui baixar os dados do Bosque. Verifique a conexão e tente novamente.');
   const plan=grassFactory?(bakedGrass??planBosque(valeGrade,solidForGrass)):null;
+  if(plan&&bakedGrass&&bosqueTrees.length)plan.treeBlocked=newTreeGrassBlocker(obstacles);
   if(plan)stage('Montando as gramas 3D do Bosque…');
   const bosqueGrass=plan?await grassFactory.buildAsync(plan,p=>{
     if(p.done&&p.done%50000===0)stage('Montando grama 3D · '+Math.min(99,Math.round(p.done/p.total*100))+'%');

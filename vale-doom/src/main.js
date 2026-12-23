@@ -8,8 +8,8 @@ import {createDoomCast} from './doom-cast.mjs?v=vale-doom100';
 import {createDoomVisual} from './doom-visual.mjs?v=vale-doom100';
 import {LIFT} from './doom-physics.mjs?v=vale-doom100';
 import {createValeDoomCamera} from './vale-doom-camera.mjs?v=vale100';
-import {loadEnergyRig} from './energia-rig.js?v=herois4-roupas1';
-import {loadNewHero} from './herois-rig.mjs?v=herois4-roupas1';
+import {loadEnergyRig} from './energia-rig.js?v=herois4-arvores12';
+import {loadNewHero} from './herois-rig.mjs?v=herois4-arvores12';
 import {createEnergyKit,createEnergyFX,ENERGY_SKILLS} from './energia-kit.js?v=energia-rastreio-v57';
 import {createIntent,GRACE} from './combat-input.js';
 import {loadWizard} from './mage2.js?v=locomocao63-raildo4';
@@ -34,7 +34,7 @@ import { createNexusKitFX } from './nexus-kit-vfx.js?v=abismo116';
 import { createOriginalNexus } from './nexus-original.js?v=doom-v62';
 import { createNexusCombo } from './nexus-combo.js';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective, smooth } from './math.js';
-import { createRenderer } from './gl.js?v=herois4-roupas1';
+import { createRenderer } from './gl.js?v=herois4-arvores12';
 import {loadAllAssets} from './glb.js?v=vale171';
 import { ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, FRAGMENT_DEFS } from './world.js?v=vale171';
 import { createProgression } from './progression.js?v=grimorio170';
@@ -59,7 +59,7 @@ import { createExplorerMap } from './explorer-map.js?v=abismo116';
 import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=abismo116';
 import { sfx } from './audio.js';
 import { createValeMusic } from './vale-music.mjs?v=mix5';
-import { loadValeWorld } from './vale-game-world.js?v=otimizada-v1';
+import { loadValeWorld } from './vale-game-world.js?v=arvores12-v1';
 
 
 const $ = (id) => document.getElementById(id);

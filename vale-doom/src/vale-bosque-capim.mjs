@@ -216,6 +216,7 @@ export async function loadBosqueGrass(renderer){
    let processed=0;
    for(const [p,limit] of plants()){
     if(++processed%12500===0)yield {done:processed,total:(plan.stat.total??processed)+(plan.gaps?.length??0)};
+    if(plan.treeBlocked?.(p.x,p.z,limit)){stats.treeBlocked=(stats.treeBlocked??0)+1;continue;}
     if(!limit)continue;
     const a=floor(p.x/size),b=floor(p.z/size),key=[a,b,p.type].join(':');
     let q=tiles.get(key);if(!q){q={x:(a+.5)*size,z:(b+.5)*size,size,type:p.type,bounds:worldBounds(),sub:new Map(),count:0};tiles.set(key,q);}

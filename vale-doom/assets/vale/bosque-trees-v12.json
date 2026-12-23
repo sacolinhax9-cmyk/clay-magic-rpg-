@@ -1,0 +1,290 @@
+[
+  {
+    "id": 1,
+    "name": "Carvalho Real",
+    "source": "735555a955969904436b58ff902bb35fc4bfc1b95d5176fc6cd747e35476ee64",
+    "sourceLeafComponents": 439,
+    "height": 5.820090814726427,
+    "radius": 0.614758361861906,
+    "atlasBytes": 100120,
+    "lods": [
+      [
+        4866,
+        19800
+      ],
+      [
+        917,
+        3360
+      ],
+      [
+        340,
+        700
+      ]
+    ],
+    "atlasSha256": "ed30e7d75ecb9894eeafc06bb79d253ed12d68fa8b101f53d414f12ee4d5fa4c"
+  },
+  {
+    "id": 2,
+    "name": "Bétula Prateada",
+    "source": "2719202addfa8ded55296d3b80cd1398b732a62e25ae8c2c4366eb9b25d3b37e",
+    "sourceLeafComponents": 298,
+    "height": 6.188794273883104,
+    "radius": 0.3366050753908069,
+    "atlasBytes": 96548,
+    "lods": [
+      [
+        5693,
+        12800
+      ],
+      [
+        918,
+        2384
+      ],
+      [
+        340,
+        700
+      ]
+    ],
+    "atlasSha256": "1c123def4e647d92d5b6c36a4a9d12e5020528a99de60a72d65db838115d91fb"
+  },
+  {
+    "id": 3,
+    "name": "Árvore do Vento",
+    "source": "56d71920ce7db6236a81285a5f79a4a7de1da454378cd7604d2c4fd2bba1c1f3",
+    "sourceLeafComponents": 419,
+    "height": 5.6501329847669695,
+    "radius": 0.6749953047092669,
+    "atlasBytes": 100486,
+    "lods": [
+      [
+        3850,
+        18840
+      ],
+      [
+        920,
+        3352
+      ],
+      [
+        339,
+        700
+      ]
+    ],
+    "atlasSha256": "2f564b432dc947453eed62c159c5fe60473b518a93fec0675010f385028696f2"
+  },
+  {
+    "id": 4,
+    "name": "Carvalho Gêmeo",
+    "source": "b04bb2d8aca7c920af09aa10bb74514d78186a09e0bf9fcc116949a977ae37a3",
+    "sourceLeafComponents": 323,
+    "height": 5.199402077298146,
+    "radius": 0.6814369566663092,
+    "atlasBytes": 89670,
+    "lods": [
+      [
+        5188,
+        23168
+      ],
+      [
+        920,
+        2584
+      ],
+      [
+        340,
+        700
+      ]
+    ],
+    "atlasSha256": "366974db5752dbfc8abf9add7b2a4af5064f38f621f5ddc0eae0cf6cdfab31e3"
+  },
+  {
+    "id": 5,
+    "name": "Álamo Dourado",
+    "source": "02eee3cbf0ff662a391e11ac1d349763369528dd6aeac2102336b606c9779681",
+    "sourceLeafComponents": 528,
+    "height": 5.552955150604248,
+    "radius": 0.5444031808226101,
+    "atlasBytes": 47972,
+    "lods": [
+      [
+        6052,
+        5280
+      ],
+      [
+        920,
+        3360
+      ],
+      [
+        338,
+        700
+      ]
+    ],
+    "atlasSha256": "f12ee9a23bdc228207575bdb69e9aa301274cbbfae6cb7a964b8dbd6c279bfd5"
+  },
+  {
+    "id": 6,
+    "name": "Abeto Esmeralda",
+    "source": "e68620a3c34fc3a565bc3f765bbd4878891ef86f73c0c4fd72eed65f5a415e1e",
+    "sourceLeafComponents": 1105,
+    "height": 5.807767391204834,
+    "radius": 0.4354626522586692,
+    "atlasBytes": 44542,
+    "lods": [
+      [
+        2558,
+        8864
+      ],
+      [
+        918,
+        3360
+      ],
+      [
+        339,
+        700
+      ]
+    ],
+    "atlasSha256": "2d848737ede3ab539ce0134863c248efc91d3b36ad9593820f52fec8b48680b8"
+  },
+  {
+    "id": 7,
+    "name": "Salgueiro",
+    "source": "a7096297b38e1fd2b5be5b5d78a2b5c45f11c10fca28d564418eafcd99f0559a",
+    "sourceLeafComponents": 894,
+    "height": 4.543922424316406,
+    "radius": 0.5989650953228192,
+    "atlasBytes": 45434,
+    "lods": [
+      [
+        7604,
+        7152
+      ],
+      [
+        918,
+        3360
+      ],
+      [
+        340,
+        700
+      ]
+    ],
+    "atlasSha256": "5ee9cbce5913f4d393c187985a28e6bb8df26ea86a7772fed60f2ef95f3f609e"
+  },
+  {
+    "id": 8,
+    "name": "Ginkgo Âmbar",
+    "source": "e9763bcc286b153287af71eefb4a2d26e9622622f2b685e85788ef8ceecec1b9",
+    "sourceLeafComponents": 528,
+    "height": 5.360044956207275,
+    "radius": 0.5787390898915432,
+    "atlasBytes": 48108,
+    "lods": [
+      [
+        10076,
+        5280
+      ],
+      [
+        920,
+        3360
+      ],
+      [
+        340,
+        700
+      ]
+    ],
+    "atlasSha256": "0b292a6ba8097147879a21dbc403fbec54e0ce4f741e5b558e487334bf79d225"
+  },
+  {
+    "id": 9,
+    "name": "Ancião do Bosque",
+    "source": "9f6f02ecd07aca652c1214ad259109751b2e6e828eaae87002dfe09f8dba22b6",
+    "sourceLeafComponents": 765,
+    "height": 4.971675872802734,
+    "radius": 0.5898585350112259,
+    "atlasBytes": 210038,
+    "lods": [
+      [
+        5564,
+        12240
+      ],
+      [
+        918,
+        3360
+      ],
+      [
+        340,
+        700
+      ]
+    ],
+    "atlasSha256": "05d6d5135bcad7a5a98a83510ce6cb273874b3908b227c79a138f1a79bf39d2b"
+  },
+  {
+    "id": 10,
+    "name": "Bordo Rubro",
+    "source": "645e990ac1ee48c80c4c1b773088d423b441698b4c712d3e968d8649a760bc7b",
+    "sourceLeafComponents": 216,
+    "height": 5.488138198852539,
+    "radius": 0.4483631894413,
+    "atlasBytes": 213446,
+    "lods": [
+      [
+        3500,
+        6912
+      ],
+      [
+        917,
+        1728
+      ],
+      [
+        338,
+        700
+      ]
+    ],
+    "atlasSha256": "e6b099dad5b0e3e2d06e11805f24684c7d739fb78ec0f381402ec60f5d0f9c8a"
+  },
+  {
+    "id": 11,
+    "name": "Árvore do Arco",
+    "source": "4f4638223466dc6d2d543face64281840897b62a425423af080e3edd9bd246cf",
+    "sourceLeafComponents": 869,
+    "height": 4.705958366394043,
+    "radius": 0.588682755040443,
+    "atlasBytes": 198020,
+    "lods": [
+      [
+        5410,
+        13904
+      ],
+      [
+        919,
+        3360
+      ],
+      [
+        340,
+        700
+      ]
+    ],
+    "atlasSha256": "3d06c849d38f1f52bf9c49a0f0a21ca2895cf618805f8b4a86d8f4f3151aee0e"
+  },
+  {
+    "id": 12,
+    "name": "Pinheiro Ancestral",
+    "source": "cee2d0aca5403256721521fb9f7609193063189143a8229cdfceb92d87010473",
+    "sourceLeafComponents": 832,
+    "height": 5.310018062591553,
+    "radius": 0.5820463212153563,
+    "atlasBytes": 176858,
+    "lods": [
+      [
+        3834,
+        13312
+      ],
+      [
+        920,
+        3254
+      ],
+      [
+        340,
+        700
+      ]
+    ],
+    "atlasSha256": "4fec99512f4efbeeec94bc1e37f5b9175d5bca8019be6725980db8b0b104af39"
+  }
+]
