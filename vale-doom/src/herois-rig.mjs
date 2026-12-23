@@ -1,3 +1,4 @@
+import {patchMageCape,createClothRun} from './hero-cloth-fix.mjs?v=roupas1';
 import {rpgJumpActive,sampleRpgJump} from './rpg-motion.mjs?v=locomocao63-raildo4';
 import {castBasePalette,composeCastPalette} from './conjuracao.mjs?v=locomocao63-raildo4';
 import {createRig,pose,skinMesh} from './cogumela.js?v=locomocao63-raildo4';
@@ -30,6 +31,8 @@ export async function loadNewHero(renderer,hero){
  let raw,r,version='4.0';
  try{raw=await parseGLB(new URL('../assets/'+filenames[hero]+'-4-0-jogavel.glb?v=herois4-raildo11',import.meta.url));r=heroRigData(raw);}catch(error){console.warn('Modelo 4.0 indisponível, preservando herói anterior:',hero,error);version='3.0';raw=await parseGLB(new URL('../assets/'+filenames[hero]+'-3-0-jogavel.glb?v=locomocao63-raildo4',import.meta.url));r=heroRigData(raw);}
  const {p,n,uv,j,w,indices,rig,authored,image,min,max}=r;
+ if(version==='4.0'&&hero==='mage')patchMageCape(j,w);
+ const clothRun=version==='4.0'?createClothRun(hero,indices,p.length/3):null;
  const positions=new Float32Array(p.length),normals=new Float32Array(n.length);
  const scale=heights[hero]/(max[1]-min[1]),mesh=renderer.mesh({p,n,uv,c:new Float32Array(p.length).fill(1)},indices);
  for(const [b,v] of [[mesh.p,p],[mesh.n,n]]){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,v,gl.DYNAMIC_DRAW);}
@@ -68,6 +71,7 @@ export async function loadNewHero(renderer,hero){
        cache.state=state;cache.start=time;
      }
      const t=Math.max(0,time-cache.start);
+     authored.clothPose=null;
      let palette,gaitPalette=null;
      const castingBase=conjuration?castBasePalette(authored,player,t):null;
      if(castingBase){
@@ -103,6 +107,7 @@ export async function loadNewHero(renderer,hero){
      cache.wasMovingStaff=!!staffGait||!!(castingBase&&player.moving>.045);
      cache.palette=palette;
      cache.skinFloor=skinMesh(p,n,j,w,palette,positions,normals,min[1]+(max[1]-min[1])*.13);
+     if(clothRun&&authored.clothPose?.key==='run')clothRun(positions,normals,authored.clothPose.time,gaitPalette?1:fade);
      gl.bindBuffer(gl.ARRAY_BUFFER,mesh.p);gl.bufferSubData(gl.ARRAY_BUFFER,0,positions);
      gl.bindBuffer(gl.ARRAY_BUFFER,mesh.n);gl.bufferSubData(gl.ARRAY_BUFFER,0,normals);
      cache.frame=frame;kit.buffer=cache;
