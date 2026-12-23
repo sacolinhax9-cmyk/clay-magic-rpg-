@@ -140,14 +140,11 @@ export async function loadBosqueTrees(renderer,url=new URL('../assets/vale/bosqu
    const pose=cut?.gravityPose(q.cutId);if(pose?.stored)continue;
    const px=pose?.x??q.x,pz=pose?.z??q.z,py=pose?.y??q.y;
    const v=variants[q.variant],padding=Math.hypot(v.radius*q.h,q.h*.57)+.50+(pose?q.h:0);
-   // Track CPU visibility only for diagnostics. Always submit every intact
-   // tree; clip off-screen triangles on the GPU instead of suppressing trees
-   // when the camera moves. All positions and LOD meshes already exist.
-   const inFrame=view(px,pz,padding+12,py+q.h*.48);
-   if(view(px,pz,padding,py+q.h*.48))stats.inFrustum++;
-   candidates.push({q,v,pose,inFrame});
+   if(!view(px,pz,padding+2,py+q.h*.48))continue;
+   stats.inFrustum++;
+   const distance=Math.hypot(px-(eye?.[0]??x),pz-(eye?.[2]??z));
+   candidates.push({q,v,pose,distance});
   }
-  // Mesh choice depends only on whether it can be on screen, never distance.
   function bind(v,opts){
    if(v.texture&&renderer.gl){
     // Use the same original mipmapped atlas in all three LODs: no
@@ -155,13 +152,8 @@ export async function loadBosqueTrees(renderer,url=new URL('../assets/vale/bosqu
     renderer.gl.activeTexture(renderer.gl.TEXTURE0);renderer.gl.bindTexture(renderer.gl.TEXTURE_2D,v.texture);opts.textured=1;
    }
   }
-  for(const {q,v,pose,inFrame} of candidates){
-   // Every tree that may enter the screen uses the exact original 3D mesh
-   // and full texture atlas, whether 5 or 500 metres away. There is no near
-   // budget or distance threshold, so approaching cannot change its shape.
-   // Offscreen objects remain resident/submitted, using the cheap level
-   // only outside a generous padded view, where the camera cannot see them.
-   const level=inFrame?0:2;
+  for(const {q,v,pose,distance} of candidates){
+   const level=distance<22?0:distance<54?1:2;
    q.lodInitialized=true;q.level=level;q.lodFade=null;
    if(level===2)stats.far++;
    stats.drawn++;

@@ -6,8 +6,8 @@ const rand=(i,j,s=0)=>{let n=Math.imul(i+419,0x9e3779b1)^Math.imul(j+59,0x85ebca
 export const step=.26;
 export const meadow=(x,z)=>sectorAt(x,z)==='woodland'&&valeCoast(x,z)&&valeLakeRadius(x,z)>1.01&&hypot(x-VALE_CAMP.x,z-VALE_CAMP.z)>1.25;
 export const gold=(x,z)=>.48+.24*sin(.28*x+.15*z+sin(.39*z))+.19*cos(.37*z-.17*x)+.11*sin(.91*x+.73*z);
-export function* field(){
- for(let j=-56;j<=963;j++)for(let i=-963;i<=56;i++){
+export function* field(i0=-963,j0=-56,i1=57,j1=964,stride=1){
+ for(let j=j0;j<j1;j+=stride)for(let i=i0;i<i1;i+=stride){
   const x=(i+.5*(j&1)+.67*(rand(i,j,1)-.5))*step,z=(j+.67*(rand(i,j,2)-.5))*step;
   if(!meadow(x,z))continue;
   const rank=rand(i,j,3),straw=gold(x,z)+.37*(rand(i,j,4)-.5)>.57;
@@ -132,7 +132,7 @@ void main(){
 export async function loadBosqueGrass(renderer){
  const gl=renderer.gl,inst=gl.getExtension('ANGLE_instanced_arrays');
  if(!inst)throw Error('ANGLE_instanced_arrays não disponível');
- const r=await fetch(new URL('../assets/vale/grama-clay.glb',import.meta.url));
+ const r=await fetch(new URL('../assets/vale/grama-clay.glb',import.meta.url),{signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw Error('Grama Clay indisponível');
  const datasets=[fan(0),fan(1),fan(2),clayTuft(await r.arrayBuffer())];
  const prog=gl.createProgram();
@@ -149,50 +149,69 @@ export async function loadBosqueGrass(renderer){
  const color=m=>m.c.map((v,i)=>m.size===4&&i%4===3?v:gamma(v));
  const meshes=datasets.map(m=>({p:buf(m.p),n:buf(m.n),c:buf(color(m)),i:buf(m.i,gl.ELEMENT_ARRAY_BUFFER),count:m.i.length,size:m.size}));
  function* buildSteps(plan){
-   const tiles=new Map(), stats={green:0,capim:0,groups:0,bytes:0,drawCalls:0,triangles:0};
-   const size=24,fine=6,worldBounds=()=>[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
-   function bounds(bb,p){
-    const r=max(p.radius,.57);
-    bb[0]=min(bb[0],p.x-r);bb[1]=min(bb[1],p.y-.004);bb[2]=min(bb[2],p.z-r);
-    bb[3]=max(bb[3],p.x+r);bb[4]=max(bb[4],p.y+p.height+.08);bb[5]=max(bb[5],p.z+r);
-   }
-   let processed=0;
-   for(const p of field()){
-    if(++processed%12500===0)yield {done:processed,total:660000};
-    if(plan.treeBlocked(p.x,p.z,.035))continue;
-    stats[p.straw?'capim':'green']++;
-    const a=floor(p.x/size),b=floor(p.z/size),key=[a,b].join(':');
-    let q=tiles.get(key);if(!q){q={x:(a+.5)*size,z:(b+.5)*size,size,bounds:worldBounds(),sub:new Map(),count:0};tiles.set(key,q);}
-    const x=floor(p.x/fine),z=floor(p.z/fine),slot=x+':'+z;
-    let t=q.sub.get(slot);if(!t){t={x:(x+.5)*fine,z:(z+.5)*fine,size:fine,bounds:worldBounds(),instances:[]};q.sub.set(slot,t);}
-    bounds(q.bounds,p);bounds(t.bounds,p);q.count++;
-    const shade=plan.canopyShade(p.x,p.z),light=(.91+.13*p.rank)*(1-.49*shade);
-    t.instances.push(p.x,p.y,p.z,.83+.26*p.rank,cos(p.yaw),sin(p.yaw),p.height,.52,light,light,light,p.straw?1:0);
-   }
-   const groups=[];
-   let uploaded=0;
-   for(const q of tiles.values()){
-    if(++uploaded%12===0)yield {upload:uploaded,total:tiles.size};
-    const all=new Float32Array(q.count*12),children=[];let start=0;
-    for(const {instances,...g} of [...q.sub.values()].sort((a,b)=>a.z-b.z||a.x-b.x)){
-      all.set(instances,start);children.push({...g,count:instances.length/12,offset:start*4});
-      start+=instances.length;
+   // A permanent, low-density layer covers the entire map. Replace each
+   // patch with its full field when close, disposing old GPU buffers.
+   const groups=[],stats={green:0,capim:0,bytes:0,drawCalls:0,triangles:0};
+   const span=40;
+   function plant(i,j,stride){
+    const instances=[],parts=[],bounds=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
+    let green=0,capim=0;
+    const width=stride===1?1:2.1,cell=stride===1?10:span;
+    for(let u=i;u<i+span;u+=cell)for(let v=j;v<j+span;v+=cell){
+     const start=instances.length;
+     for(const p of field(u,v,u+cell,v+cell,stride)){
+      if(plan.treeBlocked(p.x,p.z,.035))continue;
+      if(p.straw)capim++;else green++;
+      const shade=plan.canopyShade(p.x,p.z),light=(.91+.13*p.rank)*(1-.49*shade);
+      instances.push(p.x,p.y,p.z,(.83+.26*p.rank)*width,cos(p.yaw),sin(p.yaw),p.height,.52*width,light,light,light,p.straw?1:0);
+      bounds[0]=min(bounds[0],p.x-1.2);bounds[3]=max(bounds[3],p.x+1.2);
+      bounds[1]=min(bounds[1],p.y-.1);bounds[4]=max(bounds[4],p.y+p.height+.1);
+      bounds[2]=min(bounds[2],p.z-1.2);bounds[5]=max(bounds[5],p.z+1.2);
+     }
+     const count=(instances.length-start)/12;
+     if(count)parts.push({x:(u+cell/2)*step,z:(v+cell/2)*step,count,offset:start*4});
     }
-    q.sub.clear();stats.bytes+=all.byteLength;groups.push({...q,sub:null,children,buffer:buf(all)});
+    const count=green+capim;
+    return {i,j,parts,x:(i+span/2)*step,z:(j+span/2)*step,green,capim,count,bounds,
+      buffer:count?buf(new Float32Array(instances)):null};
    }
-   tiles.clear();
+   function account(g,sign){
+    stats.green+=sign*g.green;stats.capim+=sign*g.capim;
+    stats.total=stats.green+stats.capim;stats.bytes=stats.total*48;
+   }
+   for(let j=-80;j<1000;j+=span){
+    for(let i=-1000;i<80;i+=span){
+     const g=plant(i,j,4);
+     if(g.count){groups.push(g);account(g,1);}
+    }
+    yield {upload:j+120,total:1080};
+   }
    stats.groups=groups.length;
-   stats.total=stats.green+stats.capim;
+   function update(x,z,budget){
+    const pending=[];
+    for(const g of groups){
+     const d=hypot(g.x-x,g.z-z);
+     if(d<24&&!g.local)pending.push({d,g});
+     if(d>33&&g.local){
+      gl.deleteBuffer(g.local.buffer);account(g.local,-1);account(g,1);g.local=null;
+     }
+    }
+    pending.sort((a,b)=>a.d-b.d);
+    for(const {g} of pending.slice(0,budget)){
+     g.local=plant(g.i,g.j,1);account(g,-1);account(g.local,1);
+    }
+   }
+   if(Number.isFinite(plan.startX+plan.startZ))update(plan.startX,plan.startZ,20);
    let masks=new Float32Array(36);
    function attr(k,b,n,step=0,offset=0){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(A[k]);gl.vertexAttribPointer(A[k],n,gl.FLOAT,false,step,offset);}
    let last,tx,tz;
    function draw({walker,vp,eye,fog,night=0,time=0,frustum,scars=[]}){
     stats.drawCalls=stats.triangles=0;
     if(!vp||!eye||!fog)return;
-    // Deterministic planted buffers are uploaded at boot; only normal tile culling uses the camera.
+    update(eye[0],eye[2],2);
     const planes=projectionPlanes(vp);
     const canSee=g=>inCamera(g,planes);
-    if(!groups.some(canSee))return;
+
     gl.useProgram(prog);gl.uniformMatrix4fv(L.vp,false,vp);gl.uniform3fv(L.eye,eye);gl.uniform3fv(L.fog,fog);
     const x=walker?.x??1000,z=walker?.z??1000;
     const dt=time-(last?.time??time);
@@ -216,30 +235,14 @@ export async function loadBosqueGrass(renderer){
       stats.drawCalls++;stats.triangles+=m.count/3*cell.count;
     }
     try{
-     for(const g of groups){
+     for(const tile of groups){
+      const g=tile.local??tile;
       if(!canSee(g))continue;
-      const dx=max(g.bounds[0]-eye[0],0,eye[0]-g.bounds[3]),dz=max(g.bounds[2]-eye[2],0,eye[2]-g.bounds[5]);
-      if(hypot(dx,dz)>=28){
-       // Coalesce adjacent visible 6 m cells into indexed-instance ranges.
-       // Keeps the horizon populated while avoiding partially visible 24 m blocks.
-       let run=null;
-       for(const t of g.children){
-        if(canSee(t)){if(run)run.count+=t.count;else run={offset:t.offset,count:t.count};}
-        else if(run){renderTile(run,g,0);run=null;}
-       }
-       if(run)renderTile(run,g,0);
-       continue;
-      }
-      for(const t of g.children){
-       if(!canSee(t))continue;
-       const d=hypot(t.x-eye[0],t.z-eye[2]);
-       const transitions=[[6,9,3],[11,15,2],[19,26,1]];
-       let chosen=false;
-       for(const [a,b,k] of transitions){
-        if(d<=a){renderTile(t,g,k);chosen=true;break;}
-        if(d<b){const f=(d-a)/(b-a);renderTile(t,g,k,-f);renderTile(t,g,k-1,f);chosen=true;break;}
-       }
-       if(!chosen)renderTile(t,g,0);
+      if(!tile.local){renderTile(g,g,0);continue;}
+      for(const part of g.parts){
+       const d=hypot(part.x-eye[0],part.z-eye[2]);
+       const level=d<3.8?3:d<7?2:d<13?1:0;
+       renderTile(part,g,level);
       }
      }
     }finally{

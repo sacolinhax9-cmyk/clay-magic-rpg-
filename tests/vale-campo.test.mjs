@@ -18,9 +18,17 @@ test('Grama Clay • malha do laboratório, raiz no solo e campo visível a 400 
  },{get:(o,k)=>o[k]??(()=>{})});
  const factory=await loadBosqueGrass({gl});
  const field=factory.build({treeBlocked:()=>false,canopyShade:()=>0});
- assert.ok(field.stats.green>300000&&field.stats.capim>120000);
+ assert.ok(field.stats.green>20000&&field.stats.capim>10000);
  const vp=[.003,0,0,0,0,.003,0,0,0,0,.003,0,0,0,0,1];
  field.draw({vp,eye:[400,20,-400],fog:[1,1,1]});
  assert.equal(instances,field.stats.total);
- console.log(field.stats);
+ const distant=field.stats.total;
+ for(const eye of [[-132,22,151],[-95,23,130],[400,20,-400]]){
+  instances=0;
+  field.draw({vp,eye,fog:[1,1,1]});
+  assert.equal(instances,field.stats.total);
+  assert.ok(field.stats.bytes<5000000);
+  if(eye[0]<0)assert.ok(instances>distant);
+ }
+ assert.equal(field.stats.total,distant);
 });

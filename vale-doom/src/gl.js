@@ -486,8 +486,8 @@ void main() {
 export function createRenderer(canvas, {onContextLost=()=>location.reload()}={}) {
   const mobile=typeof matchMedia==='function'&&matchMedia('(pointer: coarse)').matches;
   const gl =
-    canvas.getContext('webgl', { alpha: false, antialias: true, powerPreference: 'high-performance' }) ||
-    canvas.getContext('experimental-webgl', { alpha: false, antialias: true }) ||
+    canvas.getContext('webgl', { alpha: false, antialias: !mobile, powerPreference: 'high-performance' }) ||
+    canvas.getContext('experimental-webgl', { alpha: false, antialias: !mobile }) ||
     canvas.getContext('webgl', { alpha: false, antialias: false });
   if (!gl) {
     throw new Error('WebGL indisponível neste navegador.');
@@ -715,7 +715,7 @@ export function createRenderer(canvas, {onContextLost=()=>location.reload()}={})
     // Start in clean high quality, then adapt cautiously only to sustained
     // slow frames. Resize hysteresis prevents Android browser chrome flicker.
     const dt=now-lastFrame;lastFrame=now;
-    if(mobile&&factor===1&&dt>5&&dt<180){
+    if(mobile&&factor===1&&dt>5&&dt<2000){
       if(dt>35){slowFrames++;fastFrames=Math.max(0,fastFrames-2);}
       else if(dt<21){fastFrames++;slowFrames=Math.max(0,slowFrames-2);}
       else {slowFrames=Math.max(0,slowFrames-1);fastFrames=Math.max(0,fastFrames-1);}

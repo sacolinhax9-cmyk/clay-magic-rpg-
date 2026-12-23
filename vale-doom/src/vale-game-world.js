@@ -1,6 +1,6 @@
-import {loadBosqueTrees} from './vale-blender-trees.js?v=vale-vivo3';
+import {loadBosqueTrees} from './vale-blender-trees.js?v=campo2';
 import {makeBosqueTreePositions,isBosqueTreePlacement,isLegacyTree,addTrunkFootprint,newTreeGrassBlocker} from './vale-bosque-positions.mjs?v=vale-vivo1';
-import {loadBosqueGrass,meadow,gold} from './vale-bosque-capim.mjs?v=campo1';
+import {loadBosqueGrass,meadow,gold} from './vale-bosque-capim.mjs?v=campo2';
 import {excavationDelta,excavationSites} from './abismo-ground.mjs';
 import {craterDelta} from './abismo-world.mjs?v=116';
 import {ARENAS,buildArena} from './boss-arenas.mjs?v=vale-vivo2-fix1';
@@ -363,7 +363,7 @@ export async function loadValeWorld(renderer, stage=()=>{}, {stream=false,startX
    o.cutId=q.cutId;o.bosqueModel=v.name;o.canopyRadius=q.canopyRadius;o.canopyHull=q.canopyHull;o.crownBottom=q.crownBottom;o.crownTop=q.crownTop;o.hitHull=q.hitHull;o.plantHull=q.plantHull;o.hitBottom=q.y;o.hitTop=q.y+q.h;obstacles.push(o);
   }
   const querySolid=createMapCollisionIndex(obstacles);
-  const plan=grassFactory?{canopyShade,treeBlocked:newTreeGrassBlocker(obstacles)}:null;
+  const plan=grassFactory?{startX,startZ,canopyShade,treeBlocked:newTreeGrassBlocker(obstacles)}:null;
   if(plan)stage('Montando as gramas 3D do Bosque…');
   const bosqueGrass=plan?await grassFactory.buildAsync(plan,p=>{
     if(p.done&&p.done%50000===0)stage('Montando grama 3D · '+Math.min(99,Math.round(p.done/p.total*100))+'%');

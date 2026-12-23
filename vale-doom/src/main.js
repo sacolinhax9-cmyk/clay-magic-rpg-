@@ -39,7 +39,7 @@ import { createNexusKitFX } from './nexus-kit-vfx.js?v=vale-vivo2-fix1';
 import { createOriginalNexus } from './nexus-original.js?v=doom-v62';
 import { createNexusCombo } from './nexus-combo.js';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective, smooth } from './math.js';
-import { createRenderer } from './gl.js?v=vale-vivo2-fix1';
+import { createRenderer } from './gl.js?v=campo2';
 import {loadAllAssets} from './glb.js?v=vale-vivo3';
 import { ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, FRAGMENT_DEFS } from './world.js?v=vale-vivo3';
 import { createProgression } from './progression.js?v=vale-vivo3';
@@ -64,7 +64,7 @@ import { createExplorerMap } from './explorer-map.js?v=vale-vivo3';
 import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=vale-vivo3';
 import { sfx } from './audio.js';
 import { createValeMusic } from './vale-music.mjs?v=mix5';
-import { loadValeWorld } from './vale-game-world.js?v=campo1';
+import { loadValeWorld } from './vale-game-world.js?v=campo2';
 
 
 const $ = (id) => document.getElementById(id);
@@ -87,7 +87,7 @@ async function boot() {
   let pauseInput = ()=>{};
   const recovery = $('graphics-recovery');
   recovery.addEventListener('cancel',e=>e.preventDefault());
-  $('recover-graphics').onclick=()=>location.reload();
+  $('recover-graphics').onclick=()=>{const url=new URL(location.href);url.searchParams.set('economico','1');location.replace(url);};
   function showGraphicsRecovery(){
     graphicsLost = true;
     pauseInput();
@@ -103,15 +103,19 @@ async function boot() {
     const renderer = createRenderer(canvas,{onContextLost:showGraphicsRecovery});
     const { gl, U } = renderer;
     const ink=createInk(renderer,$("art-mode"),true);
-    let renderQuality='alta';
-    try{renderQuality=qualityMode(localStorage.getItem('vale.graphics.quality'))}catch{}
+    const economical=previewParams.get('economico')==='1';
+    let renderQuality=matchMedia('(pointer: coarse)').matches||economical?'leve':'alta';
+    try{
+      const saved=localStorage.getItem('vale.graphics.quality');
+      if(saved&&!economical)renderQuality=qualityMode(saved);
+    }catch{}
     const qualityButton=$('render-quality');
-    function setRenderQuality(mode){
+    function setRenderQuality(mode,save=true){
       renderQuality=renderer.setQualityPreset(qualityMode(mode));
       qualityButton.textContent='Gráficos · '+QUALITY_PRESETS[renderQuality].label;
-      try{localStorage.setItem('vale.graphics.quality',renderQuality)}catch{}
+      if(save)try{localStorage.setItem('vale.graphics.quality',renderQuality)}catch{}
     }
-    setRenderQuality(renderQuality);
+    setRenderQuality(renderQuality,false);
     qualityButton.onclick=()=>{const opts=['alta','maxima','leve'];setRenderQuality(opts[(opts.indexOf(renderQuality)+1)%opts.length]);};
 
     let painting=true, currentPaint=null;
@@ -2106,6 +2110,7 @@ async function boot() {
     else if(usingEnergy())await prepareEnergy();
     await wizardReady;
     if(graphicsLost)return;
+    setStage('Desenhando a primeira cena 3D…');
     requestAnimationFrame(safeFrame);
   } catch (err) {
     const el = $('loading');
