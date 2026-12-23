@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {clayTuft,loadBosqueGrass,meadow} from '../vale-doom/src/vale-bosque-capim.mjs';
+
+test('Grama Clay • malha do laboratório, raiz no solo e campo visível a 400 m',async t=>{
+ const bytes=await readFile(new URL('../vale-doom/assets/vale/grama-clay.glb',import.meta.url));
+ const m=clayTuft(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+ assert.ok(m.i.length>600&&Math.max(...m.i)<m.p.length/3);
+ assert.ok(m.c.every(v=>v>=0&&v<=1));
+ assert.equal(meadow(-156,133),false);
+ assert.equal(meadow(120,110),false);
+ t.mock.method(globalThis,'fetch',async()=>new Response(bytes));
+ let instances=0;
+ const gl=new Proxy({
+  getExtension:()=>({vertexAttribDivisorANGLE(){},drawElementsInstancedANGLE(mode,n,type,offset,count){instances+=count;}}),
+  getShaderParameter:()=>true,getProgramParameter:()=>true
+ },{get:(o,k)=>o[k]??(()=>{})});
+ const factory=await loadBosqueGrass({gl});
+ const field=factory.build({treeBlocked:()=>false,canopyShade:()=>0});
+ assert.ok(field.stats.green>300000&&field.stats.capim>120000);
+ const vp=[.003,0,0,0,0,.003,0,0,0,0,.003,0,0,0,0,1];
+ field.draw({vp,eye:[400,20,-400],fog:[1,1,1]});
+ assert.equal(instances,field.stats.total);
+ console.log(field.stats);
+});

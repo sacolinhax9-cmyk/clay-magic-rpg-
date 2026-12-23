@@ -64,7 +64,7 @@ import { createExplorerMap } from './explorer-map.js?v=vale-vivo3';
 import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=vale-vivo3';
 import { sfx } from './audio.js';
 import { createValeMusic } from './vale-music.mjs?v=mix5';
-import { loadValeWorld } from './vale-game-world.js?v=vale-vivo3';
+import { loadValeWorld } from './vale-game-world.js?v=campo1';
 
 
 const $ = (id) => document.getElementById(id);
@@ -2029,7 +2029,7 @@ async function boot() {
       // Telemetry hook for automated QA
       const fightTitan=enemySys.enemies.find(e=>e.alive&&e.farmGolem);
       window.__game = {
-        version: liteMode?'Clay Magic · V1 – Otimizada':'Clay Magic · Vale Vivo', optimizedNoGrass:liteMode, doomCamera:shot, painting, paintRegion:region, doom:doom.status, valeProps:world.propStats,forestPines:world.pineCount, cutAim,cutCd,cutReports,shake,brokenProps:world.cuttablePillars.brokenCount,fallenProps:world.cuttablePillars.fallenCount,groundScars:groundCuts.length,cutTravel:cutWave?{age:cutWave.age,depth:cutWave.depth}:null,horizonBursts:nexus.state.bursts?.length??0,renderedStaffClip:renderedPlayer.ninja?.clip??null,cogumelaModel:cogumela?.version??null, orbitingCount:[...nexus.state.orbiting].filter(e=>e.gravityHeld&&e.alive).length, portalRemaining:nexus.state.portal?.remaining??0, foldCaptured:nexus.state.fold?.captured.length??0,foldCd:nexus.state.cd.exile,foldPayload:nexus.state.fold?.captured.map(b=>b.kind??'bolt')??[], reflectedBolts:nexus.state.reflected.length, bushContacts:world.bushes.events,bushesMoving:world.bushes.active, titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
+        version: liteMode?'Clay Magic · V1 – Otimizada':'Clay Magic · Vale Vivo', optimizedNoGrass:liteMode, doomCamera:shot, painting, paintRegion:region, doom:doom.status, grassStats:world.grassStats,valeProps:world.propStats,forestPines:world.pineCount, cutAim,cutCd,cutReports,shake,brokenProps:world.cuttablePillars.brokenCount,fallenProps:world.cuttablePillars.fallenCount,groundScars:groundCuts.length,cutTravel:cutWave?{age:cutWave.age,depth:cutWave.depth}:null,horizonBursts:nexus.state.bursts?.length??0,renderedStaffClip:renderedPlayer.ninja?.clip??null,cogumelaModel:cogumela?.version??null, orbitingCount:[...nexus.state.orbiting].filter(e=>e.gravityHeld&&e.alive).length, portalRemaining:nexus.state.portal?.remaining??0, foldCaptured:nexus.state.fold?.captured.length??0,foldCd:nexus.state.cd.exile,foldPayload:nexus.state.fold?.captured.map(b=>b.kind??'bolt')??[], reflectedBolts:nexus.state.reflected.length, bushContacts:world.bushes.events,bushesMoving:world.bushes.active, titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
         conjuration: reportedConjuration?.phase??null,
         conjurationSource: reportedConjuration?.source??null,
         wizardStatus,energyStatus,energyAction:energyKit.action?.id??null,energyClip:energyKit.action?.clip??null,
