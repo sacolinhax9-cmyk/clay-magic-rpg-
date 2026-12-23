@@ -1,12 +1,13 @@
-import {heroEvading,sampleHeroEvade} from './vale-dodge-pose.mjs?v=vale-vivo2';
+import {dodgeMeshFloor} from './vale-dodge-contact.mjs?v=vale-vivo3';
+import {heroEvading,sampleHeroEvade} from './vale-dodge-pose.mjs?v=vale-vivo3';
 import {createBakedLegCloth,applyBakedLegCloth} from './hero-leg-cloth-runtime.mjs?v=vale-vivo2-fix1';
 import {patchMageCape,createClothRun} from './hero-cloth-fix.mjs?v=roupas1';
 import {rpgJumpActive,sampleRpgJump} from './rpg-motion.mjs?v=vale-vivo2-fix1';
 import {castBasePalette,composeCastPalette} from './conjuracao.mjs?v=vale-vivo2-fix1';
-import {createRig,pose,skinMesh} from './cogumela.js?v=vale-vivo2-fix1';
+import {createRig,pose,skinMesh} from './cogumela.js?v=vale-vivo3';
 import {sampleStaffCompatibleLocomotion,overlayStaffOnAuthoredGait,preserveStaffLowerDuringFade,selectStaffGaitKey} from './hero-staff-transfer.js?v=vale-vivo2-fix1';
 import {createCogumelaClips} from './cogumela-clips.js?v=vale-vivo2';
-import {parseGLB} from './glb.js?v=vale-vivo2-fix1';
+import {parseGLB} from './glb.js?v=vale-vivo3';
 import {blank,branch,crystal,ellipsoid} from './gl.js?v=vale-vivo2-fix1';
 import {mat,matTRS,mul,smooth} from './math.js';
 
@@ -113,6 +114,7 @@ export async function loadNewHero(renderer,hero){
      cache.wasMovingStaff=!!staffGait||!!(castingBase&&player.moving>.045);
      cache.palette=palette;
      cache.skinFloor=skinMesh(p,n,j,w,palette,positions,normals,min[1]+(max[1]-min[1])*.13);
+     if(dodge)cache.skinFloor=dodgeMeshFloor(positions,scale);
      if(clothRun&&authored.clothPose?.key==='run')clothRun(positions,normals,authored.clothPose.time,gaitPalette?1:fade);
      if(!dodge&&!id&&!player.gaitAir)applyBakedLegCloth(legCloth,authored,player,positions,normals,cache.out?fade:1);
      gl.bindBuffer(gl.ARRAY_BUFFER,mesh.p);gl.bufferSubData(gl.ARRAY_BUFFER,0,positions);

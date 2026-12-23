@@ -6,7 +6,7 @@ import { PI, TAU, clamp, color, createRng, mix } from './math.js';
 import { blank, crystal, discRing, ellipsoid as sphere, triCols, vertex } from './gl.js?v=vale-vivo2-fix1';
 
 import { makeValeHeight } from './vale-terrain.js';
-import { valeGround, VALE_WORLD_LIMIT } from './vale-game-world.js?v=vale-vivo2-fix1';
+import { valeGround, VALE_WORLD_LIMIT } from './vale-game-world.js?v=vale-vivo3';
 import { createOverworld, EXPLORE_LIMIT, getAllShelters, getOuterBiomes, outerHeight, outerTrail } from './overworld.js?v=vale-vivo2-fix1';
 
 export const isValeMap = typeof location !== 'undefined';

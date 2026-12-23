@@ -1,0 +1,11 @@
+# Vale Vivo III — correções após teste no celular
+
+- A corrida Raildo aprovada permanece exatamente igual no movimento normal, incluindo ritmo, pivôs e correção de roupa anterior. Só a corrida lateral ativa novos clipes; 48 fases por direção em cada herói comparadas com a amostragem original.
+- Árvores visíveis, incluindo as distantes, usam sempre a geometria de maior detalhe disponível (aprox. 8 mil triângulos por variante) e o atlas de textura Tripo. Nenhuma troca de malha pela distância; nenhuma limitação de três árvores próximas. A margem da visão prepara o detalhe antes de a árvore aparecer na tela. As 286 árvores permanecem carregadas. Apenas fora da área visível expandida a GPU usa malha compacta. A vista extrema pode exigir aproximadamente 2,29 milhões de triângulos de árvores; FPS em Android físico não foi medido.
+- Esquiva de rolamento baseada no clipe `Dodge_roll.glb` da Universal Animation Library de Quaternius, disponibilizado gratuitamente em GLB por KinemIQ sob CC0 1.0. Retarget em Blender para os quatro esqueletos originais, com correções de contato apenas durante a esquiva. A simulação de movimento, invulnerabilidade, custo e colisão existentes foi preservada.
+  - Fonte: https://github.com/Kinemiq/free-game-animations
+  - Biblioteca original: https://quaternius.com/packs/universalanimationlibrary.html
+- 19 rigs de bosses e inimigos: 53 ações de ataque e 73 de locomoção reeditadas no Blender, exportadas como curvas avaliadas, incluindo movimento dependente da distância percorrida. Carregamento de modelos próximos antecipado. A janela visual de conjuração preserva a lógica de dano e a cadência, os contatos dedicados do Titã e os pontos de pulo/pouso do Slime.
+- Referências de design (não distribuição de arquivos dos jogos): [Elden Ring](https://www.bandainamcoent.com/pt_br/news/elden-ring-introduction-part-4-combat-guide), [Hollow Knight](https://www.teamcherry.com.au/blog/hollow-knights-mega-may-update), [Godot AnimationTree](https://github.com/godotengine/godot-docs/blob/master/tutorials/animation/animation_tree.rst).
+
+A validação automatizada e a renderização fora do navegador não substituem a reprodução visual no dispositivo do jogador. Não há promessa de eliminação completa de interseções de roupas.

@@ -1,5 +1,5 @@
 import { clamp, mix, smooth, TAU } from './math.js';
-import { H } from './world.js?v=vale-vivo2-fix1';
+import { H } from './world.js?v=vale-vivo3';
 
 const themes={
   energia:{mid:[.48,.31,.96],edge:[.72,.99,1],hot:[1,.88,.52]},

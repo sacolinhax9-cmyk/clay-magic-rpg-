@@ -1,6 +1,6 @@
 import { createAstralMesh, modelSpan, tipY, markColors, sigils, sealAt, sealDust, sealStage, trailWidth, sampleAstral } from './dark-astral/game.mjs';
 import { PI, TAU, clamp, mix, smooth } from './math.js';
-import { H } from './world.js?v=vale-vivo2-fix1';
+import { H } from './world.js?v=vale-vivo3';
 import { sfx } from './audio.js';
 
 /**

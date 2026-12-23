@@ -1,4 +1,5 @@
-import {parseGLB,loadImageTexture} from './glb.js?v=vale-vivo2-fix1';
+import {dodgeStaffClearance} from './vale-dodge-contact.mjs?v=vale-vivo3';
+import {parseGLB,loadImageTexture} from './glb.js?v=vale-vivo3';
 import {mat,matTRS,mul} from './math.js';
 
 // Original Tripo model supplied by the player; this file is its mobile LOD.
@@ -45,7 +46,8 @@ export async function loadImportedStaff(renderer){
   if(!LENGTH[hero])return false; // Maga excluded, also guarded at its renderer.
   const castHand=p?.ninja?.conjuration?.staffHand;
   const side=(castHand==='right'||(p?.ninja?.dualStaff&&p.ninja.staffGrip==='right'))?'Right':'Left';
-  const model=staffMatrix(bone(side+'Hand'),bone(side+'HandMiddle1'),hero);
+  let model=staffMatrix(bone(side+'Hand'),bone(side+'HandMiddle1'),hero);
+  if((p?.evadeProgress||0)>0)model=dodgeStaffClearance(model,p.y);
   if(!model)return false;
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(U.uTex,0);

@@ -1,4 +1,5 @@
-import {heroEvading,sampleHeroEvade} from './vale-dodge-pose.mjs?v=vale-vivo2';
+import {dodgeMeshFloor} from './vale-dodge-contact.mjs?v=vale-vivo3';
+import {heroEvading,sampleHeroEvade} from './vale-dodge-pose.mjs?v=vale-vivo3';
 import {createBakedLegCloth,applyBakedLegCloth} from './hero-leg-cloth-runtime.mjs?v=vale-vivo2-fix1';
 import {mantle} from './raildo-v11.js?v=63-run4';
 import {rpgJumpActive,sampleRpgJump} from './rpg-motion.mjs?v=vale-vivo2-fix1';
@@ -8,7 +9,7 @@ import { cogumelaClipFor, createCogumelaClips } from './cogumela-clips.js?v=vale
 import { applyCogumelaSteps } from './cogumela-step.js?v=033';
 import { nexusMotion, walkTorso } from './locomotion.js';
 import { meleePose } from './melee-pose.js';
-import { parseGLB } from './glb.js?v=vale-vivo2-fix1';
+import { parseGLB } from './glb.js?v=vale-vivo3';
 import { clamp, identity, mat, mul, smooth } from './math.js';
 
 const HEIGHT = 1.7;
@@ -396,6 +397,7 @@ async function loadModel(renderer, url, newModel, version = newModel ? '3.0' : '
       const drape=authored?.clothPose;
       const source=cloth?cloth(drape?.key,drape?.time??0,outgoing?fade:1,1):p;
       floor = skinMesh(source, n, joints, weights, palette, positions, normals, soleLimit);
+      if(dodge)floor=dodgeMeshFloor(positions,scale);
       if(!dodge&&(!action||action==='portrait')&&!player.gaitAir)applyBakedLegCloth(legCloth,authored,preview?{...player,rpgGait:null}:player,positions,normals,outgoing?fade:1);
       if(raildo&&embedded==='run')floor=Math.min(floor,bounds.min[1]);
       gl.bindBuffer(gl.ARRAY_BUFFER, mesh.p);

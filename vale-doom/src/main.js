@@ -1,10 +1,10 @@
 import {QUALITY_PRESETS,qualityMode} from './vale-quality.mjs?v=vale-vivo2';
 import {createTargetLock} from './vale-target-lock.mjs?v=vale-vivo2';
-import {makeValeNpcs} from './vale-npcs-v1.mjs?v=vale-vivo2-fix1';
+import {makeValeNpcs} from './vale-npcs-v1.mjs?v=vale-vivo3';
 import {createValeDodge} from './vale-dodge.mjs?v=vale-vivo1';
 import {makeValeExpeditions} from './vale-exploration-v4.mjs?v=vale-vivo1';
 import {advanceRpgGait} from './rpg-motion.mjs?v=vale-vivo2-fix1';
-import {loadSlime,drawSlime} from './slime-enemy.mjs?v=vale-vivo2-fix1';
+import {loadSlime,drawSlime} from './slime-enemy.mjs?v=vale-vivo3';
 import {cameraMoveVector,classifyDirectionalRun,cameraForwardFacing} from './corrida-direcional.mjs?v=vale-vivo2-fix1';
 import {beginCastVisual,advanceCastVisual,castPosePacket,withCastPose,energyCastVisual} from './conjuracao.mjs?v=vale-vivo2-fix1';
 import {createAbismoFX} from './abismo-fx.mjs?v=116';
@@ -13,8 +13,8 @@ import {createDoomCast} from './doom-cast.mjs?v=vale-doom100';
 import {createDoomVisual} from './doom-visual.mjs?v=vale-doom100';
 import {LIFT} from './doom-physics.mjs?v=vale-doom100';
 import {createValeDoomCamera} from './vale-doom-camera.mjs?v=vale100';
-import {loadEnergyRig} from './energia-rig.js?v=vale-vivo2-fix1';
-import {loadNewHero} from './herois-rig.mjs?v=vale-vivo2-fix1';
+import {loadEnergyRig} from './energia-rig.js?v=vale-vivo3';
+import {loadNewHero} from './herois-rig.mjs?v=vale-vivo3';
 import {createEnergyKit,createEnergyFX,ENERGY_SKILLS} from './energia-kit.js?v=vale-vivo2-fix1';
 import {createIntent,GRACE} from './combat-input.js';
 import {loadWizard} from './mage2.js?v=vale-vivo2-fix1';
@@ -24,47 +24,47 @@ import { VALE_START, VALE_AREAS } from './vale-layout.js?v=pizza02';
 import { stepValeGround } from './vale-movement.js';
 import {limitCutStroke,screenCut,launchCut,advanceCut,cutSection,propCutWindow,planeNear,CUT_SECONDS,LINE_CUT_COOLDOWN,LINE_CUT_BOSS_DAMAGE} from './ninja-line-cut.js?v=corte58';
 import {applyHeroStaffClip} from './hero-staff-transfer.js?v=vale-vivo2-fix1';
-import {loadImportedStaff} from './cajado-importado.mjs?v=vale-vivo2-fix1';
+import {loadImportedStaff} from './cajado-importado.mjs?v=vale-vivo3';
 import {usingDualStaff,staffActionDuration,collectStaffCues} from './bastao-duplo-relogio.mjs?v=vale-vivo2-fix1';
 import {createStaffTaps} from './bastao-toques.mjs';
 import { createFamilyFX } from './family-attacks.js?v=vale-vivo2-fix1';
 import { createTitanArenaFX } from './titan-arena-fx.js?v=vale-vivo2-fix1';
-import { createGravityOptics } from './gravity-optics.js?v=vale-vivo2-fix1';
-import { createGardenBloom } from './garden-bloom.js?v=vale-vivo2-fix1';
+import { createGravityOptics } from './gravity-optics.js?v=vale-vivo3';
+import { createGardenBloom } from './garden-bloom.js?v=vale-vivo3';
 import { createMageMotion } from './mage-motion.js?v=vale-vivo2-fix1';
-import { createSpellVFX } from './spell-vfx.js?v=vale-vivo2-fix1';
+import { createSpellVFX } from './spell-vfx.js?v=vale-vivo3';
 import { takeoffSource, updateGait, updatePivot } from './locomotion.js?v=raildo4';
-import { createNexusEffectModel, createNexus } from './nexus.js?v=vale-vivo2-fix1';
+import { createNexusEffectModel, createNexus } from './nexus.js?v=vale-vivo3';
 import { createNexusKitFX } from './nexus-kit-vfx.js?v=vale-vivo2-fix1';
 import { createOriginalNexus } from './nexus-original.js?v=doom-v62';
 import { createNexusCombo } from './nexus-combo.js';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective, smooth } from './math.js';
 import { createRenderer } from './gl.js?v=vale-vivo2-fix1';
-import {loadAllAssets} from './glb.js?v=vale-vivo2-fix1';
-import { ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, FRAGMENT_DEFS } from './world.js?v=vale-vivo2-fix1';
-import { createProgression } from './progression.js?v=vale-vivo2-fix1';
+import {loadAllAssets} from './glb.js?v=vale-vivo3';
+import { ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, FRAGMENT_DEFS } from './world.js?v=vale-vivo3';
+import { createProgression } from './progression.js?v=vale-vivo3';
 import { createTraining } from './training.js?v=terra08';
 import { MELEE_CONTACT } from './melee-pose.js';
 import { ACTION_DURATION, recoilAt } from './animation-preview.js?v=vale-vivo2-fix1';
-import { createEnemySystem } from './enemies.js?v=vale-vivo2-fix1';
-import { drawArticulatedEnemy } from './enemy_anim.js?v=vale-vivo2-fix1';
-import { createCombatSystem } from './combat.js?v=vale-vivo2-fix1';
-import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } from './dark-blades.js?v=vale-vivo2-fix1';
-import { createUI } from './ui.js?v=vale-vivo2-fix1';
-import { createEnxerto } from './enxerto.js?v=vale-vivo2-fix1';
-import { loadCogumela } from './cogumela.js?v=vale-vivo2-fix1';
-import { createStage, SHRINE } from './stage.js?v=vale-vivo2-fix1';
-import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=vale-vivo2-fix1';
+import { createEnemySystem } from './enemies.js?v=vale-vivo3';
+import { drawArticulatedEnemy } from './enemy_anim.js?v=vale-vivo3';
+import { createCombatSystem } from './combat.js?v=vale-vivo3';
+import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } from './dark-blades.js?v=vale-vivo3';
+import { createUI } from './ui.js?v=vale-vivo3';
+import { createEnxerto } from './enxerto.js?v=vale-vivo3';
+import { loadCogumela } from './cogumela.js?v=vale-vivo3';
+import { createStage, SHRINE } from './stage.js?v=vale-vivo3';
+import { createCharacterMenu, KEY_MAP, HEROES } from './characters.js?v=vale-vivo3';
 import { ARENA_XP, REGIONS, getAllKilns, regionAt } from './overworld.js?v=vale-vivo2-fix1';
 import { createClimateSystem } from './climate.js?v=vale-vivo2-fix1';
 import { createEnemyAuraVFX } from './enemy-vfx.js?v=vale-vivo2-fix1';
 import { isSandColossus } from './boss-clay.js?v=vale-vivo2-fix1';
 import { createBiomeEnemyModels } from './biome-models.js?v=vale-vivo2-fix1';
-import { createExplorerMap } from './explorer-map.js?v=vale-vivo2-fix1';
-import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=vale-vivo2-fix1';
+import { createExplorerMap } from './explorer-map.js?v=vale-vivo3';
+import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=vale-vivo3';
 import { sfx } from './audio.js';
 import { createValeMusic } from './vale-music.mjs?v=mix5';
-import { loadValeWorld } from './vale-game-world.js?v=vale-vivo2-fix1';
+import { loadValeWorld } from './vale-game-world.js?v=vale-vivo3';
 
 
 const $ = (id) => document.getElementById(id);
@@ -1770,6 +1770,14 @@ async function boot() {
         if (!progression.state.fragments[f.id] && isVisibleXZ(f.x, f.z, 54, 8)) {
           renderer.draw(world.shadowMesh, mat(f.x, f.y + 0.04, f.z, 0, 0.36, 1, 0.36), { shadow: 1 });
         }
+      }
+      // Prepare nearby replacement rigs before they enter the camera. Never
+      // block the game loop or download every biome at boot.
+      if(!assets.nextEnemyWarm || time>=assets.nextEnemyWarm){
+        assets.nextEnemyWarm=time+1.0;
+        const nearby=enemySys.enemies.filter(e=>e.alive&&!e.farmGolem&&e.kind!=='slime'&&Math.hypot(e.x-player.x,e.z-player.z)<48)
+          .sort((a,b)=>Math.hypot(a.x-player.x,a.z-player.z)-Math.hypot(b.x-player.x,b.z-player.z));
+        assets.prewarmTripo?.(nearby.map(e=>isSandColossus(e)?'colosso':e.meshKey));
       }
       const visibleEnemies = [];
       for (const e of enemySys.enemies) {

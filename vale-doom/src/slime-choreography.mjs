@@ -1,4 +1,4 @@
-import {sampleBlenderSlime} from './blender-combat-runtime.mjs?v=vale-vivo2';
+import {sampleBlenderSlime,sampleBlenderSlimeIdle} from './blender-combat-runtime.mjs?v=vale-vivo3';
 const cap=x=>Math.max(0,Math.min(1,Number(x)||0));
 const smooth=(a,b,x)=>{const t=cap((x-a)/(b-a));return t*t*(3-2*t);};
 const qm=(a,b)=>[
@@ -10,7 +10,8 @@ const qm=(a,b)=>[
 // navigation, launch/land time or damage. Scale remains positive, the lowest
 // point stays pinned to floor via the original bottom-origin GLB.
 export function slimeChoreography(native,e,launch,land,end){
- if(e.dying||e.stun>0||e.darkBladePin||e.gravityHeld||!e.slimeHopping)return native;
+ if(e.dying||e.stun>0||e.darkBladePin||e.gravityHeld )return native;
+ if(!e.slimeHopping){const a=sampleBlenderSlimeIdle(e);return a?{...native,s:native.s.map((v,i)=>v*a.scale[i])}:native;}
  const t=Math.max(0,Math.min(end,Number(e.slimeT)||0)),attack=!!e.slimeAttack;
  const authored=sampleBlenderSlime(t,end);
  if(authored){

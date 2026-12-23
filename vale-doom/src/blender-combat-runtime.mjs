@@ -2,21 +2,22 @@
 // Keep native AI clock and collision. Decode one clip at first use, sample
 // normalized phases; linear interpolation of densely baked Bézier samples.
 import {BLENDER_COMBAT_DATA} from './blender-combat-data.mjs?v=vale-vivo2';
+import {BLENDER_MOTION_V3} from './blender-motion-v3-data.mjs?v=vale-vivo3';
 const N=17,SCALE=4096,DEFAULT={dx:0,dy:0,dz:0,rx:0,ry:0,rz:0,sx:1,sy:1,sz:1};
 const props=Object.keys(DEFAULT), cache=new Map();
 const sat=x=>Math.max(0,Math.min(1,Number(x)||0));
 const sm=(a,b,x)=>{const t=sat((x-a)/(b-a));return t*t*(3-2*t);};
-function decoded(key,move){
- const k=key+':'+move;
+function decoded(key,move,kind='attack'){
+ const k=key+':'+kind+':'+move;
  if(cache.has(k))return cache.get(k);
- const text=BLENDER_COMBAT_DATA[key]?.clips[move];if(!text)return null;
+ const text=BLENDER_MOTION_V3[key]?.[kind]?.[move]??(kind==='attack'?BLENDER_COMBAT_DATA[key]?.clips[move]:null);if(!text)return null;
  const bytes=Uint8Array.from(atob(text),x=>x.charCodeAt(0)),view=new DataView(bytes.buffer);
  const a=Float32Array.from({length:bytes.length/2},(_,i)=>view.getInt16(i*2,true)/SCALE);
  cache.set(k,a);return a;
 }
 const canonical=move=>move.startsWith('family:')?'family':move==='training-dodge'?'cast':move;
 function row(key,move,phase,p){
- const meta=BLENDER_COMBAT_DATA[key],groups=meta?.groups, a=decoded(key,move);
+ const meta=BLENDER_MOTION_V3[key]??BLENDER_COMBAT_DATA[key],groups=meta?.groups, a=decoded(key,move);
  if(!a||!groups)return null;
  const stage={windup:0,active:1,recovery:2}[phase];if(stage==null)return null;
  const v=sat(p)*(N-1),j=Math.min(N-2,Math.floor(v)),u=v-j,stride=groups.length*9,
@@ -36,9 +37,10 @@ function mirror(q){
 }
 const blend=(a,b,t)=>Object.fromEntries([...new Set([...Object.keys(a),...Object.keys(b)])].map(k=>[k,Object.fromEntries(props.map(n=>[n,(a[k]?.[n]??DEFAULT[n])*(1-t)+(b[k]?.[n]??DEFAULT[n])*t]))]));
 export function sampleBlenderCombat(key,clock,e,idle){
- let move=canonical(String(clock.move||''));const meta=BLENDER_COMBAT_DATA[key];
+ let move=canonical(String(clock.move||''));const meta=BLENDER_MOTION_V3[key]??BLENDER_COMBAT_DATA[key];
+ const clips=meta?.attack??meta?.clips;
  if(!meta||clock.phase==='idle'||key==='titan'||key==='slime')return null;
- if(!meta.clips[move])move=meta.clips.cast?'cast':meta.clips.lunge?'lunge':meta.clips.slam?'slam':null;
+ if(!clips[move])move=clips.cast?'cast':clips.lunge?'lunge':clips.slam?'slam':null;
  if(!move)return null;
  let q=row(key,move,clock.phase,clock.p);if(!q)return null;
  if(clock.combo%2===1)q=mirror(q);
@@ -56,7 +58,7 @@ export function sampleBlenderCombat(key,clock,e,idle){
   if(q.extra){q.extra.sx*=1+.05*v;q.extra.sy*=1+.06*v;q.extra.sz*=1+.05*v;}
   if(q.hand_L2){q.hand_L2.dz+=.028*v;q.hand_R2.dz+=.028*v;}
  }
- q.fromBlender=true;
+ q.fromBlender=true;q.fromV3=!!BLENDER_MOTION_V3[key]?.attack[move];
  return q;
 }
 export function sampleBlenderTitan(e){
@@ -70,4 +72,33 @@ export function sampleBlenderSlime(t,end){
  const pos=sat(t/end)*64,i=Math.min(63,Math.floor(pos)),u=pos-i,v=[];
  for(let k=0;k<6;k++)v[k]=a[i*6+k]*(1-u)+a[(i+1)*6+k]*u;
  return {angles:v.slice(0,3),scale:v.slice(3)};
+}
+
+// Distances come from simulation, not fixed wall-clock animation playback.
+function gaitRow(key,move,phase){
+ const groups=BLENDER_MOTION_V3[key]?.groups,a=decoded(key,move,'gait');if(!groups||!a)return null;
+ const count=33, v=(((phase%1)+1)%1)*(count-1),j=Math.min(count-2,Math.floor(v)),u=v-j,stride=groups.length*9;
+ const q={};for(let k=0;k<groups.length;k++){
+  const p={};for(let h=0;h<9;h++){const x=j*stride+k*9+h;p[props[h]]=a[x]*(1-u)+a[x+stride]*u;}
+  q[groups[k]]=p;
+ }return q;
+}
+export function sampleBlenderLocomotion(key,e,time,legacyIdle){
+ const meta=BLENDER_MOTION_V3[key];if(!meta||key==='slime')return null;
+ const stopped=e.stun>0||e.darkBladePin||e.gravityHeld||e.doomHeld||e.dying;
+ const mv=stopped?0:sat(e.moving),id=Number(e.id)||0;
+ const idle=gaitRow(key,'idle',(Number(time)||0)*.73+id*.117);if(!idle)return null;
+ const rest=blend(legacyIdle,idle,1);
+ if(mv<.025)return rest;
+ const fast=e.aiState==='chase'||mv>.75, stride=Math.max(.3,(Number(e.scale)||1)*(fast?.60:.47));
+ const phase=Number.isFinite(e.visualTravel)?e.visualTravel/stride:(Number(e.phase)||0)/(2*Math.PI);
+ const side=Number(e.gaitSide)||0, forward=Number(e.gaitForward)||0;
+ const direct=gaitRow(key,fast?'run':'walk',forward<-.25?-phase:phase)??idle;
+ let lateral=gaitRow(key,'strafe',phase);if(lateral&&side<0)lateral=mirror(lateral);
+ const motion=lateral?blend(direct,lateral,sat(Math.abs(side))):direct;
+ return blend(rest,blend(legacyIdle,motion,1),sm(.025,.68,mv));
+}
+export function sampleBlenderSlimeIdle(e){
+ const q=gaitRow('slime','idle',(Number(e.slimeWait)||0)*.6+(Number(e.id)||0)*.117)?.body;
+ return q?{angles:[q.rx,q.ry,q.rz],scale:[q.sx,q.sy,q.sz]}:null;
 }

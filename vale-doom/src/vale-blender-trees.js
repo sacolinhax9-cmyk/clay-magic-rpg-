@@ -143,13 +143,11 @@ export async function loadBosqueTrees(renderer,url=new URL('../assets/vale/bosqu
    // Track CPU visibility only for diagnostics. Always submit every intact
    // tree; clip off-screen triangles on the GPU instead of suppressing trees
    // when the camera moves. All positions and LOD meshes already exist.
-   const inFrame=view(px,pz,padding+3,py+q.h*.48);
+   const inFrame=view(px,pz,padding+12,py+q.h*.48);
    if(view(px,pz,padding,py+q.h*.48))stats.inFrustum++;
-   const d=eye?Math.hypot(px-eye[0],py+q.h*.40-eye[1],pz-eye[2]):Math.hypot(px-x,pz-z);
-   candidates.push({q,v,pose,d,inFrame});
+   candidates.push({q,v,pose,inFrame});
   }
-  candidates.sort((a,b)=>a.d-b.d);
-  let close=0;
+  // Mesh choice depends only on whether it can be on screen, never distance.
   function bind(v,opts){
    if(v.texture&&renderer.gl){
     // Use the same original mipmapped atlas in all three LODs: no
@@ -157,15 +155,13 @@ export async function loadBosqueTrees(renderer,url=new URL('../assets/vale/bosqu
     renderer.gl.activeTexture(renderer.gl.TEXTURE0);renderer.gl.bindTexture(renderer.gl.TEXTURE_2D,v.texture);opts.textured=1;
    }
   }
-  for(const {q,v,pose,d,inFrame} of candidates){
-   const prior=q.level;
-   // Preserve the textured mid-detail crown much farther away. A large
-   // tree keeps detail until its projected angular size is truly small;
-   // hysteresis avoids sharp switching as the camera turns or walks.
-   const angularRadius=v.radius*q.h/Math.max(1,d);
-   let level=d<(prior===0?18:15)?0:(d<(prior<2?140:120)||angularRadius>(prior<2?.028:.036))?1:2;
-   if(!inFrame)level=2;
-   if(level===0&&++close>3)level=1;
+  for(const {q,v,pose,inFrame} of candidates){
+   // Every tree that may enter the screen uses the exact original 3D mesh
+   // and full texture atlas, whether 5 or 500 metres away. There is no near
+   // budget or distance threshold, so approaching cannot change its shape.
+   // Offscreen objects remain resident/submitted, using the cheap level
+   // only outside a generous padded view, where the camera cannot see them.
+   const level=inFrame?0:2;
    q.lodInitialized=true;q.level=level;q.lodFade=null;
    if(level===2)stats.far++;
    stats.drawn++;

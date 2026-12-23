@@ -1,7 +1,7 @@
 import {castPosePacket,energyCastVisual,withCastPose} from './conjuracao.mjs?v=vale-vivo2-fix1';
 import { mat, mul, clamp, smooth } from './math.js';
 import { blank, triCols } from './gl.js?v=vale-vivo2-fix1';
-import { loadNewHero } from './herois-rig.mjs?v=vale-vivo2-fix1';
+import { loadNewHero } from './herois-rig.mjs?v=vale-vivo3';
 
 const I=mat(), NEUTRAL_R=[0,0,0,1],ZERO=[0,0,0],ONE=[1,1,1];
 const A=(f)=>new URL('../assets/energia-'+f+'?v=grimorio168',import.meta.url);

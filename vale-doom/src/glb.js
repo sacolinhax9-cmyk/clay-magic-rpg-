@@ -1,4 +1,4 @@
-import {loadTripoEnemy} from './enemy-tripo-skin.mjs?v=vale-vivo2-fix1';
+import {loadTripoEnemy} from './enemy-tripo-skin.mjs?v=vale-vivo3';
 import {enemyV4Profiles} from './enemy-v4-profiles.mjs';
 import {sculptedRig} from './boss-clay.js?v=vale-vivo2-fix1';
 /**
@@ -281,18 +281,36 @@ export async function loadAllAssets(renderer, onStage, {streamBiomes=false,exter
   }
   // Stream real replacement meshes off the main frame, with one decoder/GPU upload
   // at a time. Keep the previous visual as a failure fallback, not a gameplay change.
-  const pending=new Map(), retry=new Map();
-  let queue=Promise.resolve();
+  const pending=new Map(), retry=new Map(), jobs=[];
+  let active=0;
+  assets.tripoStatus=Object.create(null);
+  const pump=()=>{
+    // Two fetches may overlap. CPU decode/GL upload still serialize on JS's
+    // single thread. Avoid the old queue blocking an entire new biome behind
+    // one slow network packet, while bounding memory and upload pressure.
+    while(active<2&&jobs.length){
+      const {key,cfg,resolve}=jobs.shift();active++;
+      assets.tripoStatus[key]='loading';
+      loadTripoEnemy(renderer,null,{...cfg,packKey:key}).then(rig=>{
+        assets[key]=rig;assets.tripoStatus[key]='ready';resolve(rig);
+      }).catch(error=>{
+        retry.set(key,Date.now()+15000);assets.tripoStatus[key]='fallback';
+        console.warn('Modelo novo indisponível:',key,error);resolve(null);
+      }).finally(()=>{active--;pending.delete(key);pump();});
+    }
+  };
   assets.ensureTripo=key=>{
     const cfg=enemyV4Profiles[key];
-    if(!cfg||assets[key]?.tripoSkin)return;
-    if(pending.has(key)||Date.now()<(retry.get(key)||0))return;
-    const work=queue.then(async()=>{
-      try{assets[key]=await loadTripoEnemy(renderer,null,{...cfg,packKey:key});}
-      catch(error){retry.set(key,Date.now()+30000);console.warn('Modelo novo indisponível:',key,error);}
-      finally{pending.delete(key);}
-    });
-    pending.set(key,work);queue=work.catch(()=>{});
+    if(!cfg)return Promise.resolve(null);
+    if(assets[key]?.tripoSkin){assets.tripoStatus[key]='ready';return Promise.resolve(assets[key]);}
+    if(pending.has(key))return pending.get(key);
+    if(Date.now()<(retry.get(key)||0))return Promise.resolve(null);
+    let resolve;const work=new Promise(r=>{resolve=r;});
+    pending.set(key,work);assets.tripoStatus[key]='queued';jobs.push({key,cfg,resolve});pump();
+    return work;
+  };
+  assets.prewarmTripo=keys=>{
+    for(const key of [...new Set(keys)].slice(0,3))assets.ensureTripo(key);
   };
   if(streamBiomes){
     // The Errante rig serves as the existing temporary silhouette until the

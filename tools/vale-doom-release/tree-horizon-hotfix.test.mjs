@@ -20,9 +20,10 @@ test('Entire forest remains present before/after movement even when viewed outsi
   world.overworld.draw(eye[0],eye[2],null,0,{vp,eye});
   const s=world.treeStats;
   assert.equal(s.records,286);assert.equal(s.drawn,286);assert.equal(submitted,572);
-  assert.ok(s.drawCalls<=72);assert.ok(s.triangles<=286*1200+3*8000);
+  assert.ok(s.drawCalls<=48);assert.ok((s.drawn-s.far)>=s.inFrustum);assert.equal((s.drawn-s.far)+s.far,286);
+  assert.ok(Math.abs(s.triangles-((s.drawn-s.far)*8000+s.far*340))<1000);
   allViews.push(s.inFrustum);
-  console.log('eye',eye,'CPU visible',s.inFrustum,'submitted',s.drawn,'triangles',s.triangles,'batches',batches);
+  console.log('eye',eye,'CPU visible',s.inFrustum,'full-detail',(s.drawn-s.far),'submitted',s.drawn,'triangles',s.triangles,'batches',batches);
  }
  assert.ok(allViews.some(x=>x===0));assert.ok(allViews.some(x=>x>260));
  assert.equal(world.treeStats.far,286);

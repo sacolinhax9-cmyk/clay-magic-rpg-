@@ -1,6 +1,6 @@
 import { TAU, mat, mix, smooth } from './math.js';
 import { blank, discRing, ellipsoid } from './gl.js?v=vale-vivo2-fix1';
-import { H } from './world.js?v=vale-vivo2-fix1';
+import { H } from './world.js?v=vale-vivo3';
 import { sfx } from './audio.js';
 
 const CAPACITY = 5;

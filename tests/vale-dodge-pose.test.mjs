@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {createRig,skinMesh} from '../vale-doom/src/cogumela.js';
 import {mat,mul} from '../vale-doom/src/math.js';
+import {dodgeStaffClearance,dodgeMeshFloor} from '../vale-doom/src/vale-dodge-contact.mjs';
 import {staffMatrix} from '../vale-doom/src/cajado-importado.mjs';
 import {sampleHeroEvade,heroEvading,EVADE_CLIP_INFO} from '../vale-doom/src/vale-dodge-pose.mjs';
 import {createValeDodge,EVADE} from '../vale-doom/src/vale-dodge.mjs';
@@ -35,15 +36,18 @@ for(const [hero,path,height] of [['mage','mago-4-0-jogavel.glb',1.72],['energia'
   const bounds=gltf.accessors[mesh.attributes.POSITION],scale=height/(bounds.max[1]-bounds.min[1]);const lim=bounds.min[1]+(bounds.max[1]-bounds.min[1])*(hero==='cogumela'?.11:.13);
   const positions=new Float32Array(p.length),normals=new Float32Array(p.length);
   let startH=null,minH=Infinity,maxStep=0,prior=null,finalH=0;
-  for(let f=0;f<=26;f++){
-   const palette=sampleHeroEvade(rig,hero,f/26);
+  let upsideDown=false;
+  for(let f=0;f<=104;f++){
+   const palette=sampleHeroEvade(rig,hero,f/104);
    assert.equal(palette.length,sk.joints.length);
+   if(palette[rig.bones.Hips][5]<-.3)upsideDown=true;
    assert.ok(palette.every(m=>m?.length===16&&[...m].every(Number.isFinite)));
-   const floor=skinMesh(p,n,j,w,palette,positions,normals,lim);
+   skinMesh(p,n,j,w,palette,positions,normals,Infinity);
+   const floor=dodgeMeshFloor(positions,scale);
    let lo=Infinity,hi=-Infinity;
    for(let i=0;i<positions.length;i+=3){assert.ok(Number.isFinite(positions[i+1]));lo=Math.min(lo,positions[i+1]);hi=Math.max(hi,positions[i+1]);}
    const h=(hi-lo)*scale;if(f===0)startH=h;minH=Math.min(minH,h);finalH=h;
-   assert.ok((floor-lo)*scale<.012,hero+' floor '+f);
+   assert.ok(Math.abs(floor-lo)*scale<.012,hero+' floor '+f);
    if(prior){for(let k=0;k<positions.length;k+=3)maxStep=Math.max(maxStep,Math.hypot(positions[k]-prior[k],positions[k+1]-prior[k+1],positions[k+2]-prior[k+2])*scale);}
    prior=positions.slice();
    const model=mat(0,-floor*scale,0,0,scale);
@@ -51,14 +55,18 @@ for(const [hero,path,height] of [['mage','mago-4-0-jogavel.glb',1.72],['energia'
    const lf=bone('LeftFoot'),rf=bone('RightFoot');
    assert.ok(Math.hypot(lf[12]-rf[12],lf[13]-rf[13],lf[14]-rf[14])>.04,'feet remain distinct');
    if(hero!=='energia'){
-    const m=staffMatrix(bone('LeftHand'),bone('LeftHandMiddle1'),hero);let min=Infinity;
+    const raw=staffMatrix(bone('LeftHand'),bone('LeftHandMiddle1'),hero),m=dodgeStaffClearance(raw,0);let min=Infinity;
+    const anchor=t=>[0,1,2].map(i=>t[12+i]-.0005*t[i]+.288*t[4+i]-.0006*t[8+i]);
+    assert.ok(Math.hypot(...anchor(raw).map((v,i)=>v-anchor(m)[i]))<1e-5,'staff grip preserved');
+    assert.ok(Math.abs(Math.hypot(m[4],m[5],m[6])-Math.hypot(raw[4],raw[5],raw[6]))<1e-5,'staff scale preserved');
     for(let i=0;i<wpos.length;i+=3)min=Math.min(min,m[1]*wpos[i]+m[5]*wpos[i+1]+m[9]*wpos[i+2]+m[13]);
-    assert.ok(min>.30,hero+' attached staff ground clearance '+f);
+    assert.ok(min>=-.001,hero+' staff intersects floor '+f+': '+min);
    }
   }
   assert.ok(minH<startH*.86,hero+' crouch is visibly different from running');
   assert.ok(Math.abs(finalH-startH)<.05,hero+' recovers upright');
-  assert.ok(maxStep<.28,'bounded authored vertex travel');
+  assert.ok(upsideDown,hero+' full body turns upside down');
+  assert.ok(maxStep<.24,'120+ fps sampled motion has bounded step');
  });
 }
 test('authored progress stays aligned with physical .44s dodge and .34s protected window',()=>{

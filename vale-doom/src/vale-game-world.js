@@ -1,4 +1,4 @@
-import {loadBosqueTrees} from './vale-blender-trees.js?v=vale-vivo2-fix1';
+import {loadBosqueTrees} from './vale-blender-trees.js?v=vale-vivo3';
 import {makeBosqueTreePositions,grassSolidFootprints,isBosqueTreePlacement,isLegacyTree,addTrunkFootprint,newTreeGrassBlocker} from './vale-bosque-positions.mjs?v=vale-vivo1';
 import {loadBosqueGrass,planBosque,loadBosquePlan,isBosqueGrass,gapTuft} from './vale-bosque-capim.mjs?v=vale-vivo2';
 import {excavationDelta,excavationSites} from './abismo-ground.mjs';
@@ -17,7 +17,7 @@ import {valeDressing} from './vale-dressing.js?v=vale-vivo2-fix1';
 import {makeValeForest} from './vale-forest.js?v=vale-vivo2-fix1';
 import {valeScenicSites} from './vale-scenography.js?v=vale-vivo2-fix1';
 import { placeValeProps } from './vale-placement.js?v=pizza02';
-import { loadImageTexture } from './glb.js?v=vale-vivo2-fix1';
+import { loadImageTexture } from './glb.js?v=vale-vivo3';
 
 // Direct sample of the laboratory map, at its original 500 × 500 size and
 // 90-unit vertical scale. No legacy height, meadow, paths or biome palette.

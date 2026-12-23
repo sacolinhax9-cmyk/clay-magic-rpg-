@@ -1,12 +1,12 @@
 import {enemyAssetUrl} from './enemy-assets-v4.mjs';
 // Titã Primordial: the user-supplied original surface, attached to the existing Golem joints.
-import {parseGLB,loadImageTexture} from './glb.js?v=vale-vivo2-fix1';
+import {parseGLB,loadImageTexture} from './glb.js?v=vale-vivo3';
 import {clamp,matTRS,mix,mul,smooth} from './math.js';
-import {H} from './world.js?v=vale-vivo2-fix1';
+import {H} from './world.js?v=vale-vivo3';
 import {splitTitanSurface} from './titan-seams.js?v=032';
 import {TITAN_HEIGHT,titanFingerRig,titanFingerWeights,titanGrip,titanSkillPose} from './titan-fingers.js?v=036';
-import {titanSecondaryPose} from './titan-secondary-motion.mjs?v=vale-vivo2';
-import {computeEnemyPoses} from './enemy_anim.js?v=vale-vivo2-fix1';
+import {titanSecondaryPose} from './titan-secondary-motion.mjs?v=vale-vivo3';
+import {computeEnemyPoses} from './enemy_anim.js?v=vale-vivo3';
 
 // Bind coordinates are measured on the Titã, not on the interchangeable Golem pieces.
 export const titanRig = [

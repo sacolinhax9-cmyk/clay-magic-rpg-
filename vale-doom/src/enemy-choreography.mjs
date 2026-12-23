@@ -1,4 +1,4 @@
-import {sampleBlenderCombat} from './blender-combat-runtime.mjs?v=vale-vivo2';
+import {sampleBlenderCombat,sampleBlenderLocomotion} from './blender-combat-runtime.mjs?v=vale-vivo3';
 /**
  * Visual-only, deterministic Clay Magic enemy choreography.
  * Combat clock comes from gameplay; no renderer-side mutation, damage, range,
@@ -111,6 +111,15 @@ export function combatClock(e){
  if(e.dying||e.stun>0||e.gravityHeld||e.doomHeld||e.darkBladePin||e.allyTime>0)return {phase:'idle',p:0,move:'',combo:0};
  const combo=Math.max(0,Math.min(3,Number(e.comboStep)||0));
  if(e.combatPhase==='idle')return {phase:'idle',p:0,move:'',combo};
+ // Small-caster release is an instantaneous AI event, but must occupy a
+ // readable visual pose. Repartition existing recovery, never delay damage.
+ if(e.combatPhase==='recovery'&&e.combatMove==='cast'&&e.recoveryDuration>0&&e.familyRecovery>=0){
+  const duration=e.recoveryDuration,elapsed=duration-e.familyRecovery,hold=Math.min(.16,duration*.26);
+  return {phase:elapsed<hold?'active':'recovery',p:elapsed<hold?sat(elapsed/hold):sat((elapsed-hold)/(duration-hold)),move:'cast',combo};
+ }
+ if(e.combatPhase==='recovery'&&e.combatMove==='training-dodge'&&Number.isFinite(e.attackCD)){
+  const elapsed=Math.max(0,1.36-e.attackCD);return elapsed>=.72?{phase:'idle',p:0,move:'',combo}:{phase:elapsed<.14?'active':'recovery',p:elapsed<.14?sat(elapsed/.14):sat((elapsed-.14)/.58),move:'training-dodge',combo};
+ }
  if(['windup','active','recovery'].includes(e.combatPhase))return {phase:e.combatPhase,p:sat(e.combatProgress),move:String(e.combatMove||''),combo};
  if(e.familyCast){const c=e.familyCast,first=c.marks?.[0]?.at??c.family?.wind??.7,end=c.marks?.at(-1)?.at??first;
   return {phase:c.t<first?'windup':c.t<=end?'active':'recovery',p:c.t<first?sat(c.t/first):c.t<=end?sat((c.t-first)/Math.max(.12,end-first)):sat((c.t-end)/Math.max(.1,c.end-end)),move:'family:'+String(c.family?.id||''),combo};}
@@ -242,8 +251,9 @@ export function choreographEnemy(e,time){
   q.shin_L=L(Math.max(0,-q.leg_L.rx)*.24);q.shin_R=L(Math.max(0,-q.leg_R.rx)*.24);
  };
  if(!profile.gait.quadruped)limbFollowers(idle);
- const authored=sampleBlenderCombat(key,clock,e,idle);
- let q=authored??(clock.phase==='idle'?idle:sampledAttack(idle,attackKeys(profile,key,clock,e,time),clock,e,profile));
+ const authoredGait=sampleBlenderLocomotion(key,e,time,idle),idleFinal=authoredGait??idle;
+ const authored=sampleBlenderCombat(key,clock,e,idleFinal);
+ let q=authored??(clock.phase==='idle'?idleFinal:sampledAttack(idleFinal,attackKeys(profile,key,clock,e,time),clock,e,profile));
  if(key==='ourico'&&clock.phase==='active'&&clock.move==='lunge'){
   // One complete visually rolling body rotation during the committed charge,
   // not frame-dependent absolute time. Head and paws cannot detach.
@@ -255,7 +265,7 @@ export function choreographEnemy(e,time){
   q.extra.ry+=((Number(time)||0)*.65)%(TAU);
   q.extra.rx+=.05*Math.sin((Number(time)||0)*1.4);
  }
- if(!profile.gait.hands&&!profile.gait.float&&!profile.gait.quadruped){
+ if(!authored?.fromV3&&!profile.gait.hands&&!profile.gait.float&&!profile.gait.quadruped){
   const armLimit={errante:.64,colosso:.82,golem:.92,fornalha:.84,fundido:.73,magoRachado:.79,magoTreino:.92,xama:1.04,escriba:.92,porcelana:1.02}[key]??1.18;
   for(const k of ['arm_L','arm_R'])q[k].rx=Math.max(-armLimit,Math.min(armLimit,q[k].rx));
  }
@@ -263,13 +273,13 @@ export function choreographEnemy(e,time){
  if(profile.gait.wing)q.explicitWings=true;
  const hurt=e.hitFlash>0?s(0,.15,e.hitFlash):0;
  if(hurt&&!e.gravityHeld&&!e.darkBladePin){q.torso.rx-=.09*hurt;q.head.rx-=.12*hurt;q.arm_L.rx+=.10*hurt;q.arm_R.rx+=.10*hurt;}
- if(!profile.gait.quadruped&&!authored){
+ if(!profile.gait.quadruped&&!authored&&!authoredGait){
   // Elbow/knee follow exact native named joint weights when present. Other
   // nonhuman skeleton groups ignore these controls, retaining their anatomy.
   const handBend=(arm)=>L(-Math.max(0,-arm.rx)*(key==='errante'||key==='fundido'?.16:.26),arm.ry*.08,arm.rz*.07);
   q.forearm_L=handBend(q.arm_L);q.forearm_R=handBend(q.arm_R);
   q.shin_L=L(Math.max(0,-q.leg_L.rx)*.24);q.shin_R=L(Math.max(0,-q.leg_R.rx)*.24);
  }
- q.hierarchical=true;q.motionKey=key;
+ q.fromBlenderGait=!!authoredGait&&clock.phase==='idle';q.hierarchical=true;q.motionKey=key;
  return q;
 }

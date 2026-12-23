@@ -1,8 +1,8 @@
 import {enemyAssetBuffer} from './enemy-assets-v4.mjs';
 // Add beside slime-enemy.mjs and enemy-tripo-skin.mjs. This skin does not drive
 // motion; the native Pulo_Elastico tracks and slime state machine still do.
-import {decodeTripoGLB,loadEnemyTexture} from './enemy-tripo-skin.mjs?v=vale-vivo2-fix1';
-import {loadImageTexture} from './glb.js?v=vale-vivo2-fix1';
+import {decodeTripoGLB,loadEnemyTexture} from './enemy-tripo-skin.mjs?v=vale-vivo3';
+import {loadImageTexture} from './glb.js?v=vale-vivo3';
 const transform=(m,x,y,z,w=1)=>[m[0]*x+m[4]*y+m[8]*z+w*m[12],m[1]*x+m[5]*y+m[9]*z+w*m[13],m[2]*x+m[6]*y+m[10]*z+w*m[14]];
 export const SLIME_TARGET_H=1.317;
 export function prepareSlimeVisual(buf,{yawDegrees=0}={}){

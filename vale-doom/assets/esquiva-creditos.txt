@@ -1,0 +1,8 @@
+Clay Magic – universal dodge / roll animation (2026-12-23)
+Original motion: Quaternius, Universal Animation Library, CC0 1.0.
+https://quaternius.com/packs/universalanimationlibrary.html
+Source distribution: KinemIQ, Free Game Animations, v1.0, CC0, GLB/Dodge_roll.glb.
+https://github.com/Kinemiq/free-game-animations/releases/tag/v1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+Modification: retargeted to existing Clay Magic Mixamo humanoids in Blender 4.3.2 (22 named joint tracks, 27 samples), shortened to existing 0.44s invulnerable dodge controller, interpolated and blended to original start/end posture. Existing hero meshes/textures, staff source, locomotion, spells and collision travel preserved.
+050adfb075510242762cba02b4305df8fe052b0b425997e238fb1b8c47095b76  dodge-refine/Dodge_roll.glb

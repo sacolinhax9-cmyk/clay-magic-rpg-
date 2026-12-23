@@ -1,14 +1,14 @@
-import {SLIME_HP,SLIME_DAMAGE,SLIME_COIN,slimeSpawns,slimeInsideForest,advanceSlime,cancelSlimeHop,SLIME_HOP,SLIME_LAUNCH,SLIME_LAND} from './slime-enemy.mjs?v=vale-vivo2-fix1';
+import {SLIME_HP,SLIME_DAMAGE,SLIME_COIN,slimeSpawns,slimeInsideForest,advanceSlime,cancelSlimeHop,SLIME_HOP,SLIME_LAUNCH,SLIME_LAND} from './slime-enemy.mjs?v=vale-vivo3';
 import {valeEncounterLimit,valeEncounterSpawn} from './vale-encounters.js?v=vale10';
 import {valeHome} from './vale-layout.js?v=pizza02';
 import { updateFamilyCast, tryFamilyCast } from './family-attacks.js?v=vale-vivo2-fix1';
 import { cue,idleCue,canDamage,startMobCadence,finishMobCadence,resetCombatCadence,nearbyThreat,lungeSpec,castSpec } from './combat-cadence.mjs?v=vale-vivo2';
 import { beginBossCombat,advanceBossCombat,clearBossCombat } from './boss-cadence.mjs?v=vale-vivo2';
 import { TAU, mix } from './math.js';
-import { H, PORTAL_POS, WORLD_LIMIT } from './world.js?v=vale-vivo2-fix1';
+import { H, PORTAL_POS, WORLD_LIMIT } from './world.js?v=vale-vivo3';
 import { REGIONS, getOuterBiomes } from './overworld.js?v=vale-vivo2-fix1';
 import { sfx } from './audio.js';
-import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=vale-vivo2-fix1';
+import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=vale-vivo3';
 
 const PROJ_POOL_SIZE = 64;
 const DROP_POOL_SIZE = 42;
@@ -644,6 +644,7 @@ export function createEnemySystem(world, progression, callbacks) {
             e.hp = e.maxHp;
             e.x = e.homeX;
             e.z = e.homeZ;
+            e.visualTravel=0;e.gaitPrevX=e.x;e.gaitPrevZ=e.z;
             e.gravityHeld=false;e.doomHeld=false;e.gravityLift=0;
             e.stun = 0;
             e.cracks = 0;
@@ -657,6 +658,20 @@ export function createEnemySystem(world, progression, callbacks) {
         continue;
       }
 
+      // Measure actual previous simulation step, not a fixed render clock.
+      // This drives the authored in-place stride and handles blocked/strafe/
+      // retreat without inventing movement or changing combat collision.
+      if(Number.isFinite(e.gaitPrevX)&&Number.isFinite(e.gaitPrevZ)){
+        const dx=e.x-e.gaitPrevX,dz=e.z-e.gaitPrevZ,d=Math.hypot(dx,dz);
+        if(d<2.4 && !e.gravityHeld && !e.doomHeld && !e.darkBladePin){
+          e.visualTravel=(e.visualTravel||0)+d;
+          if(d>.001){
+            const f=dx*Math.sin(e.rot||0)+dz*Math.cos(e.rot||0),l=dx*Math.cos(e.rot||0)-dz*Math.sin(e.rot||0);
+            e.gaitForward=f/d;e.gaitSide=l/d;
+          }
+        }
+      }
+      e.gaitPrevX=e.x;e.gaitPrevZ=e.z;
       e.hitFlash = Math.max(0, e.hitFlash - dt);
       e.stun = Math.max(0, e.stun - dt);
       e.attackCD = Math.max(0, e.attackCD - dt);

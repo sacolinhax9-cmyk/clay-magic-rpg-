@@ -1,6 +1,6 @@
-import { NEXUS_SKILLS } from './nexus.js?v=vale-vivo2-fix1';
-import { COGUMELA_SKILLS } from './enxerto.js?v=vale-vivo2-fix1';
-import { getCustomSkillForSlot, getHeroEquippedSkills } from './dark-blades.js?v=vale-vivo2-fix1';
+import { NEXUS_SKILLS } from './nexus.js?v=vale-vivo3';
+import { COGUMELA_SKILLS } from './enxerto.js?v=vale-vivo3';
+import { getCustomSkillForSlot, getHeroEquippedSkills } from './dark-blades.js?v=vale-vivo3';
 
 import {ENERGY_SKILLS} from './energia-kit.js?v=vale-vivo2-fix1';
 export const KEY_MAP = { melee: 'J', spell: 'Q', dash: 'E', exile: 'R', ultimate: 'F' };

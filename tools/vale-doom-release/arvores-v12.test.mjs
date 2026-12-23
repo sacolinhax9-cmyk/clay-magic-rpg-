@@ -5,6 +5,8 @@ import {gunzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 import {parseBosqueTrees,parseBosqueTextureArchive,BOSQUE_TREE_NAMES,loadBosqueTrees} from '../../vale-doom/src/vale-blender-trees.js';
 import {makeBosqueTreePositions,isLegacyTree,addTrunkFootprint,newTreeGrassBlocker} from '../../vale-doom/src/vale-bosque-positions.mjs';
+import {perspective,look,mul} from '../../vale-doom/src/math.js';
+import {cameraSphereVisibility} from '../../vale-doom/src/vale-game-world.js';
 import {makeValeForest} from '../../vale-doom/src/vale-forest.js';
 import {placeValeProps} from '../../vale-doom/src/vale-placement.js';
 import {valeGrade,valeReserved,valeSetpieceReserved,valeIsForest} from '../../vale-doom/src/vale-layout.js';
@@ -12,8 +14,8 @@ const base=new URL('../../vale-doom/assets/vale/',import.meta.url);
 const packed=readFileSync(new URL('bosque-trees-v12-tripo.bin.gz',base));
 const raw=gunzipSync(packed),ab=raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength);
 const manifest=JSON.parse(readFileSync(new URL('terrain.json',base)));
-let gpuMeshes=0,draws=0;
-const renderer={mesh(data,indices){gpuMeshes++;return {data,indices};},draw(){draws++;}};
+let gpuMeshes=0,draws=0,drawnMeshes=[];
+const renderer={mesh(data,indices){gpuMeshes++;return {data,indices};},draw(mesh){draws++;drawnMeshes.push(mesh);}};
 const mockFetch=async()=>new Response(packed,{status:200});
 const current=await(async()=>{const oldFetch=globalThis.fetch;globalThis.fetch=mockFetch;try{return await loadBosqueTrees(renderer,new URL('bosque-trees-v12-tripo.bin.gz',base));}finally{globalThis.fetch=oldFetch;}})();
 const forest=makeValeForest(valeGrade,{skipLegacyGrass:true,collectTrees:true});
@@ -90,5 +92,16 @@ test('All replacement models stay cuttable and preserve correctly sized trunk co
   }
  }
  console.log('worst sampled triangles all/full field',worst,'camera-view',visibleWorst);
- assert.ok(worst<420000&&visibleWorst<420000);
+ assert.ok(worst===placed.reduce((n,q)=>n+current.variants[q.variant].detail[0].reduce((a,b)=>a+b.indices.length/3,0),0)&&visibleWorst<=worst);
+});
+
+test('A tree uses the exact same textured full mesh at 20m and 200m',()=>{
+ const q=placed[42],v=current.variants[q.variant],center=[q.x,q.y+q.h*.5,q.z];
+ for(const distance of [20,200]){
+  const eye=[center[0],center[1],center[2]-distance],vp=mul(perspective(Math.PI/3,1.5,.15,820),look(eye,center));
+  drawnMeshes=[];
+  current.draw([q],eye[0],eye[2],cameraSphereVisibility(vp),null,eye);
+  assert.equal(current.stats.drawn-current.stats.far,1);assert.equal(current.stats.far,0);
+  assert.equal(q.level,0);assert.deepEqual(drawnMeshes,v.detail[0].map(part=>part.mesh));
+ }
 });
