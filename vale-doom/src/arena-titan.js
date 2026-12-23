@@ -1,10 +1,11 @@
+import {enemyAssetUrl} from './enemy-assets-v4.mjs';
 // Titã Primordial: the user-supplied original surface, attached to the existing Golem joints.
 import {parseGLB,loadImageTexture} from './glb.js';
 import {clamp,matTRS,mix,mul,smooth} from './math.js';
 import {H} from './world.js?v=abismo116';
 import {splitTitanSurface} from './titan-seams.js?v=032';
 import {TITAN_HEIGHT,titanFingerRig,titanFingerWeights,titanGrip,titanSkillPose} from './titan-fingers.js?v=036';
-import {computeEnemyPoses} from './enemy_anim.js?v=abismo116';
+import {computeEnemyPoses} from './enemy_anim.js?v=enemies4';
 
 // Bind coordinates are measured on the Titã, not on the interchangeable Golem pieces.
 export const titanRig = [
@@ -34,7 +35,30 @@ export function titanWeights(x,y,z=0,group=0,withFingers=false){
  return {joints:[0,4,5,1],weights:[1-leg-head,leg*(1-lateral),leg*lateral,head]};
 }
 
-export async function loadArenaTitan(renderer) {
+// Verified Tripo surface: original attack clock and GPU shader retained.
+// The runtime pivots are measured on the new bind skeleton, not the old sculpt.
+const tripoTitanRig = [["torso",-1,[0.0019531247307896054,0.5527346156491557,0.013671873115527238]],["head",0,[-0.0019531348897704856,0.9082030054151494,-0.03320313880494544]],["arm_L",0,[-0.14648432531277522,0.7832033030195382,-0.03710940022364235]],["arm_R",0,[0.14257800611503216,0.7832034938113154,-0.03710938554153049]],["leg_L",-1,[-0.07617187219189296,0.5410158685384108,0.013671863892361845]],["leg_R",-1,[0.08007808397127894,0.5410158659904261,0.013671868548974328]],["forearm_L",2,[-0.22070306579492935,0.6269535301277731,-0.041015705944741535]],["forearm_R",3,[0.21289039514892114,0.6269535984441436,-0.041015690366154274]],["L_little",6,[-0.3000394312649068,0.4340844064601425,-0.008852618587735268],-0.48],["L_little_tip",8,[-0.2888918928943284,0.4015705443621904,-0.006994690639733501],-0.27],["L_middle",6,[-0.3288374691372292,0.4257235890940836,0.04502745014869854],-0.54],["L_middle_tip",10,[-0.3353402281557597,0.3894940829187812,0.04874333095489504],-0.28],["L_index",6,[-0.31025794153439545,0.4433740702949164,0.07661235722981825],-0.54],["L_index_tip",12,[-0.30932900753527715,0.40714428987210766,0.09054690388845056],-0.25],["L_thumb",6,[-0.27031246816829746,0.48982237825786223,0.041311582897422545],0.39],["L_thumb_tip",14,[-0.25730693508537084,0.47124307604174126,0.06546476398566778],0.25],["R_little",7,[0.30100361020334176,0.42839134417436764,-0.008363420882900206],-0.48],["R_little_tip",16,[0.28713527697181424,0.39973020412096705,-0.006514302387956316],-0.27],["R_middle",7,[0.3296647574479421,0.4219194615435973,0.04433632346257595],-0.54],["R_middle_tip",18,[0.33613662857877896,0.3867861753815829,0.0480345528704661],-0.28],["R_index",7,[0.3102492696580612,0.440410618486428,0.07762041566229139],-0.54],["R_index_tip",20,[0.3093246177223686,0.4052773891691022,0.0896396578848171],-0.25],["R_thumb",7,[0.2732668915600113,0.4894122086178903,0.044336332526470144],0.39],["R_thumb_tip",22,[0.2584739726713901,0.46814736956809255,0.0692994651511083],0.25]];
+const tripoTitanHands = [[-0.30809046458566564,0.45947608520572664,0.0447177960493512],[0.3099409938784882,0.4589017693869923,0.04433633801881609]];
+let activeTitanRig=titanRig;
+let activeTitanHands=[[-.387,.425,.185],[.387,.425,.185]];
+export async function loadArenaTitan(renderer){
+ try{
+  const [meshURL,texURL]=await Promise.all([enemyAssetUrl('titan_mesh'),enemyAssetUrl('titan_tex','image/jpeg')]);
+  let asset,texture;try{[asset,texture]=await Promise.all([parseGLB(meshURL),loadImageTexture(renderer.gl,texURL)]);}finally{URL.revokeObjectURL(meshURL);URL.revokeObjectURL(texURL);}
+  const prim=asset.gltf.meshes[0].primitives[0], read=k=>asset.readAccessor(prim.attributes[k]).data;
+  const p=read('POSITION'),n=read('NORMAL'),uv=read('TEXCOORD_0'),c=read('_TITAN_PACKED'),idx=asset.readAccessor(prim.indices).data;
+  if(p.length!==33183||n.length!==p.length||c.length!==p.length||uv.length/2!==p.length/3||idx.length!==52950)throw Error('Superfície Tripo do Titã incompleta.');
+  const mesh=renderer.mesh({p,n,uv,c},idx);
+  activeTitanRig=tripoTitanRig;activeTitanHands=tripoTitanHands;
+  return {mesh,texture,rig:activeTitanRig,matrices:new Float32Array(24*16),source:'tripo-v4'};
+ }catch(err){
+  console.warn('Titã Tripo indisponível; mantendo o Titã original.',err);
+  activeTitanRig=titanRig;activeTitanHands=[[-.387,.425,.185],[.387,.425,.185]];
+  return loadLegacyArenaTitan(renderer);
+ }
+}
+
+async function loadLegacyArenaTitan(renderer) {
  const [asset,texture,groups]=await Promise.all([
    parseGLB('./assets/titan_arena.glb'),
    loadImageTexture(renderer.gl,'./assets/titan_arena.jpg'),
@@ -75,6 +99,35 @@ function titanSlamContact(e){
  return smooth(0,.32,e.farmSlamImpact||0);
 }
 
+// A small post-rotation of the complete arm kinematic chain keeps the new
+// sculpt's smaller palms on opposite sides of the held boulder. It changes
+// neither the throw clock nor the shoulder/elbow pivots; no translated seam.
+function keepTripoBoulderGrip(joints,rig,e){
+ const f=e.titanMove?.t/Math.max(.01,e.titanMove?.windup);
+ if(!Number.isFinite(f))return;
+ const blend=smooth(.27,.36,f)*(1-smooth(1.015,1.16,f));
+ if(blend<.001||joints.length<8)return;
+ const apply=(mat,p)=>[mat[0]*p[0]+mat[4]*p[1]+mat[8]*p[2]+mat[12],mat[1]*p[0]+mat[5]*p[1]+mat[9]*p[2]+mat[13],mat[2]*p[0]+mat[6]*p[1]+mat[10]*p[2]+mat[14]];
+ const palms=tripoTitanHands.map((p,i)=>apply(joints[6+i],p));
+ const center=(palms[0][0]+palms[1][0])*.5;
+ const half=Math.max(.11,.62/Math.max(1,e.scale||1));
+ for(let side=0;side<2;side++){
+  const shoulder=apply(joints[0],rig[2+side][2]), hand=palms[side];
+  const target=mix(hand[0],center+(side?half:-half),blend);
+  const a=hand.map((v,k)=>v-shoulder[k]), b=[target-shoulder[0],a[1],a[2]];
+  const na=Math.hypot(...a),nb=Math.hypot(...b);if(na<.00001||nb<.00001)continue;
+  const x=a.map(v=>v/na), y=b.map(v=>v/nb);
+  const axis=[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
+  const l=Math.hypot(...axis);if(l<.00001)continue;
+  const [u,v,w]=axis.map(k=>k/l), angle=Math.min(.70,Math.atan2(l,x.reduce((z,k,i)=>z+k*y[i],0))), c=Math.cos(angle), t=1-c, aS=Math.sin(angle);
+  const Q=new Float32Array([c+u*u*t,v*u*t+w*aS,w*u*t-v*aS,0,u*v*t-w*aS,c+v*v*t,w*v*t+u*aS,0,u*w*t+v*aS,v*w*t-u*aS,c+w*w*t,0,0,0,0,1]);
+  Q[12]=shoulder[0]-Q[0]*shoulder[0]-Q[4]*shoulder[1]-Q[8]*shoulder[2];
+  Q[13]=shoulder[1]-Q[1]*shoulder[0]-Q[5]*shoulder[1]-Q[9]*shoulder[2];
+  Q[14]=shoulder[2]-Q[2]*shoulder[0]-Q[6]*shoulder[1]-Q[10]*shoulder[2];
+  for(let i=0;i<joints.length;i++)if(i===2+side||i===6+side||(i>=8+side*8&&i<16+side*8))joints[i]=mul(Q,joints[i]);
+ }
+}
+
 export function titanMatrices(titan,poses,e={}){
  const impact=e.dying?0:titanSlamContact(e);
  const jointMatrices=[];
@@ -82,8 +135,9 @@ export function titanMatrices(titan,poses,e={}){
  const articulated=!!e.titanMove;
  const boulder=e.titanMove?.kind==='titan-boulder';
  poses=titanSkillPose(poses,e);
- for(let i=0;i<Math.min(titanRig.length,titan.matrices.length/16);i++){
-  const [name,parent,pivot,flex]=titanRig[i];
+ const rig=titan.rig||activeTitanRig;
+ for(let i=0;i<Math.min(rig.length,titan.matrices.length/16);i++){
+  const [name,parent,pivot,flex]=rig[i];
   let q=poses[name];
   if(i===0&&impact){
    q={...q,dy:mix(q?.dy??0,-.27-(e.hopY||0)/(e.scale||1),impact),
@@ -102,12 +156,16 @@ export function titanMatrices(titan,poses,e={}){
   jointMatrices.push(m);
   titan.matrices.set(m,i*16);
  }
+ if(boulder&&rig===tripoTitanRig){
+  keepTripoBoulderGrip(jointMatrices,rig,e);
+  jointMatrices.forEach((m,i)=>titan.matrices.set(m,i*16));
+ }
  return titan.matrices;
 }
 // Shared by the renderer and the projectile origin. Sockets sit between
 // knuckles and opposed thumbs; the grip midpoint is independent of renderer
 // frame order and of finger flex. Articulated bones stay on the live rig.
-const gripHands=[[-.387,.425,.185],[.387,.425,.185]];
+
 function gripPoint(matrix,i,[x,y,z]){
  const k=i*16;
  return {
@@ -121,7 +179,7 @@ export function titanBoulderGrip(e,time=0){
  // Only torso, shoulders and forearms are needed for these attachment points.
  const joints=titanMatrices({matrices:new Float32Array(8*16)},poses,e);
  const root=matTRS(e.x,H(e.x,e.z)+(e.hopY||0),e.z,0,e.rot,0,e.scale,e.scale*TITAN_HEIGHT,e.scale);
- const [left,right]=gripHands.map((p,i)=>{
+ const [left,right]=activeTitanHands.map((p,i)=>{
   const at=gripPoint(joints,i+6,p);
   return gripPoint(root,0,[at.x,at.y,at.z]);
  });
@@ -146,5 +204,5 @@ export function drawArenaTitan(renderer,titan,e,time){
    glow+=(e.attackBlend||0)*(.36+Math.sin(time*22)*.14);
    if(e.hitFlash>0){tint=[1,.92,.8];tintAmt=.52;glow+=.48;}
  }
- renderer.draw(titan.mesh,root,{textured:1,tint,tintAmt,crack,glow,titanSkin:titanMatrices(titan,poses,e)});
+ renderer.draw(titan.mesh,root,{textured:1,heroToon:titan.source==='tripo-v4',tint,tintAmt,crack,glow,titanSkin:titanMatrices(titan,poses,e)});
 }

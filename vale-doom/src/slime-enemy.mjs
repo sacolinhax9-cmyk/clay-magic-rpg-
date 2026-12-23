@@ -1,3 +1,4 @@
+import {loadSlimeVisual,drawSlimeVisual} from './slime-tripo-visual.mjs';
 import {parseGLB} from './glb.js?v=vale171';
 import {mat,mul} from './math.js';
 import {valeIsForest,valeReserved,valeSetpieceReserved,valeGrade} from './vale-layout.js?v=pizza02';
@@ -110,13 +111,17 @@ export async function loadSlime(renderer,url='./assets/slime-cartoon-pulo.glb?v=
  if(!animation)throw Error('Animação Pulo_Elastico ausente');
  const tracks={};
  for(const ch of animation.channels){const s=animation.samplers[ch.sampler],v=readAccessor(s.output);tracks[ch.target.path]={times:readAccessor(s.input).data,data:v.data,num:v.num,rotation:ch.target.path==='rotation'}}
- return {body:mergeGroup(renderer,groups.body),outline:mergeGroup(renderer,groups.outline),face:mergeGroup(renderer,groups.face),tracks};
+ const rig={body:mergeGroup(renderer,groups.body),outline:mergeGroup(renderer,groups.outline),face:mergeGroup(renderer,groups.face),tracks};
+ // Request when the first Slime is seen, without delaying the initial screen.
+ let pending=false;rig.ensureVisual=()=>{if(!pending&&!rig.tripoVisual){pending=true;loadSlimeVisual(renderer,null,{yawDegrees:-90,packKey:'slime'}).then(visual=>{rig.tripoVisual=visual;}).catch(err=>{console.warn('Visual Tripo do Slime:',err);setTimeout(()=>{pending=false;},30000);});}};
+ return rig;
 }
 export function sampleSlimePose(rig,t){
  const time=Math.max(0,Math.min(SLIME_HOP,t||0));
  return {t:trackAt(rig.tracks.translation,time)??[0,0,0],q:trackAt(rig.tracks.rotation,time)??[0,0,0,1],s:trackAt(rig.tracks.scale,time)??[1,1,1]};
 }
 export function drawSlime(renderer,rig,e,groundY){
+ rig.ensureVisual?.();
  let pose=sampleSlimePose(rig,e.slimeT);
  let opacity=1;
  if(e.dying){
@@ -131,6 +136,7 @@ export function drawSlime(renderer,rig,e,groundY){
  gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
  gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
  try{
+  if(rig.tripoVisual){drawSlimeVisual(renderer,rig.tripoVisual,matrix,e,opacity);return;}
   renderer.draw(rig.body,matrix,{jelly:1,alpha:.86*opacity,glow:e.hitFlash>0?.22:0});
   renderer.draw(rig.outline,matrix,{alpha:opacity,glow:0,tint:[.025,.07,.045],tintAmt:.7});
   renderer.draw(rig.face,matrix,{alpha:opacity,glow:0});

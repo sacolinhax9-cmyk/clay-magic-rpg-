@@ -1,3 +1,5 @@
+import {loadTripoEnemy} from './enemy-tripo-skin.mjs';
+import {enemyV4Profiles} from './enemy-v4-profiles.mjs';
 import {sculptedRig} from './boss-clay.js';
 /**
  * Lightweight binary glTF 2.0 (.glb) & RGB565 texture loader for WebGL1.
@@ -259,16 +261,31 @@ export async function loadAllAssets(renderer, onStage, {streamBiomes=false,exter
   for (const [key, rig] of biomeEntries) {
     if (rig) assets[key] = rig;
   }
+  // Stream real replacement meshes off the main frame, with one decoder/GPU upload
+  // at a time. Keep the previous visual as a failure fallback, not a gameplay change.
+  const pending=new Map(), retry=new Map();
+  let queue=Promise.resolve();
+  assets.ensureTripo=key=>{
+    const cfg=enemyV4Profiles[key];
+    if(!cfg||assets[key]?.tripoSkin)return;
+    if(pending.has(key)||Date.now()<(retry.get(key)||0))return;
+    const work=queue.then(async()=>{
+      try{assets[key]=await loadTripoEnemy(renderer,null,{...cfg,packKey:key});}
+      catch(error){retry.set(key,Date.now()+30000);console.warn('Modelo novo indisponível:',key,error);}
+      finally{pending.delete(key);}
+    });
+    pending.set(key,work);queue=work.catch(()=>{});
+  };
   if(streamBiomes){
     // The Errante rig serves as the existing temporary silhouette until the
     // selected rig finishes streaming. A missing cosmetic never blocks input.
     assets.streamSecondary=()=>Promise.all(secondary.map(async ([key,file])=>{
-      try{assets[key]=await loadSecondary(file);}
+      try{const old=await loadSecondary(file);if(!assets[key]?.tripoSkin)assets[key]=old;}
       catch(error){console.warn('Modelo secundário indisponível:',key,error);}
     }));
     assets.streamBiomes=async()=>{
       await Promise.all(remainingBiomes.map(async key=>{
-        try{assets[key]=await loadArticulatedGLB(renderer, `./assets/biome_${key}.glb?v=039`, `./assets/biome_${key}.png?v=039`);}
+        try{const old=await loadArticulatedGLB(renderer, `./assets/biome_${key}.glb?v=039`, `./assets/biome_${key}.png?v=039`);if(!assets[key]?.tripoSkin)assets[key]=old;}
         catch(error){console.warn('Skin do bioma indisponível:',key,error);}
       }));
     };

@@ -1,5 +1,5 @@
 import {advanceRpgGait} from './rpg-motion.mjs?v=locomocao63-raildo4';
-import {loadSlime,drawSlime} from './slime-enemy.mjs?v=1';
+import {loadSlime,drawSlime} from './slime-enemy.mjs?v=tripo4';
 import {cameraMoveVector,runFacing} from './corrida-direcional.mjs?v=locomocao63-raildo4';
 import {beginCastVisual,advanceCastVisual,castPosePacket,withCastPose,energyCastVisual} from './conjuracao.mjs?v=locomocao63-raildo4';
 import {createAbismoFX} from './abismo-fx.mjs?v=116';
@@ -35,14 +35,14 @@ import { createOriginalNexus } from './nexus-original.js?v=doom-v62';
 import { createNexusCombo } from './nexus-combo.js';
 import { PI, TAU, clamp, identity, look, mat, mix, mul, perspective, smooth } from './math.js';
 import { createRenderer } from './gl.js?v=herois4-arvores12';
-import {loadAllAssets} from './glb.js?v=vale171';
+import {loadAllAssets} from './glb.js?v=enemies4';
 import { ELDER_POS, H, PORTAL_POS, WORLD_LIMIT, FRAGMENT_DEFS } from './world.js?v=vale171';
 import { createProgression } from './progression.js?v=grimorio170';
 import { createTraining } from './training.js?v=terra08';
 import { MELEE_CONTACT } from './melee-pose.js';
 import { ACTION_DURATION, recoilAt } from './animation-preview.js?v=locomocao63-raildo4';
 import { createEnemySystem } from './enemies.js?v=slime57';
-import { drawArticulatedEnemy } from './enemy_anim.js?v=abismo116';
+import { drawArticulatedEnemy } from './enemy_anim.js?v=enemies4';
 import { createCombatSystem } from './combat.js?v=abismo116';
 import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } from './dark-blades.js?v=fenda-astral-v8';
 import { createUI } from './ui.js?v=book58';
@@ -56,7 +56,7 @@ import { createEnemyAuraVFX } from './enemy-vfx.js?v=vale10';
 import { isSandColossus } from './boss-clay.js';
 import { createBiomeEnemyModels } from './biome-models.js?v=chefes2';
 import { createExplorerMap } from './explorer-map.js?v=abismo116';
-import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=abismo116';
+import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=enemies4';
 import { sfx } from './audio.js';
 import { createValeMusic } from './vale-music.mjs?v=mix5';
 import { loadValeWorld } from './vale-game-world.js?v=arvores12-v1';
@@ -1739,7 +1739,9 @@ async function boot() {
 
       // Visible Enemies Only (Frustum & Distance Culled — huge FPS win!)
       for (const e of visibleEnemies) {
-        const rig = isSandColossus(e) ? assets.colosso : assets[e.meshKey] || assets.errante;
+        const meshKey=isSandColossus(e)?'colosso':e.meshKey;
+        if(!e.farmGolem&&e.kind!=='slime')assets.ensureTripo?.(meshKey);
+        const rig=assets[meshKey]||assets.errante;
         const pose=e.gravityLift>0?{...e,hopY:(e.hopY||0)+e.gravityLift}:e;
         const dtx=doom.enemyTransform(e);
         const drawMob=(p,t)=>{
@@ -1884,7 +1886,7 @@ async function boot() {
       // Telemetry hook for automated QA
       const fightTitan=enemySys.enemies.find(e=>e.alive&&e.farmGolem);
       window.__game = {
-        version: liteMode?'Clay Magic · V1 – Otimizada':'Clay Magic · Vale v63 · Raildo v11', optimizedNoGrass:liteMode, doomCamera:shot, painting, paintRegion:region, doom:doom.status, valeProps:world.propStats,forestPines:world.pineCount, cutAim,cutCd,cutReports,shake,brokenProps:world.cuttablePillars.brokenCount,fallenProps:world.cuttablePillars.fallenCount,groundScars:groundCuts.length,cutTravel:cutWave?{age:cutWave.age,depth:cutWave.depth}:null,horizonBursts:nexus.state.bursts?.length??0,renderedStaffClip:renderedPlayer.ninja?.clip??null,cogumelaModel:cogumela?.version??null, orbitingCount:[...nexus.state.orbiting].filter(e=>e.gravityHeld&&e.alive).length, portalRemaining:nexus.state.portal?.remaining??0, foldCaptured:nexus.state.fold?.captured.length??0,foldCd:nexus.state.cd.exile,foldPayload:nexus.state.fold?.captured.map(b=>b.kind??'bolt')??[], reflectedBolts:nexus.state.reflected.length, bushContacts:world.bushes.events,bushesMoving:world.bushes.active, titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
+        version: liteMode?'Clay Magic · V1 – Otimizada':'Clay Magic · Vale · Inimigos 4.0', optimizedNoGrass:liteMode, doomCamera:shot, painting, paintRegion:region, doom:doom.status, valeProps:world.propStats,forestPines:world.pineCount, cutAim,cutCd,cutReports,shake,brokenProps:world.cuttablePillars.brokenCount,fallenProps:world.cuttablePillars.fallenCount,groundScars:groundCuts.length,cutTravel:cutWave?{age:cutWave.age,depth:cutWave.depth}:null,horizonBursts:nexus.state.bursts?.length??0,renderedStaffClip:renderedPlayer.ninja?.clip??null,cogumelaModel:cogumela?.version??null, orbitingCount:[...nexus.state.orbiting].filter(e=>e.gravityHeld&&e.alive).length, portalRemaining:nexus.state.portal?.remaining??0, foldCaptured:nexus.state.fold?.captured.length??0,foldCd:nexus.state.cd.exile,foldPayload:nexus.state.fold?.captured.map(b=>b.kind??'bolt')??[], reflectedBolts:nexus.state.reflected.length, bushContacts:world.bushes.events,bushesMoving:world.bushes.active, titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
         conjuration: reportedConjuration?.phase??null,
         conjurationSource: reportedConjuration?.source??null,
         wizardStatus,energyStatus,energyAction:energyKit.action?.id??null,energyClip:energyKit.action?.clip??null,

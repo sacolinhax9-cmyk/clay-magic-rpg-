@@ -1,3 +1,4 @@
+import {drawTripoEnemy} from './enemy-tripo-skin.mjs';
 import {clayDetailFor} from './enemy-clay-detail.js';
 import { clamp, matTRS, mul, smooth, mix } from './math.js';
 import { H } from './world.js?v=abismo116';
@@ -278,6 +279,7 @@ export function computeEnemyPoses(e, time) {
 
 export function drawArticulatedEnemy(renderer, rig, e, time) {
   const baseY = H(e.x, e.z);
+  if(rig.tripoSkin)return drawTripoEnemy(renderer,rig,e,time,baseY,computeEnemyPoses(e,time));
   const useTex = rig.texture ? 1 : 0;
   if (rig.texture) {
     renderer.gl.activeTexture(renderer.gl.TEXTURE0);
