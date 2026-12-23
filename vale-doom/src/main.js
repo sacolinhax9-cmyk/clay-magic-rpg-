@@ -66,7 +66,7 @@ import { createExplorerMap } from './explorer-map.js?v=vale-vivo3';
 import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=duelo3';
 import { sfx } from './audio.js';
 import { createValeMusic } from './vale-music.mjs?v=mix5';
-import { loadValeWorld } from './vale-game-world.js?v=campo3';
+import { loadValeWorld } from './vale-game-world.js?v=duelo4b';
 
 
 const $ = (id) => document.getElementById(id);

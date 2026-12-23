@@ -1,10 +1,13 @@
-import {valeGrade,valeLakeRadius,VALE_CAMP,valeRoadDistance} from './vale-layout.js?v=capim-tr3';
+import {valeGrade,valeLakeRadius,VALE_CAMP,VALE_AREAS,valeRoadDistance} from './vale-layout.js?v=capim-tr3';
 import {valeCoast,sectorAt} from './vale-sectors.mjs?v=so-mapa96';
 const {sin,cos,hypot,floor,min,max}=Math;
 const rand=(i,j,s=0)=>{let n=Math.imul(i+419,0x9e3779b1)^Math.imul(j+59,0x85ebca77)^Math.imul(s+2,0x27d4eb2d);n=Math.imul(n^(n>>>16),0xc2b2ae35);n=Math.imul(n^(n>>>13),0x27d4eb2d);return ((n^(n>>>16))>>>0)/4294967296;};
 // One jittered root per cell, including under the canopy and along paths.
 export const step=.26;
-export const meadow=(x,z)=>sectorAt(x,z)==='woodland'&&valeCoast(x,z)&&valeLakeRadius(x,z)>1.01&&hypot(x-VALE_CAMP.x,z-VALE_CAMP.z)>1.25;
+// The woodland sector overlaps the porcelain summit. Leave the circular
+// dueling floor clear, including the widest wind-swept blades at low detail.
+const summit=VALE_AREAS.porcelain;
+export const meadow=(x,z)=>(x-summit.x)**2+(z-summit.z)**2>(summit.r+1.2)**2&&sectorAt(x,z)==='woodland'&&valeCoast(x,z)&&valeLakeRadius(x,z)>1.01&&hypot(x-VALE_CAMP.x,z-VALE_CAMP.z)>1.25;
 export const gold=(x,z)=>.48+.24*sin(.28*x+.15*z+sin(.39*z))+.19*cos(.37*z-.17*x)+.11*sin(.91*x+.73*z);
 export function* field(i0=-963,j0=-56,i1=57,j1=964,stride=1){
  for(let j=j0;j<j1;j+=stride)for(let i=i0;i<i1;i+=stride){

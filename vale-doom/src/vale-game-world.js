@@ -1,6 +1,6 @@
 import {loadBosqueTrees} from './vale-blender-trees.js?v=campo2';
 import {makeBosqueTreePositions,isBosqueTreePlacement,isLegacyTree,addTrunkFootprint,newTreeGrassBlocker} from './vale-bosque-positions.mjs?v=vale-vivo1';
-import {loadBosqueGrass,meadow,gold} from './vale-bosque-capim.mjs?v=campo3';
+import {loadBosqueGrass,meadow,gold} from './vale-bosque-capim.mjs?v=duelo4b';
 import {excavationDelta,excavationSites} from './abismo-ground.mjs';
 import {craterDelta} from './abismo-world.mjs?v=116';
 import {ARENAS,buildArena} from './boss-arenas.mjs?v=vale-vivo2-fix1';

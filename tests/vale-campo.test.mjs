@@ -39,3 +39,10 @@ test('Grama Clay • malha do laboratório, raiz no solo e campo visível a 400 
  }
  assert.equal(field.stats.total,distant);
 });
+
+test('Picos de Porcelana • a arena da Imperatriz fica livre para os avisos de golpe',()=>{
+ for(let x=-20;x<=20;x++)for(let z=-20;z<=20;z++){
+  if(x*x+z*z<=400)assert.equal(meadow(x,z),false);
+ }
+ assert.ok(meadow(-132,151));
+});
