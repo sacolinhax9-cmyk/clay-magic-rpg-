@@ -2,7 +2,7 @@ import { blank, crystal, ellipsoid } from './gl.js?v=vale-vivo2-fix1';
 import { mat, TAU } from './math.js';
 
 import { ENCOUNTER_THEMES, signatureFor } from './encounter-signatures.js?v=vale-vivo2';
-import { cue,idleCue,canDamage } from './combat-cadence.mjs?v=vale-vivo2';
+import { cue,idleCue,canDamage } from './combat-cadence.mjs?v=duelo1';
 
 // Every warning uses the same center and radius as the damage check.
 function insideTerritory(e,x,z) {
@@ -38,10 +38,10 @@ export function tryFamilyCast(e, player, world) {
     if(!insideTerritory(e,point.x,point.z) || !clear(world,e,point)) continue;
     if(world.groundHeight && Math.abs(world.groundHeight(point.x,point.z)-
       world.groundHeight(player.x,player.z))>1.9)continue;
-    marks.push({...point,at:family.wind+marks.length*family.gap});
+    marks.push({...point,at:Math.max(.54,family.wind*.86)+marks.length*family.gap});
   }
   if(!marks.length)return false;
-  const end=marks.at(-1).at+.38;
+  const end=marks.at(-1).at+.27;
   e.familyCast={family,marks,r:family.r*size,t:0,end,hit:false,boss};
   e.aiState='windup';
   e.rot=angle;

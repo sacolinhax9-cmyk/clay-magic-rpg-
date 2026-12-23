@@ -3,7 +3,7 @@ import { H } from './world.js?v=vale-vivo3';
 import { REGIONS } from './overworld.js?v=vale-vivo2-fix1';
 import { mix } from './math.js';
 import { sfx } from './audio.js';
-import {cue,idleCue,canDamage} from './combat-cadence.mjs?v=vale-vivo2';
+import {cue,idleCue,canDamage} from './combat-cadence.mjs?v=duelo1';
 
 export const TITAN_LEASH = Object.freeze({player:12,boss:11.35,reenter:4.65});
 const arena=REGIONS.arena;
@@ -64,18 +64,18 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
   e.aiState='windup';
   if(kind==='slam'){
    const x=e.x,z=e.z,r=enraged?4.1:3.35,duration=enraged?.64:.79;
-   e.aiTimer=duration;e.attackCD=duration+(e.titanComboRemaining?.46:.96);e.farmSlamRemaining=duration;
+   e.aiTimer=duration;e.attackCD=duration+(e.titanComboRemaining?.15:1.08);e.farmSlamRemaining=duration;
    telegraphs.push({owner:e,arenaSlam:true,x,z,r,t:0,duration,onTrigger:(damagePlayer)=>{
     if(!valid(e,player))return;
     e.slamSquash=.45;e.farmSlamImpact=.40;e.aiState='chase';cue(e,'slam','active',0);
-    e.titanRecoveryDuration=e.titanRecovery=e.titanComboRemaining?.40:.90;
+    e.titanRecoveryDuration=e.titanRecovery=e.titanComboRemaining?.13:1.04;
     effect(x,z,r,.35);
     if(Math.hypot(player.x-x,player.z-z)<=r&&canDamage(player,.85))damagePlayer(enraged?e.damage+6:e.damage,x,z);
    }});
    return;
   }
   const def=defs[kind];
-  const trim=kind==='titan-boulder'?(enraged?.08:0)+(follow?.035:0):(enraged?.05:0)+(follow?.035:0);
+  const trim=kind==='titan-boulder'?(enraged?.08:0)+(follow?.095:0):(enraged?.05:0)+(follow?.095:0);
   const a={owner:e,kind,t:0,phase:'windup',progress:0,locked:kind!=='titan-boulder',
    fromX:e.x,fromZ:e.z,toX:e.x,toZ:e.z,x:e.x,z:e.z,width:def.r,projectile:null,stuck:false,hit:false,
    windup:def.windup-trim,release:def.release-trim,duration:def.duration-trim,r:def.r,damage:def.damage+(enraged?4:0),jump:def.jump};
@@ -106,7 +106,7 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
    }
   }
   e.titanMove=a;attacks.push(a);
-  e.attackCD=a.duration+(e.titanComboRemaining?.44:.94);
+  e.attackCD=a.duration+(e.titanComboRemaining?.15:1.08);
  }
  function hit(a,player,damagePlayer,amount=a.damage){
   if(a.hit||(player.jump||0)>=a.jump)return;
@@ -202,7 +202,7 @@ export function createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks}){
   if(a.t>=a.duration) {
    if(attacks.includes(a))attacks.splice(attacks.indexOf(a),1);
    e.titanMove=null;
-   e.titanRecoveryDuration=e.titanRecovery=e.titanComboRemaining?.40:.90;
+   e.titanRecoveryDuration=e.titanRecovery=e.titanComboRemaining?.13:1.04;
    cue(e,a.kind,'recovery',0);
   }
  }

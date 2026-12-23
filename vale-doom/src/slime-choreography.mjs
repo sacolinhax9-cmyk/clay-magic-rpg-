@@ -1,4 +1,4 @@
-import {sampleBlenderSlime,sampleBlenderSlimeIdle} from './blender-combat-runtime.mjs?v=vale-vivo3';
+import {sampleBlenderSlime,sampleBlenderSlimeIdle} from './blender-combat-runtime.mjs?v=duelo1';
 const cap=x=>Math.max(0,Math.min(1,Number(x)||0));
 const smooth=(a,b,x)=>{const t=cap((x-a)/(b-a));return t*t*(3-2*t);};
 const qm=(a,b)=>[

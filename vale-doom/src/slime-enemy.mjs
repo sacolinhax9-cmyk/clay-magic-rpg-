@@ -1,4 +1,4 @@
-import {slimeChoreography} from './slime-choreography.mjs?v=vale-vivo3';
+import {slimeChoreography} from './slime-choreography.mjs?v=duelo1';
 import {loadSlimeVisual,drawSlimeVisual} from './slime-tripo-visual.mjs?v=vale-vivo3';
 import {parseGLB} from './glb.js?v=vale-vivo3';
 import {mat,mul} from './math.js';
@@ -45,7 +45,9 @@ export function advanceSlime(e,player,dt,walk,damagePlayer){
   e.slimeDX=tx/len;e.slimeDZ=tz/len;
   e.rot=Math.atan2(e.slimeDX,e.slimeDZ);
   e.slimeHopping=true;e.slimeHit=false;e.slimeAttack=engaged;
-  e.slimeStride=engaged?2.4:1.16;
+  e.slimeFollow=engaged&&!!e.slimeNext;
+  e.slimeNext=engaged&&!e.slimeFollow;
+  e.slimeStride=engaged?Math.min(e.slimeFollow?4.8:3.8,len/(SLIME_LAND-SLIME_LAUNCH)):1.16;
   e.aiState=engaged?'windup':'patrol';
  }
  const old=e.slimeT,next=Math.min(SLIME_HOP,old+dt);e.slimeT=next;
@@ -55,12 +57,12 @@ export function advanceSlime(e,player,dt,walk,damagePlayer){
  if(old<SLIME_LAND&&next>=SLIME_LAND){
   e.aiState=e.slimeAttack?'chase':'patrol';e.moving=0;
   if(!e.slimeHit&&e.slimeAttack&&e.attackCD<=0&&Math.hypot(e.x-player.x,e.z-player.z)<e.radius+.6&&(player.jump||0)<.7&&Math.abs((player.y??0)-(e.slimeGroundY??player.y??0))<1.4){
-   e.slimeHit=true;damagePlayer(e.damage,e.x,e.z);e.attackCD=1.45
+   e.slimeHit=true;damagePlayer(e.damage,e.x,e.z);e.attackCD=1.18
   }
  }
- if(next>=SLIME_HOP){e.slimeHopping=false;e.slimeT=0;e.slimeWait=e.slimeAttack?.38:1.2+(e.id%4)*.29;e.aiState=engaged?'chase':'patrol'}
+ if(next>=SLIME_HOP){e.slimeHopping=false;e.slimeT=0;e.slimeWait=e.slimeAttack?(e.slimeFollow?.73:.025):1.2+(e.id%4)*.29;e.aiState=engaged?'chase':'patrol'}
 }
-export function cancelSlimeHop(e){e.slimeT=0;e.slimeHopping=false;e.slimeWait=.45;e.slimeHit=true;e.hopY=0}
+export function cancelSlimeHop(e){e.slimeNext=false;e.slimeT=0;e.slimeHopping=false;e.slimeWait=.45;e.slimeHit=true;e.hopY=0}
 function trs(t=[0,0,0],q=[0,0,0,1],s=[1,1,1]){
  const [x,y,z,w]=q,[sx,sy,sz]=s,xx=x*x,yy=y*y,zz=z*z,xy=x*y,xz=x*z,yz=y*z,wx=w*x,wy=w*y,wz=w*z;
  return new Float32Array([(1-2*(yy+zz))*sx,2*(xy+wz)*sx,2*(xz-wy)*sx,0,2*(xy-wz)*sy,(1-2*(xx+zz))*sy,2*(yz+wx)*sy,0,2*(xz+wy)*sz,2*(yz-wx)*sz,(1-2*(xx+yy))*sz,0,t[0],t[1],t[2],1])

@@ -1,14 +1,14 @@
-import {SLIME_HP,SLIME_DAMAGE,SLIME_COIN,slimeSpawns,slimeInsideForest,advanceSlime,cancelSlimeHop,SLIME_HOP,SLIME_LAUNCH,SLIME_LAND} from './slime-enemy.mjs?v=vale-vivo3';
+import {SLIME_HP,SLIME_DAMAGE,SLIME_COIN,slimeSpawns,slimeInsideForest,advanceSlime,cancelSlimeHop,SLIME_HOP,SLIME_LAUNCH,SLIME_LAND} from './slime-enemy.mjs?v=duelo1';
 import {valeEncounterLimit,valeEncounterSpawn} from './vale-encounters.js?v=vale10';
 import {valeHome} from './vale-layout.js?v=pizza02';
-import { updateFamilyCast, tryFamilyCast } from './family-attacks.js?v=vale-vivo2-fix1';
-import { cue,idleCue,canDamage,startMobCadence,finishMobCadence,resetCombatCadence,nearbyThreat,lungeSpec,castSpec } from './combat-cadence.mjs?v=vale-vivo2';
-import { beginBossCombat,advanceBossCombat,clearBossCombat } from './boss-cadence.mjs?v=vale-vivo2';
+import { updateFamilyCast, tryFamilyCast } from './family-attacks.js?v=duelo1';
+import { cue,idleCue,canDamage,startMobCadence,finishMobCadence,resetCombatCadence,nearbyThreat,lungeSpec,castSpec } from './combat-cadence.mjs?v=duelo1';
+import { beginBossCombat,advanceBossCombat,clearBossCombat } from './boss-cadence.mjs?v=duelo1';
 import { TAU, mix } from './math.js';
 import { H, PORTAL_POS, WORLD_LIMIT } from './world.js?v=vale-vivo3';
 import { REGIONS, getOuterBiomes } from './overworld.js?v=vale-vivo2-fix1';
 import { sfx } from './audio.js';
-import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=vale-vivo3';
+import { createArenaTitanAI, TITAN_LEASH } from './arena-titan-ai.js?v=duelo1';
 
 const PROJ_POOL_SIZE = 64;
 const DROP_POOL_SIZE = 42;
@@ -755,7 +755,7 @@ export function createEnemySystem(world, progression, callbacks) {
           const t=e.slimeT;
           const phase=t<SLIME_LAUNCH?'windup':t<SLIME_LAND?'active':'recovery';
           const u=phase==='windup'?t/SLIME_LAUNCH:phase==='active'?(t-SLIME_LAUNCH)/(SLIME_LAND-SLIME_LAUNCH):(t-SLIME_LAND)/(SLIME_HOP-SLIME_LAND);
-          cue(e,'slime-hop',phase,u,0,1);
+          cue(e,'slime-hop',phase,u,e.slimeFollow?1:0,2);
         }else idleCue(e);
         continue;
       }
@@ -958,8 +958,8 @@ export function createEnemySystem(world, progression, callbacks) {
             t:0,duration:e.aiTimer,
           });
         } else if (e.blocked || dist > 1.4) {
-          const flank=e.flank&&dist>2.6?Math.min(1,dist/6)*.64:0;
-          const moved = walk(e, dx+dz*flank, dz-dx*flank, dt * e.speed);
+          const flank=e.flank&&dist>2.6&&!e.mobComboPending?Math.min(1,dist/6)*.64:0;
+          const moved = walk(e, dx+dz*flank, dz-dx*flank, dt * e.speed * (e.mobComboPending?1.47:1));
           e.moving = mix(e.moving, moved ? 0.95 : 0, Math.min(1, dt * 8));
           e.phase += dt * 11;
         } else {

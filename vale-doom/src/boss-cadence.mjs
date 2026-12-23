@@ -1,4 +1,4 @@
-import {cadenceFor,combatKey,cue,idleCue,canDamage,cap,resetCombatCadence} from './combat-cadence.mjs?v=vale-vivo2';
+import {cadenceFor,combatKey,cue,idleCue,canDamage,cap,resetCombatCadence} from './combat-cadence.mjs?v=duelo1';
 import {signatureFor,ENCOUNTER_THEMES} from './encounter-signatures.js?v=vale-vivo2';
 const TAU=2*Math.PI;
 const len=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -35,7 +35,7 @@ export function beginBossCombat(e,p,ctx){
  const near=len(e,p)<4.0;
  if(!e.biomeBoss&&near&&order[cursor%order.length]==='eruption')order=['slam','volley','eruption'];
  const queue=Array.from({length},(_,i)=>order[(cursor+i)%order.length]);
- e.bossAttackIndex=cursor+length;
+ e.bossAttackIndex=cursor+length+(length===order.length?1:0);
  e.bossCombat={queue,step:0,enraged,phase:'windup',timer:0};
  startMove(e,p,ctx);
  return true;
@@ -49,14 +49,14 @@ function startMove(e,p,ctx){
  // Fast readable anticipation. Commitment is locked before contact;
  // follow-ups shorten modestly without turning into zero-warning hits.
  const follow=b.step>0;
- const wind=Math.max(.54,cfg.wind+(move==='volley'?-.045:move==='slam'?.10:0)-(late?.07:0)-(follow?.055:0));
+ const wind=Math.max(.54,cfg.wind*.88+(move==='volley'?-.045:move==='slam'?.065:0)-(late?.04:0)-(follow?(b.step===1?.13:.045):0));
  const count=late?3:cfg.burst;
  const radius=move==='slam'?(e.biomeBoss?(late?4.65:4.05):(late?3.95:3.35)):(late?2.20:1.95);
  const burstGap=cfg.burstGap-(late?.015:0);
- const active=move==='eruption'?burstGap*(count-1)+.18:move==='slam'?.23:.20;
+ const active=move==='eruption'?burstGap*(count-1)+.18:move==='slam'?.17:.14;
  const chained=b.step+1<b.queue.length;
  // Last impact + recovery + next cue leaves a dodge cycle.
- const recover=(chained?Math.max(.30,cfg.between):cfg.recover)+(move==='slam'?.10:0);
+ const recover=chained?.30:cfg.recover+.14+(move==='slam'?.10:0);
  const m=b.move={kind:move,wind,active,burstGap,
   recover:recover,
   angle,x:e.x,z:e.z,radius,t:0,events:[],hit:false};

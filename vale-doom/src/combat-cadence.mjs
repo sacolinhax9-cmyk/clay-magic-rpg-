@@ -35,23 +35,26 @@ export function canDamage(player,maxJump=.85){
 }
 export function startMobCadence(e,move){
  const cfg=cadenceFor(e);
- // Only established outer encounters chain attacks; tutorial remains quiet.
- const follow=e.mobComboPending>0&&(e.mobComboTTL||0)>0&&e.combatMove===move;
- const length=follow?e.comboLength:((e.zone?.tier==='outer'&&cfg.length>1&&
-  ((e.mobAttackCount=(e.mobAttackCount||0)+1)%3===0))?cfg.length:1);
+ // Every hostile opener has a reply. Rushers and wounded outer enemies
+ // occasionally delay a third strike instead of looping pressure forever.
+ const follow=e.mobComboPending>0&&e.mobComboTTL>0&&e.combatMove===move;
+ if(!follow)e.mobAttackCount=(e.mobAttackCount||0)+1;
+ const third=(e.rusher||e.zone?.tier==='outer'&&e.hp<=e.maxHp*.5)&&e.mobAttackCount%2===0;
+ const length=follow?e.comboLength:cfg.length===1?1:third?3:2;
  const step=follow?e.comboStep+1:0;
  if(!follow)e.mobComboPending=length-1;
  else e.mobComboPending=Math.max(0,e.mobComboPending-1);
- e.mobComboTTL=0;e.windupDuration=cfg.wind;
+ e.mobComboTTL=0;e.windupDuration=cfg.length===1?cfg.wind:
+  step===1?Math.max(.43,cfg.wind*.63):step===2?cfg.wind*.87:Math.max(.64,cfg.wind*.87);
  cue(e,move,'windup',0,step,length);
- return cfg.wind;
+ return e.windupDuration;
 }
 export function finishMobCadence(e,move){
  const cfg=cadenceFor(e),follow=e.mobComboPending>0;
- const recover=follow?cfg.between:cfg.recover;
+ const recover=follow?(combatKey(e)==='errante'?.46:.30):Math.max(.87,cfg.recover);
  e.familyRecovery=recover;e.recoveryDuration=recover;
- e.attackCD=recover+(follow?.10:.42);
- e.mobComboTTL=follow?recover+.9:0;
+ e.attackCD=recover+(follow?.015:.24);
+ e.mobComboTTL=follow?recover+1.15:0;
  cue(e,move,'recovery',0);
 }
 export function resetCombatCadence(e){

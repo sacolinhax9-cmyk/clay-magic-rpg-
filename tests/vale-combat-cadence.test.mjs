@@ -221,3 +221,33 @@ test('direct Titan stun or gravity hold cancels its prepared move, not resume af
   assert.equal(hits,0,mode);
  }
 });
+
+for(const fps of [30,60,120]){
+ test('Esquiva lateral • segunda investida comprometida e abertura final a '+fps+' fps',()=>{
+  const {sys,e}=gameActor('errante','errante',false);
+  const p={x:0,z:1.65,jump:0,invuln:0,y:H(0,1.65)};
+  let first,second,locked,hits=0;
+  for(let frame=0;frame<fps*5;frame++){
+   const now=frame/fps;
+   if(first!=null&&now-first>.49&&second==null){
+    p.x=1.45;p.z=1.1;p.invuln=Math.max(0,.83-(now-first));
+    assert.ok(Math.abs(e.lungeDirX)<.01);
+   }
+   sys.update(1/fps,p,()=>hits++);
+   if(e.combatPhase==='windup'&&first==null){first=now;assert.equal(e.comboLength,2);}
+   if(e.comboStep===1&&e.combatPhase==='windup'){
+    if(second==null){
+     second=now;locked=e.lungeDirX;assert.ok(locked>.4);
+     assert.ok(e.windupDuration<.5);
+     p.x=-1.45;
+    }
+    assert.equal(e.lungeDirX,locked);
+   }
+   if(second!=null&&e.combatPhase==='recovery'){
+    assert.ok(e.recoveryDuration>=.85);break;
+   }
+  }
+  assert.ok(second>first&&second-first<1.9);assert.equal(e.mobComboPending,0);
+  assert.equal(e.combatPhase,'recovery');assert.equal(hits,0);
+ });
+}
