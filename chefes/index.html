@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#11161b">
+<title>Chefes de bioma · v21 · Laboratório Clay Magic</title>
+<link rel="stylesheet" href="./lab.css?v=21">
+</head>
+<body>
+<header><a class="brand" href="../"><svg width="27" height="32" viewBox="0 0 28 32" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M14 1 26 10 24 22 14 31 4 22 2 10Z M2 10 14 16 26 10 M14 16V31"/><path d="M14 5l5 5-5 3-5-3Z" fill="currentColor"/></svg>CLAY MAGIC</a><span>Laboratório</span><a class="video" id="duel" href="../vale-doom/?chefe=colosso&amp;golpe=ram&amp;v=21&amp;economico=1">Jogar duelo ↗</a></header>
+<main>
+<section aria-label="Prévia de combate">
+ <div class="stage">
+  <canvas aria-label="Modelo em 3D. Arraste para girar a câmera."></canvas>
+  <div class="caption"><span id="phase">Preparação</span><span id="time"></span></div>
+  <div id="drill" hidden><strong id="result"></strong><button id="evade" class="lit">Esquivar</button></div>
+  <div class="camera"><button id="cinema" aria-pressed="true">Cinema</button><button id="minus" aria-label="Afastar">−</button><button id="plus" aria-label="Aproximar">+</button><button id="reset">Recentrar</button></div>
+  <div class="notice" role="status"><img alt="" id="portrait" src="colosso.webp"><span id="status">Carregando o modelo 3D…</span><a href="novos.mp4">Ver vídeo da v20</a></div>
+ </div>
+ <div class="bar">
+  <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Posição na animação">
+  <div class="transport">
+   <button id="play" class="lit">Pausar</button><button id="contact">Impacto</button>
+   <div class="speeds" role="group" aria-label="Velocidade"><button data-rate=".25">0,25×</button><button data-rate=".5">0,5×</button><button data-rate="1" aria-pressed="true">1×</button></div>
+  </div>
+ </div>
+</section>
+<aside>
+ <h1>Chefes de bioma · v21</h1>
+ <div id="choices" aria-label="Escolher chefe"></div>
+ <div class="info">
+  <div id="zone"></div><h2 id="name"></h2>
+  <div id="moves" aria-label="Escolher ataque"></div>
+  <p id="hint"></p>
+ </div>
+ <button class="lit" id="train">Treinar esquiva</button>
+ <div class="more"><a href="ataques.mp4">Vídeo v19</a><a href="novos.mp4">Vídeo v20</a></div>
+</aside>
+</main>
+<script type="module" src="./viewer.js?v=21"></script>
+</body></html>

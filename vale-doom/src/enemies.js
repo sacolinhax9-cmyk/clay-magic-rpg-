@@ -3,7 +3,7 @@ import {valeEncounterLimit,valeEncounterSpawn} from './vale-encounters.js?v=vale
 import {valeHome} from './vale-layout.js?v=pizza02';
 import { updateFamilyCast, tryFamilyCast } from './family-attacks.js?v=duelo3';
 import { faceWarning,cue,idleCue,canDamage,startMobCadence,finishMobCadence,resetCombatCadence,nearbyThreat,lungeSpec,castSpec } from './combat-cadence.mjs?v=duelo3';
-import { beginBossCombat,advanceBossCombat,clearBossCombat } from './boss-cadence.mjs?v=duelo4';
+import { beginBossCombat,advanceBossCombat,clearBossCombat } from './boss-cadence.mjs?v=21';
 import { TAU, mix } from './math.js';
 import { H, PORTAL_POS, WORLD_LIMIT } from './world.js?v=vale-vivo3';
 import { REGIONS, getOuterBiomes } from './overworld.js?v=vale-vivo2-fix1';
@@ -116,7 +116,7 @@ export function createEnemySystem(world, progression, callbacks) {
   const telegraphs = [];
   const titan = createArenaTitanAI(world,{walk,tryStep,telegraphs,callbacks:{...callbacks,titanCanAttack:(e,p)=>!enemies.some(o=>o!==e&&nearbyThreat(o,p))}});
   const bossContext = damagePlayer=>({
-    world,H,telegraphs,fireProjectile,damagePlayer,
+    world,H,telegraphs,fireProjectile,damagePlayer,tryStep,opening:callbacks.opening,
     onRelease:callbacks.onEnemyRelease,
     impact(x,z,r,shake,ground){
       sfx.bossSlam();callbacks.onShake?.(shake);
@@ -205,7 +205,7 @@ export function createEnemySystem(world, progression, callbacks) {
     telegraphs.length = 0;
     for (const pr of projectiles) pr.active = false;
     for (const d of clayDrops) d.active = false;
-    if (!progression.state.quest.trainingDefeated) {
+    if (!callbacks.duelKey && !progression.state.quest.trainingDefeated) {
       spawnEnemy('training', trainingSpot.x, trainingSpot.z, 1.4);
     }
     const ruins=REGIONS.ruins;
@@ -228,7 +228,7 @@ export function createEnemySystem(world, progression, callbacks) {
     }
 
     // Isolated low-level slimes in plantable Bosque Dourado; no old encounters moved.
-    if(world.isVale && callbacks.slimeAvailable?.()!==false){
+    if(!callbacks.duelKey && world.isVale && callbacks.slimeAvailable?.()!==false){
       for(const p of slimeSpawns(world)){
         const e=spawnEnemy('slime',p.x,p.z,3.2);
         if(!slimeInsideForest(e.x,e.z)){enemies.pop();continue}
@@ -240,6 +240,7 @@ export function createEnemySystem(world, progression, callbacks) {
     for (const biome of (world.isVale ? [ruins,...getOuterBiomes()] : getOuterBiomes())) {
       if (!Array.isArray(biome.encounters)) continue;
       for (const enc of biome.encounters) {
+        if(callbacks.duelKey&&(!enc.isBiomeBoss||(enc.meshKey==='golem'?'colosso':enc.meshKey)!==callbacks.duelKey))continue;
         const e = spawnEnemy(enc.kind, enc.x, enc.z, enc.patrolRadius ?? (enc.isBiomeBoss ? 3.4 : 4.6), biome);
         e.zone = biome;
         if (enc.meshKey) e.meshKey = enc.meshKey;
@@ -265,6 +266,7 @@ export function createEnemySystem(world, progression, callbacks) {
         if (enc.xpReward !== undefined) e.xpReward = enc.xpReward;
         if (enc.isBiomeBoss) {
           e.biomeBoss = true;
+          if(callbacks.duelKey)e.attackCD=1.7;
           e.isBoss = true;
           e.shellActive = true;
           e.enragedNoticed = false;
@@ -939,7 +941,7 @@ export function createEnemySystem(world, progression, callbacks) {
 
       const canStartAttack=e.attackCD<=0 && dist<=(e.isBoss?Math.min(13,e.aggroRange||13):e.attackRange);
       const pressured=canStartAttack && dist<18 && enemies.some(o=>o!==e && nearbyThreat(o,player));
-      if (!pressured && nearbySignatures < 1 && !e.mobComboPending && tryFamilyCast(e, player, world)) {
+      if (!e.biomeBoss && !pressured && nearbySignatures < 1 && !e.mobComboPending && tryFamilyCast(e, player, world)) {
         nearbySignatures++;
         continue;
       }

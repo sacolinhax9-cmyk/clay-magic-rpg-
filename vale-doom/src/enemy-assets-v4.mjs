@@ -19,7 +19,7 @@ export function decodeEnemyPack(buffer){
 export async function enemyAssetBuffer(key){
  const group=keys[key];if(!group)throw Error('Modelo desconhecido: '+key);
  if(!packets.has(group)){
-  const promise=fetch(new URL('../assets/enemies-v4/'+group+'.bin?v=tripo4',import.meta.url),{signal:AbortSignal.timeout(45000)})
+  const promise=fetch(new URL((group.startsWith('boss-')?'../../chefes/assets/enemies-v4/':'../assets/enemies-v4/')+group+'.bin?v=tripo4',import.meta.url),{signal:AbortSignal.timeout(45000)})
    .then(r=>{if(!r.ok)throw Error('Pacote indisponível: '+group);return r.arrayBuffer();}).then(decodeEnemyPack);
   packets.set(group,promise);promise.catch(()=>packets.delete(group));
  }

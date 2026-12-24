@@ -1,4 +1,5 @@
-import {DUELS,lockPattern,containsStrike} from './biome-duels.mjs?v=duelo4';
+import {DUELS,lockPattern,containsStrike} from '../../chefes/src/biome-duels.mjs?v=21';
+import {travelAt} from '../../chefes/src/spline.mjs';
 import {faceWarning,cadenceFor,combatKey,cue,idleCue,canDamage,cap,resetCombatCadence} from './combat-cadence.mjs?v=duelo3';
 import {signatureFor,ENCOUNTER_THEMES} from './encounter-signatures.js?v=vale-vivo2';
 const TAU=2*Math.PI;
@@ -21,7 +22,7 @@ function warn(ctx,e,entry){
  ctx.telegraphs.push(mark);
 }
 export function clearBossCombat(e,telegraphs){
- e.bossCombat=null;e.familyRecovery=0;e.attackBlend=0;e.strikeBlend=0;
+ e.hopY=0;e.bossCombat=null;e.familyRecovery=0;e.attackBlend=0;e.strikeBlend=0;
  resetCombatCadence(e);
  for(let i=telegraphs.length-1;i>=0;i--)if(telegraphs[i].owner===e)telegraphs.splice(i,1);
  if(e.aiState==='windup'||e.aiState==='lunge')e.aiState='chase';
@@ -38,10 +39,9 @@ export function beginBossCombat(e,p,ctx){
  const queue=Array.from({length},(_,i)=>order[(cursor+i)%order.length]);
  const pair=e.biomeBoss&&DUELS[combatKey(e)]?.moves;
  if(pair){
-  const turn=e.duelTurn||0;
-  queue[0]=pair[turn%2][0];
-  if(enraged)queue[length-1]=pair[1-turn%2][0];
-  e.duelTurn=turn+1;
+  const turn=e.duelTurn??Math.max(0,pair.findIndex(([k])=>k===ctx.opening));
+  for(let i=0;i<length;i++)queue[i]=pair[(turn+i)%pair.length][0];
+  e.duelTurn=(turn+length)%pair.length;
  }
  e.bossAttackIndex=cursor+length+(length===order.length?1:0);
  e.bossCombat={queue,step:0,enraged,phase:'windup',timer:0};
@@ -66,12 +66,14 @@ function startMove(e,p,ctx){
  const active=move==='eruption'?burstGap*(count-1)+.18:move==='slam'?.17:.14;
  const chained=b.step+1<b.queue.length;
  // Last impact + recovery + next cue leaves a dodge cycle.
- const recover=chained?.30:cfg.recover+.14+(move==='slam'?.10:0);
+ const recover=chained?(skill?.55:.30):cfg.recover+.14+(move==='slam'?.10:0);
  const m=b.move={kind:move,wind,active,burstGap,
   recover:recover,
   turnFrom:e.rot??angle,angle,x:e.x,z:e.z,radius,t:0,events:[],hit:false};
  b.phase='windup';b.timer=0;e.aiState='windup';e.rot=m.turnFrom;e.moving=0;e.familyRecovery=0;
  if(skill){
+  m.target={x:p.x,z:p.z};
+  m.stride=Math.max(.55,Math.min(1.44,len(e,p)/3.8));
   m.skill={name:skill[1],hint:skill[2],color:duel.color,key:combatKey(e)};
   m.events=lockPattern(m,p,late);
   m.active=Math.max(...m.events.map(q=>q.at))-wind+.24;
@@ -169,6 +171,15 @@ export function advanceBossCombat(e,p,dt,ctx){
  e.attackBlend=phase==='windup'?cap(progress*2):phase==='active'?Math.max(0,.4-.4*progress):0;
  e.strikeBlend=phase==='active'?1:phase==='recovery'?Math.max(0,.3-progress):0;
  e.hopY=phase==='windup'&&m.kind==='slam'?(.24*Math.sin(Math.PI*cap((progress-.22)/.78))**2):Math.max(0,e.hopY-dt*2.8);
+ const travel=m.skill&&travelAt(m.kind,phase,progress);
+ if(travel){
+  const [side,height,forward,turn]=travel,c=Math.cos(m.angle),s=Math.sin(m.angle);
+  e.rot+=turn;e.hopY=Math.max(0,height);
+  // Bound each collision query, even on a slow frame or a fast spin.
+  const dx=m.x+c*side+s*forward*m.stride-e.x,dz=m.z-s*side+c*forward*m.stride-e.z;
+  const steps=Math.ceil(Math.hypot(dx,dz)/.15);
+  for(let j=0;j<steps;j++)if(!ctx.tryStep?.(e,dx/steps,dz/steps))break;
+ }
  e.familyRecovery=phase==='recovery'?Math.max(0,end-m.t):0;
  for(const event of m.events)if(!event.done&&prev<event.at&&m.t>=event.at){
   event.done=true;effect(e,p,m,event,ctx);
@@ -177,7 +188,7 @@ export function advanceBossCombat(e,p,dt,ctx){
   if(++b.step<b.queue.length&&len(e,p)<Math.min(13,e.aggroRange||13)){
    startMove(e,p,ctx);
   }else{
-   e.bossCombat=null;e.familyRecovery=0;e.attackBlend=e.strikeBlend=0;
+   e.hopY=0;e.bossCombat=null;e.familyRecovery=0;e.attackBlend=e.strikeBlend=0;
    e.aiState='chase';e.attackCD=Math.max(.22,e.attackCD);idleCue(e);
   }
  }

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDuelFX} from "../vale-doom/src/biome-duel-fx.mjs";
-import {DUELS,containsStrike} from '../vale-doom/src/biome-duels.mjs';
+import {DUELS as OLD_DUELS,containsStrike} from '../vale-doom/src/biome-duels.mjs';
+import {DUELS} from '../chefes/src/biome-duels.mjs';
 import {beginBossCombat,advanceBossCombat} from '../vale-doom/src/boss-cadence.mjs';
 import {choreographEnemy} from '../vale-doom/src/enemy-choreography.mjs';
 import {BIOME_ACTIONS} from '../vale-doom/src/biome-actions.mjs';
@@ -20,11 +21,13 @@ for(const [key,duel] of Object.entries(DUELS)){
   for(const turn of [0,1]){
    const {e}=run(key,turn,true);
    assert.equal(e.bossCombat.queue[0],duel.moves[turn][0]);
-   assert.equal(e.bossCombat.queue.at(-1),duel.moves[1-turn][0]);
+   assert.equal(e.bossCombat.queue.at(-1),duel.moves[(turn+e.comboLength-1)%duel.moves.length][0]);
    assert.equal(e.comboLength,3);
   }
  });
- for(const [turn,[kind]] of duel.moves.entries()){
+ for(const [legacyTurn,[kind]] of OLD_DUELS[key].moves.entries()){
+  const turn=duel.moves.findIndex(m=>m[0]===kind);
+  assert.ok(turn>=0);
   test(kind+' • ação do Blender, contato e continuidade',()=>{
    const {e,m,ctx}=run(key,turn);
    assert.equal(m.kind,kind);
@@ -114,7 +117,7 @@ test('rastros e impactos reutilizam as malhas e somem ao cancelar',()=>{
   }
  },()=>0);
  const cycle=()=>{
-  for(const key of Object.keys(DUELS))for(const turn of [0,1]){
+  for(const key of Object.keys(DUELS))for(const turn of [4,5]){
    const {e,m}=run(key,turn,true);
    const start=draws;
    for(m.t=0;m.t<m.wind+m.active;m.t+=1/30)drawDuel(e);

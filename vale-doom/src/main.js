@@ -1,5 +1,6 @@
-import {DUELS} from './biome-duels.mjs?v=duelo4';
-import {createDuelFX} from './biome-duel-fx.mjs?v=duelo4';
+import {DUELS} from '../../chefes/src/biome-duels.mjs?v=21';
+import {makeDirector} from '../../chefes/src/cine.mjs';
+import {createDuelFX} from '../../chefes/src/biome-duel-fx.mjs?v=21';
 import {QUALITY_PRESETS,qualityMode} from './vale-quality.mjs?v=vale-vivo2';
 import {createTargetLock} from './vale-target-lock.mjs?v=vale-vivo2';
 import {makeValeNpcs} from './vale-npcs-v1.mjs?v=vale-vivo3';
@@ -48,11 +49,11 @@ import { createProgression } from './progression.js?v=vale-vivo3';
 import { createTraining } from './training.js?v=terra08';
 import { MELEE_CONTACT } from './melee-pose.js';
 import { ACTION_DURATION, recoilAt } from './animation-preview.js?v=vale-vivo2-fix1';
-import { createEnemySystem } from './enemies.js?v=duelo4';
-import { drawArticulatedEnemy } from './enemy_anim.js?v=duelo4';
+import { createEnemySystem } from './enemies.js?v=21';
+import { drawArticulatedEnemy } from './enemy_anim.js?v=21';
 import { createCombatSystem } from './combat.js?v=vale-vivo3';
 import { createDarkBladesSystem, createDarkBladesVFX, getCustomSkillForSlot } from './dark-blades.js?v=vale-vivo3';
-import { createUI } from './ui.js?v=duelo4';
+import { createUI } from './ui.js?v=21';
 import { createEnxerto } from './enxerto.js?v=vale-vivo3';
 import { loadCogumela } from './cogumela.js?v=vale-vivo3';
 import { createStage, SHRINE } from './stage.js?v=vale-vivo3';
@@ -66,7 +67,7 @@ import { createExplorerMap } from './explorer-map.js?v=vale-vivo3';
 import { loadArenaTitan, drawArenaTitan, titanBoulderGrip } from './arena-titan.js?v=duelo3';
 import { sfx } from './audio.js';
 import { createValeMusic } from './vale-music.mjs?v=mix5';
-import { loadValeWorld } from './vale-game-world.js?v=duelo4b';
+import { loadValeWorld } from './vale-game-world.js?v=21';
 
 
 const $ = (id) => document.getElementById(id);
@@ -504,7 +505,17 @@ async function boot() {
     const doomCanvas=$('doom-canvas'),doomButton=$('doom'),doomLabel=doomButton.querySelector('small');
     const doomVisual=createDoomVisual(doomCanvas,renderer);
     const doomCamera=createValeDoomCamera();
+    const director=makeDirector();
+    let film=previewParams.get('cinema')!=='0';
+    const filmButton=$('boss-cinema');
+    function updateFilm(){
+      filmButton.setAttribute('aria-pressed',String(film&&!reduceDoomCamera.matches));
+      filmButton.textContent=reduceDoomCamera.matches?'Câmera reduzida':film?'Câmera de golpes ligada':'Câmera de golpes desligada';
+      filmButton.disabled=reduceDoomCamera.matches;
+    }
     const reduceDoomCamera=window.matchMedia('(prefers-reduced-motion: reduce)');
+    filmButton.onclick=()=>{film=!film;updateFilm()};
+    reduceDoomCamera.addEventListener?.('change',updateFilm);updateFilm();
     const stopDoom=(reset=false)=>{doom?.cancel({reset});doomVisual.hide();};
     function tryDoom(){
       if(evade.active||expeditions?.journalOpen||npcJobs?.open)return;
@@ -526,6 +537,7 @@ async function boot() {
       player.hp = progression.getDerivedStats().maxHp;
     }
 
+    let restartDuel=false;
     function damagePlayer(rawDmg, srcX, srcZ) {
       if (player.invuln > 0 || evade.protected || ui.isModalOpen || expeditions?.journalOpen || npcJobs?.open) return;
       const derived = progression.getDerivedStats();
@@ -554,7 +566,8 @@ async function boot() {
         intent.clear(); nexusCombo.reset();
         nexus.clearTransient();
         // Respawn at a clear point in the Vale; keep RPG progress.
-        const restart=world.findSpawn(VALE_START.x,VALE_START.z,.55);
+        const restart=duelArea?world.findSpawn(startX,startZ,.55):world.findSpawn(VALE_START.x,VALE_START.z,.55);
+        restartDuel=!!duelArea;
         player.x=restart.x;
         player.z=restart.z;
         player.y = H(player.x, player.z);
@@ -562,7 +575,7 @@ async function boot() {
         player.jump = 0;
         player.hp = derived.maxHp;
         player.invuln = 1.8;
-        ui.notice('Você voltou à entrada do Vale. PV restaurados.');
+        ui.notice(duelArea?'Nova tentativa · PV restaurados.':'Você voltou à entrada do Vale. PV restaurados.');
       }
     }
 
@@ -571,6 +584,8 @@ async function boot() {
     document.body.classList.toggle('biome-duel', !!duelArea);
     let previewOpening = arenaPreview;
     enemySys = createEnemySystem(world, progression, {
+      duelKey:duelArea?duelKey:null,
+      opening:duelArea?previewParams.get('golpe'):null,
       slimeAvailable:()=>!!assets.slime,
       energyContainment:e=>energyKit.containment(e),
       titanOpening: choices => {
@@ -734,7 +749,7 @@ async function boot() {
     });
 
     enemySys.populateForest();
-    if (progression.state.quest.sealOpened && !progression.state.quest.bossDefeated) {
+    if (!duelArea && progression.state.quest.sealOpened && !progression.state.quest.bossDefeated) {
       enemySys.spawnBoss();
     }
 
@@ -1609,6 +1624,12 @@ async function boot() {
           (!mushroom||graft.state.reboteCharges>0)&&(action.id==='melee'&&action.hit));
         npcJobs?.update(player,enemySys.enemies);
         enemySys.update(dt, player, damagePlayer);
+        if(restartDuel){
+          restartDuel=false;
+          enemySys.populateForest();
+          player.vx=player.vz=0;
+          yaw=targetYaw=0;
+        }
         if(cutWave)updateLineCut(dt,time);
         energyKit.trackFields(player);
       }
@@ -1682,23 +1703,26 @@ async function boot() {
       const dq=dcast?.frame;
       const aspect=canvas.width/canvas.height;
       const shot=doomCamera({cast:dcast,dt,yaw,cx:camX,cz:camZ,playerY:player.y,aspect,lift:LIFT,reduced:reduceDoomCamera.matches});
+      const subject=film&&!reduceDoomCamera.matches&&!dcast&&!meteorCue&&nearBigBoss
+        ? enemySys.enemies.find(e=>e.alive&&e.biomeBoss&&e.bossCombat?.move?.skill&&Math.hypot(e.x-player.x,e.z-player.z)<19):null;
+      const filmShot=director(subject,player,dt,aspect,manualCamCooldown>0);
       const visibleDoom=shot.weight,doomLookX=shot.x,doomLookZ=shot.z;
-      const shotDist=dist+2.3*titanFraming+(aspect<1?4.4:3.05)*meteorFraming+shot.back+shot.dolly;
+      const shotDist=dist+2.3*titanFraming+(aspect<1?4.4:3.05)*meteorFraming+shot.back+shot.dolly+filmShot.back;
       const drawnYaw=yaw+shot.yaw,drawnPitch=pitch+shot.pitch;
       camY = mix(camY, player.y + 1.18 + 1.25 * titanFraming + 1.32*meteorFraming + (nearBigBoss ? 0.45 : 0), 1 - Math.exp(-dt * 11));
       const liftView=meteorCue?.scene?.phase==='forming'?1.6:0;
       const lookY=camY+shot.y+meteorFraming*(1.85+liftView);
       const sceneShake=reduceDoomCamera.matches?0:1;
-      const rawEyeX=camX+Math.sin(drawnYaw)*Math.cos(drawnPitch)*shotDist+sx*sceneShake+Math.cos(drawnYaw)*shot.side;
-      const rawEyeZ=camZ+Math.cos(drawnYaw)*Math.cos(drawnPitch)*shotDist-Math.sin(drawnYaw)*shot.side;
+      const rawEyeX=camX+filmShot.x+Math.sin(drawnYaw)*Math.cos(drawnPitch)*shotDist+sx*sceneShake+Math.cos(drawnYaw)*(shot.side+filmShot.side);
+      const rawEyeZ=camZ+filmShot.z+Math.cos(drawnYaw)*Math.cos(drawnPitch)*shotDist-Math.sin(drawnYaw)*(shot.side+filmShot.side);
       const eye=[
         rawEyeX,
-        Math.max(H(rawEyeX,rawEyeZ)+.95,camY+shot.y*.36+Math.sin(drawnPitch)*shotDist+sy*sceneShake),
+        Math.max(H(rawEyeX,rawEyeZ)+.95,camY+filmShot.lift+shot.y*.36+Math.sin(drawnPitch)*shotDist+sy*sceneShake),
         rawEyeZ
       ];
       const projection=perspective(PI / 3 / shot.focal,aspect,.15,820);
       const meteorPan=meteorCue?meteorFraming*.21:0;
-      let view=look(eye,[camX+doomLookX+(meteorCue?Math.max(-4,Math.min(4,(meteorCue.x-camX)*meteorPan)):0),lookY,camZ+doomLookZ+(meteorCue?Math.max(-4,Math.min(4,(meteorCue.z-camZ)*meteorPan)):0)]);
+      let view=look(eye,[camX+filmShot.x+doomLookX+(meteorCue?Math.max(-4,Math.min(4,(meteorCue.x-camX)*meteorPan)):0),lookY+filmShot.lift*.13,camZ+filmShot.z+doomLookZ+(meteorCue?Math.max(-4,Math.min(4,(meteorCue.z-camZ)*meteorPan)):0)]);
       if(Math.abs(shot.roll)>.0001){
         const a=shot.roll,cos=Math.cos(a),sin=Math.sin(a);
         view=mul(new Float32Array([cos,sin,0,0,-sin,cos,0,0,0,0,1,0,0,0,0,1]),view);
@@ -1738,8 +1762,8 @@ async function boot() {
       gl.uniform1i(U.uTex, 0);
 
       // Camera forward vector on XZ plane for fast frustum culling of terrain chunks, enemies & VFX
-      let camFwdX = camX - eye[0];
-      let camFwdZ = camZ - eye[2];
+      let camFwdX = camX + filmShot.x - eye[0];
+      let camFwdZ = camZ + filmShot.z - eye[2];
       const camFwdLen = Math.hypot(camFwdX, camFwdZ) || 1;
       camFwdX /= camFwdLen;
       camFwdZ /= camFwdLen;
@@ -1756,7 +1780,7 @@ async function boot() {
       // never displays a fake slit while the spell passes through its bounds.
       world.overworld.setViewDir?.(camFwdX, camFwdZ);
       const focusDoom=!!dcast&&doomFrameMs>25;
-      const forwardX=camX+doomLookX-eye[0],forwardZ=camZ+doomLookZ-eye[2];
+      const forwardX=camX+filmShot.x+doomLookX-eye[0],forwardZ=camZ+filmShot.z+doomLookZ-eye[2];
       const forwardNorm=Math.hypot(forwardX,forwardZ)||1;
       const groundFrustum={x:eye[0],z:eye[2],fx:forwardX/forwardNorm,fz:forwardZ/forwardNorm,tan:.59*canvas.width/canvas.height+.33};
       world.overworld.draw(camX,camZ,focusDoom?groundFrustum:null,time,{vp,eye,fog,night:doomTint,frustum:groundFrustum,walker:player});
@@ -2041,7 +2065,7 @@ async function boot() {
       // Telemetry hook for automated QA
       const fightTitan=enemySys.enemies.find(e=>e.alive&&e.farmGolem);
       window.__game = {
-        version: liteMode?'Clay Magic · V1 – Otimizada':'Clay Magic · Vale Vivo', optimizedNoGrass:liteMode, doomCamera:shot, painting, paintRegion:region, doom:doom.status, grassStats:world.grassStats,valeProps:world.propStats,forestPines:world.pineCount, cutAim,cutCd,cutReports,shake,brokenProps:world.cuttablePillars.brokenCount,fallenProps:world.cuttablePillars.fallenCount,groundScars:groundCuts.length,cutTravel:cutWave?{age:cutWave.age,depth:cutWave.depth}:null,horizonBursts:nexus.state.bursts?.length??0,renderedStaffClip:renderedPlayer.ninja?.clip??null,cogumelaModel:cogumela?.version??null, orbitingCount:[...nexus.state.orbiting].filter(e=>e.gravityHeld&&e.alive).length, portalRemaining:nexus.state.portal?.remaining??0, foldCaptured:nexus.state.fold?.captured.length??0,foldCd:nexus.state.cd.exile,foldPayload:nexus.state.fold?.captured.map(b=>b.kind??'bolt')??[], reflectedBolts:nexus.state.reflected.length, bushContacts:world.bushes.events,bushesMoving:world.bushes.active, titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
+        version: liteMode?'Clay Magic · V1 – Otimizada':'Clay Magic · Vale Vivo', optimizedNoGrass:liteMode, doomCamera:shot, bossCamera:{...filmShot}, painting, paintRegion:region, doom:doom.status, grassStats:world.grassStats,valeProps:world.propStats,forestPines:world.pineCount, cutAim,cutCd,cutReports,shake,brokenProps:world.cuttablePillars.brokenCount,fallenProps:world.cuttablePillars.fallenCount,groundScars:groundCuts.length,cutTravel:cutWave?{age:cutWave.age,depth:cutWave.depth}:null,horizonBursts:nexus.state.bursts?.length??0,renderedStaffClip:renderedPlayer.ninja?.clip??null,cogumelaModel:cogumela?.version??null, orbitingCount:[...nexus.state.orbiting].filter(e=>e.gravityHeld&&e.alive).length, portalRemaining:nexus.state.portal?.remaining??0, foldCaptured:nexus.state.fold?.captured.length??0,foldCd:nexus.state.cd.exile,foldPayload:nexus.state.fold?.captured.map(b=>b.kind??'bolt')??[], reflectedBolts:nexus.state.reflected.length, bushContacts:world.bushes.events,bushesMoving:world.bushes.active, titanStatus, titanVisible:!!arenaTitan&&enemySys.enemies.some(e=>e.farmGolem&&(e.alive||e.dying)),
         conjuration: reportedConjuration?.phase??null,
         conjurationSource: reportedConjuration?.source??null,
         wizardStatus,energyStatus,energyAction:energyKit.action?.id??null,energyClip:energyKit.action?.clip??null,

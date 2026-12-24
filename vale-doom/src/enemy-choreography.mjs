@@ -1,4 +1,4 @@
-import {sampleBlenderCombat,sampleBlenderLocomotion} from './blender-combat-runtime.mjs?v=duelo4';
+import {sampleBlenderCombat,sampleBlenderLocomotion} from '../../chefes/src/blender-combat-runtime.mjs?v=21';
 /**
  * Visual-only, deterministic Clay Magic enemy choreography.
  * Combat clock comes from gameplay; no renderer-side mutation, damage, range,
