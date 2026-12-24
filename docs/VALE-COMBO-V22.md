@@ -1,0 +1,9 @@
+# Vale Vivo v22 — mãos livres e brechas de chefes
+A versão solicitada é a **V6 interativa anterior** do laboratório (treino-v8-colosso-v6), não a reprodução de vídeo de 38 segundos. O port usa as poses, tempos e contatos dessa versão, com retarget por pivôs reais dos quatro heróis. A corrida, caminhada, salto, esquiva, mapa, árvores, grimório, poderes e 36 ataques Codex permanecem.
+
+- J/SOCO: um toque por golpe, nove movimentos sucessivos. Apenas um golpe pendente na fila. Segurar por pelo menos 0,24 s e soltar: punho direito carregado; carga completa em 1 s. Um contato/dano por golpe, pausa curta no contato.
+- Os ataques usam alcance curto, orientação, altura, obstáculos e colisões. Aproximação auxiliar limitada antes do contato quando parado; o jogador controla a corrida/caminhada. Cogumela mantém ganho de impulso, Nexus densidade, Mago rachaduras, Maga seus selos e feitiços.
+- Cajado separado removido dos quatro modelos rigados e dos caminhos principais. As versões estáticas antigas de fallback podem conter acessórios incorporados à própria malha; o novo rig principal é a implementação aprovada.
+- Chefes: guarda bloqueia ataques físicos; magias continuam funcionando com as regras originais de casca. O relógio de brecha é sorteado por ciclo: 4,6–8,8 s de espera, aguardando terminar o ataque/combinação e as marcas ativas; 3,8–5,2 s de abertura. Durante a brecha não inicia golpes novos, aceita socos e reage com as ações V6. Punho carregado atordoa por 1,15–1,8 s e pode estender a brecha uma vez. Ao sair da área do chefe o relógio retorna ao estado inicial.
+- Interface: barra projetada sobre o chefe e no HUD de PV, estado Defesa/Brecha, contador de tempo e indicador do próximo golpe/carga.
+- Retarget dos heróis validado nos quatro GLBs reais; reação nos sete chefes e Titã (modelos agrupados, não idênticos ao esqueleto original de Colosso). Testes do motor em Node não substituem teste de renderização no dispositivo físico.

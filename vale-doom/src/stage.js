@@ -1,4 +1,5 @@
 import {valeHome} from './vale-layout.js?v=pizza02';
+import {PUNCH_V6} from './hero-punch-v6.mjs';
 import {applyHeroStaffClip} from './hero-staff-transfer.js?v=vale-vivo2-fix1';
 import { registerCutGLB } from './glb.js?v=duelo3';
 import { previewFrame } from './animation-preview.js?v=vale-vivo2-fix1';
@@ -117,7 +118,13 @@ function buildClearing() {
   return b;
 }
 
-import { LANCE } from './energia-kit.js?v=vale-vivo2-fix1';
+// The preview repeats the exact in-game nine punches, with a short rest at the end.
+const previewPunchTotal=PUNCH_V6.slice(0,9).reduce((n,a)=>n+a.duration,0)+.42;
+export function previewPunchV6(elapsed){
+ let t=((elapsed%previewPunchTotal)+previewPunchTotal)%previewPunchTotal;
+ for(const a of PUNCH_V6.slice(0,9)){if(t<a.duration)return {index:a.index,progress:t/a.duration,charging:false,power:0};t-=a.duration;}
+ return null;
+}
 
 export function createStage(renderer, assets, getCogumela, world, drawNexus, mageMotion, drawEnergy) {
   const { gl, U, mesh, draw } = renderer;
@@ -133,7 +140,11 @@ export function createStage(renderer, assets, getCogumela, world, drawNexus, mag
     if (!r.width || !r.height) return;
     // Frustum assimétrico: mantenha a floresta em tela cheia e o herói na área livre.
     const angle=menu.angle+.075*Math.sin(time*.75);
-    const {pose,action,progress}=previewFrame(menu.motion,time-menu.motionStarted,angle,menu.preview);
+    const {pose,action:oldAction,progress:oldProgress}=previewFrame(menu.motion,time-menu.motionStarted,angle,menu.preview);
+    const punch=menu.motion==='melee'?previewPunchV6(time-menu.motionStarted):null;
+    const action=menu.motion==='melee'?(punch?'melee':null):oldAction;
+    const progress=punch?punch.progress:menu.motion==='melee'?0:oldProgress;
+    if(punch){pose.punchV6=punch;pose.visualCombo=punch.index;}
     const shift=pose.y*.60;
     const eye=shift?[baseEye[0],baseEye[1]+shift,baseEye[2]]:baseEye;
     const view=shift?look(eye,[0,1.02+shift,0]):baseView;
@@ -170,19 +181,15 @@ export function createStage(renderer, assets, getCogumela, world, drawNexus, mag
       const elapsed=time-menu.motionStarted;
       const move=menu.motion;
       let a=null;
-      if(move==='melee'){
-        let t=elapsed%3.42;
-        for(const clip of LANCE){if(t<clip.duration){a={id:'energyLance',clip:clip.clip,sample:t/clip.duration*clip.source};break;} t-=clip.duration;}
-      }
       if(move==='spell'||move==='exile'){
         const [clip,len]=move==='spell'?['Rajadas Arcanas',2.98]:['Cerco Arcano',5.37];
         const t=elapsed%(len+.72);if(t<len)a={clip,sample:t};
       }
       drawEnergy(pose,a,time,true);
-      return {action:a?.id??a?.clip??null,progress:a?.sample??0,airborne:pose.gaitAir};
+      return {action:punch?'melee':a?.id??a?.clip??null,progress:punch?.progress??a?.sample??0,airborne:pose.gaitAir};
     }
 
-    const rigPose=applyHeroStaffClip({...pose,heroPortrait:true},time,action||(menu.motion==='melee'?null:menu.motion),progress,menu.preview,.52);
+    const rigPose=menu.motion==='melee'?{...pose,heroPortrait:true}:applyHeroStaffClip({...pose,heroPortrait:true},time,action||menu.motion,progress,menu.preview,.52);
     if(menu.preview==='cogumela')getCogumela()?.draw(rigPose,time,action??'portrait',progress,{motion:menu.motion,elapsed:time-menu.motionStarted});
     else if(menu.preview==='nexus')drawNexus(rigPose,time,action,progress,vp,eye);
     else mageMotion(rigPose,time,action,progress);

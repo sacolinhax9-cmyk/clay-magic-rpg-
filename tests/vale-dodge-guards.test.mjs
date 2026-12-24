@@ -18,6 +18,7 @@ function controls(){
  const ui={isModalOpen:false,notice(){},spawnFloatingText(){}},menu={isOpen:false},explorer={open:false},combat={state:{}};
  const player={x:0,y:0,z:0,hp:100,invuln:0};const world={tracePath:(x,z)=>({x,z})};
  const nexus={state:{fields:[]}},doom={shot(){started++;return true}};
+ const resetPunch=()=>{if(action?.unarmed)action=null};
  const intent={clear(){}},nexusCombo={reset(){}},setCutAim=a=>{cutAim=a},triggerShake=()=>{};
  `,c);
  vm.runInContext(between(main,'    function armPurchasedCut()','    function castLineCut('),c);

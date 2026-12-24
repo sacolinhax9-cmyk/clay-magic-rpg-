@@ -1,3 +1,4 @@
+import {applyV6BossReaction,hasV6BossReaction} from './boss-hit-v6.mjs?v=22';
 import {enemyAssetUrl} from './enemy-assets-v4.mjs';
 // Titã Primordial: the user-supplied original surface, attached to the existing Golem joints.
 import {parseGLB,loadImageTexture} from './glb.js?v=duelo3';
@@ -6,7 +7,7 @@ import {H} from './world.js?v=vale-vivo3';
 import {splitTitanSurface} from './titan-seams.js?v=032';
 import {TITAN_HEIGHT,titanFingerRig,titanFingerWeights,titanGrip,titanSkillPose} from './titan-fingers.js?v=036';
 import {titanSecondaryPose} from './titan-secondary-motion.mjs?v=duelo3';
-import {computeEnemyPoses} from './enemy_anim.js?v=duelo3';
+import {computeEnemyPoses} from './enemy_anim.js?v=22';
 
 // Bind coordinates are measured on the Titã, not on the interchangeable Golem pieces.
 export const titanRig = [
@@ -136,6 +137,7 @@ export function titanMatrices(titan,poses,e={}){
  const articulated=!!e.titanMove;
  const boulder=e.titanMove?.kind==='titan-boulder';
  poses=titanSecondaryPose(titanSkillPose(poses,e),e);
+ if(hasV6BossReaction(e)&&!poses.fromV6BossHit)poses=applyV6BossReaction(poses,e);
  const rig=titan.rig||activeTitanRig;
  for(let i=0;i<Math.min(rig.length,titan.matrices.length/16);i++){
   const [name,parent,pivot,flex]=rig[i];
@@ -176,9 +178,9 @@ function gripPoint(matrix,i,[x,y,z]){
  };
 }
 export function titanBoulderGrip(e,time=0){
- const poses=computeEnemyPoses({...e,moving:e.moving??0},time);
+ const poses=computeEnemyPoses({...e,moving:e.moving??0,v6BossReaction:null},time);
  // Only torso, shoulders and forearms are needed for these attachment points.
- const joints=titanMatrices({matrices:new Float32Array(8*16)},poses,e);
+ const joints=titanMatrices({matrices:new Float32Array(8*16)},poses,{...e,v6BossReaction:null});
  const root=matTRS(e.x,H(e.x,e.z)+(e.hopY||0),e.z,0,e.rot,0,e.scale,e.scale*TITAN_HEIGHT,e.scale);
  const [left,right]=activeTitanHands.map((p,i)=>{
   const at=gripPoint(joints,i+6,p);
@@ -190,7 +192,7 @@ export function titanBoulderGrip(e,time=0){
 export function drawArenaTitan(renderer,titan,e,time){
  const gl=renderer.gl;
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,titan.texture);
- let root,poses=computeEnemyPoses(e,time),tint=[1,1,1],tintAmt=0,crack=e.shellActive?0:.78,glow=.04;
+ let root,poses=computeEnemyPoses(hasV6BossReaction(e)?{...e,v6BossReaction:null,hitFlash:0}:e,time),tint=[1,1,1],tintAmt=0,crack=e.shellActive?0:.78,glow=.04;
  if(e.dying){
    const p=1-clamp(e.deathTimer/.56,0,1);
    const recoil=smooth(0,.21,p)*(1-smooth(.26,.53,p)),buckle=smooth(.16,.77,p),settle=smooth(.64,1,p);

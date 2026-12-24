@@ -3,7 +3,7 @@ import { blank, discRing } from './gl.js?v=vale-vivo2-fix1';
 import { animationTime,createOriginalScene } from './energia-original/scene.js?v=56';
 
 export const ENERGY_SKILLS={
-  melee:{name:'Lança de Energia', description:'Quatro golpes seguidos: estocada, varredura, ascensão e mergulho.'},
+  melee:{name:'Soco',fullName:'Combo de mãos livres',description:'Nove golpes encadeados por toque. Segure e solte para carregar o punho direito.'},
   spell:{name:'Rajadas Arcanas', description:'Uma rajada vertical que acompanha o alvo marcado. Mais selos prolongam o feixe.',cooldown:7},
   dash:{name:'Esquiva', description:'Escape na direção do movimento.',cooldown:2.4},
   exile:{name:'Cerco Arcano', description:'Dois selos orbitam o alvo, restringem seus movimentos e cruzam os feixes por três segundos.',cooldown:11},

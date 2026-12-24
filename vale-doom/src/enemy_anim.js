@@ -1,3 +1,4 @@
+import {applyV6BossReaction,hasV6BossReaction} from './boss-hit-v6.mjs?v=22';
 import {choreographEnemy} from './enemy-choreography.mjs?v=21';
 import {drawTripoEnemy} from './enemy-tripo-skin.mjs?v=duelo3';
 import {clayDetailFor} from './enemy-clay-detail.js?v=vale-vivo2-fix1';
@@ -15,8 +16,12 @@ function pose(dx = 0, dy = 0, dz = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz
 }
 
 export function computeEnemyPoses(e, time) {
+  // Keep emissive hitFlash on the original actor; suppress only the old
+  // generic visual flinch when V6 is already supplying the reaction.
+  const reactionActor=e;
+  if(hasV6BossReaction(e))e={...e,hitFlash:0};
   const choreographed=choreographEnemy(e,time);
-  if(choreographed)return choreographed;
+  if(choreographed)return applyV6BossReaction(choreographed,reactionActor);
   const ph = e.phase||0;
   const mv = e.stun > 0 ? 0 : e.moving;
   const atk = e.attackBlend || 0;
@@ -277,7 +282,7 @@ export function computeEnemyPoses(e, time) {
     }
     if (poses.head) poses.head.ry += family.twist * lift;
   }
-  return poses;
+  return applyV6BossReaction(poses,reactionActor);
 }
 
 export function drawArticulatedEnemy(renderer, rig, e, time) {

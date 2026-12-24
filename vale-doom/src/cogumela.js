@@ -1,3 +1,5 @@
+import {punchV6Pose,preservePunchV6Gait,punchV6Lift} from './hero-punch-v6.mjs';
+import {punchCogumelaWeights} from './hero-punch-v6-cloth.mjs';
 import {dodgeMeshFloor} from './vale-dodge-contact.mjs?v=vale-vivo3';
 import {heroEvading,sampleHeroEvade} from './vale-dodge-pose.mjs?v=vale-vivo3';
 import {createBakedLegCloth,applyBakedLegCloth} from './hero-leg-cloth-runtime.mjs?v=vale-vivo2-fix1';
@@ -326,6 +328,7 @@ async function loadModel(renderer, url, newModel, version = newModel ? '3.0' : '
   const raw={gltf,readAccessor,readView};
   const cloth=raildo?mantle(raw,p):null;
   const legCloth=raildo?createBakedLegCloth('cogumela',indices,p):null;
+  const punchWeights=raildo?punchCogumelaWeights(joints,weights):null;
   const bounds = gltf.accessors[primitive.attributes.POSITION];
   const span = bounds.max[1] - bounds.min[1];
   const scale = newModel ? HEIGHT / span : HEIGHT;
@@ -345,12 +348,13 @@ async function loadModel(renderer, url, newModel, version = newModel ? '3.0' : '
   let state, stateStart=0, lastTime=-Infinity, lastPalette=null, outgoing=null, wasMovingStaff=false, staffRecovery=false;
   function draw(player, time, action = null, actionProgress = 0, preview = null) {
     const dodge=heroEvading(player,action,!!preview);
-    const conjuration=!dodge&&!preview?player.ninja?.conjuration:null;
-    const staffGait=!dodge&&!preview&&action==='melee'&&player.ninja?.dualStaff?player.ninja.gaitLayer:null;
-    const requested=dodge?null:cogumelaClipFor(player,action,preview);
-    const jumpEmbedded=!dodge&&(!action||action==='portrait')&&rpgJumpActive(authored,player);
+    const punching=!dodge&&!!player.punchV6;
+    const conjuration=!dodge&&!punching&&!preview?player.ninja?.conjuration:null;
+    const staffGait=!dodge&&!punching&&!preview&&action==='melee'&&player.ninja?.dualStaff?player.ninja.gaitLayer:null;
+    const requested=dodge||punching?null:cogumelaClipFor(player,action,preview);
+    const jumpEmbedded=!dodge&&!punching&&(!action||action==='portrait')&&rpgJumpActive(authored,player);
     const embedded=jumpEmbedded?'jump':authored?.clips.has(requested)?requested:null;
-    const nextState=(preview?'preview:'+preview.motion:'play')+':'+(dodge?'evade':conjuration?'conjure:'+conjuration.id:(embedded??action??player.ninja?.clip??'procedural'));
+    const nextState=(preview?'preview:'+preview.motion:'play')+':'+(dodge?'evade':punching?'punch-v6:'+player.punchV6.index+':'+!!player.punchV6.charging:conjuration?'conjure:'+conjuration.id:(embedded??action??player.ninja?.clip??'procedural'));
     if (state!==nextState) {
       outgoing=(time-lastTime<.22)?lastPalette:null;
       staffRecovery=wasMovingStaff;
@@ -369,6 +373,8 @@ async function loadModel(renderer, url, newModel, version = newModel ? '3.0' : '
       const elapsed=time-stateStart;
       if(raildo)authored.clothPose=null;
       let palette=dodge?sampleHeroEvade(rig,'cogumela',player.evadeProgress??actionProgress):jumpEmbedded ? sampleRpgJump(authored,player) : embedded ? sampleStaffCompatibleLocomotion(authored,embedded,preview?{...player,rpgPreviewElapsed:preview.elapsed??elapsed,rpgGait:null}:player,preview?.elapsed??elapsed) : rig.animate(retarget || pose(rig.bones, player, time, action, actionProgress)).slice();
+      const punchResult=punching?punchV6Pose(rig,authored,player,elapsed):null;
+      if(punchResult)palette=punchResult.palette;
       let gaitPalette=(staffRecovery&&(embedded==='walk'||embedded==='run'))?palette:null;
       const castingBase=conjuration?castBasePalette(authored,player,elapsed):null;
       if(castingBase){
@@ -390,13 +396,14 @@ async function loadModel(renderer, url, newModel, version = newModel ? '3.0' : '
       if(outgoing&&fade<1){
         palette=palette.map((m,i)=>m.map((v,k)=>outgoing[i][k]+(v-outgoing[i][k])*fade));
         if(gaitPalette)palette=preserveStaffLowerDuringFade(rig,palette,gaitPalette,staffGait?.weight??1);
+        if(punchResult)palette=preservePunchV6Gait(rig,palette,punchResult);
       }
       else outgoing=null;
-      wasMovingStaff=!!staffGait||!!(castingBase&&player.moving>.045);
+      wasMovingStaff=!!punchResult?.gait||!!staffGait||!!(castingBase&&player.moving>.045);
       lastPalette=palette;
       const drape=authored?.clothPose;
       const source=cloth?cloth(drape?.key,drape?.time??0,outgoing?fade:1,1):p;
-      floor = skinMesh(source, n, joints, weights, palette, positions, normals, soleLimit);
+      floor = skinMesh(source, n, punching&&punchWeights?punchWeights.joints:joints, punching&&punchWeights?punchWeights.weights:weights, palette, positions, normals, soleLimit);
       if(dodge)floor=dodgeMeshFloor(positions,scale);
       if(!dodge&&(!action||action==='portrait')&&!player.gaitAir)applyBakedLegCloth(legCloth,authored,preview?{...player,rpgGait:null}:player,positions,normals,outgoing?fade:1);
       if(raildo&&embedded==='run')floor=Math.min(floor,bounds.min[1]);
@@ -411,7 +418,7 @@ async function loadModel(renderer, url, newModel, version = newModel ? '3.0' : '
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.uniform1i(U.uTex, 1);
-    const model=mat(player.x, player.y + (dodge || embedded || player.ninja ? 0 : nexusMotion(player,time).bob) - floor * scale, player.z, player.rot, scale);
+    const model=mat(player.x, player.y + (dodge || embedded || player.ninja ? 0 : nexusMotion(player,time).bob) - floor * scale+(punching?punchV6Lift(player)*scale:0), player.z, player.rot, scale);
     renderer.draw(mesh, model, {
       textured: 1,
       tint: [1.0, 0.35, 0.28],
@@ -420,10 +427,9 @@ async function loadModel(renderer, url, newModel, version = newModel ? '3.0' : '
     });
     gl.uniform1i(U.uTex, 0);
     gl.activeTexture(gl.TEXTURE0);
-    // New Cogumela models have empty hands; the old one carries its baked prop.
-    if(newModel&&renderer.importedStaff&&lastPalette){
-      const bone=name=>{const i=rig.bones[name];return i===undefined||!lastPalette[i]?null:mul(model,mul(lastPalette[i],mat(...rig.pivots[i])));};
-      renderer.importedStaff.draw(bone,'cogumela',player);
+    if(punching&&!preview&&lastPalette){
+      const i=rig.bones.RightHandMiddle1??rig.bones.RightHand;
+      if(i!==undefined&&lastPalette[i]){const hand=mul(model,mul(lastPalette[i],mat(...rig.pivots[i])));renderer.punchHandWorld=[hand[12],hand[13],hand[14]];}
     }
     return embedded;
   }

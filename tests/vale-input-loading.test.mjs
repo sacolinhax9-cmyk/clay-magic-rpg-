@@ -36,6 +36,7 @@ const npcJobs={open:false,interact(){}};
 const targetLock={clear(){}};
 const graft={state:{}},nexus={state:{fields:[]}},darkBlades={state:{}},energyKit={state:{}};
 const staffTaps={reset(){}}, intent={clear(){}},nexusCombo={reset(){}};
+const resetPunch=()=>{if(action?.unarmed)action=null};
 const syncRunButton=()=>{},getInteractionContext=()=>({action:ctxAction});
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),mix=(a,b,t)=>a+(b-a)*t;
 function pe(id,x,y,button=0,pointerType='touch'){return{pointerId:id,pointerType,button,clientX:x,clientY:y,type:'pointerup',preventDefault(){}}}

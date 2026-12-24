@@ -10,7 +10,7 @@ const GARDEN_TIME = 4;
 const ALLY_TIME = 6;
 
 export const COGUMELA_SKILLS = {
-  melee: { name: 'Colheita', cooldown: 0.48, description: 'Golpe curto. Ganhe 1 impulso ao acertar.' },
+  melee: { name: 'Soco', fullName: 'Combo de mãos livres', cooldown: .36, description: 'Toque para avançar o combo. Segure e solte para um soco carregado. Ganhe 1 impulso ao acertar.' },
   spell: { name: 'Enxerto', cooldown: 2.4, description: 'Paralise o alvo e roube 2 impulsos, ou 3 ao interromper um ataque.' },
   dash: { name: 'Rebote', cooldown: 1.65, description: 'Acerte Enxerto primeiro. Cada Rebote gasta 1 impulso roubado pelo Enxerto.' },
   exile: { name: 'Repasse', cooldown: 4.4, description: 'Lance um fungo em até 11 m. O inimigo atingido luta do seu lado por 6 s. Chefes são imunes.' },
@@ -305,7 +305,7 @@ export function createEnxerto(renderer, world, enemySys, progression, callbacks)
     }
   }
 
-  return { state, cast, update, reset, renderFX: (time) => fx.render(time, state.garden, state.repasse, enemySys.enemies) };
+  return { state, cast, update, reset, registerPunch(player){state.castCount++;storeImpulse(player,1);}, renderFX: (time) => fx.render(time, state.garden, state.repasse, enemySys.enemies) };
 }
 
 // Reuse the same three meshes for every cast, regardless of the number of enemies caught.

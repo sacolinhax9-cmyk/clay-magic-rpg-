@@ -1760,3 +1760,20 @@ body[data-hero=energia] .magicpad button.magic small {font-size:clamp(7px,1.65vw
   }
   .biome-duel #hud .actions { position:absolute; left:10px; right:10px; bottom:max(9px,env(safe-area-inset-bottom)); }
 }
+
+/* v22 · shared bare-handed combo and the boss's randomized opening. */
+.boss-opening-world{position:absolute;left:0;top:0;pointer-events:none;width:142px;padding:5px 7px;background:rgba(23,31,37,.88);border:1px solid #bac1bd75;border-radius:8px;text-align:center;box-shadow:0 2px 8px #10212b80;color:#e7e8dc;font-size:10px;z-index:5}
+.boss-opening-world[hidden],#boss-opening-hud[hidden]{display:none!important}
+.boss-opening-world .opening-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;line-height:1.1}
+.opening-label,#boss-opening-label{font-size:9px;letter-spacing:.025em;font-weight:900;white-space:nowrap;color:#e2dfd3;line-height:1.25;margin-top:3px}
+.opening-track{height:6px;border-radius:6px;background:#071621b8;overflow:hidden;border:1px solid #a1bab852;margin-top:3px}
+.opening-fill{height:100%;width:0;background:#c6b991;border-radius:5px}
+.boss-opening-world.open{background:#28482ae8;border-color:#f3ffae;box-shadow:0 0 13px #b9ff7f80}
+.open .opening-fill{background:linear-gradient(90deg,#f5de76,#c5ff8a);box-shadow:0 0 6px #d7ffc6}
+.open .opening-label,#boss-opening-hud.open #boss-opening-label{color:#eaffb0}
+#boss-opening-hud{margin-top:4px}
+#boss-opening-hud .opening-track{height:5px}
+#melee.punch-charging{background:conic-gradient(#8bd2b0 var(--punch-charge),#183e3a var(--punch-charge));border-color:#ddffb2;box-shadow:0 0 15px #8fffba88,inset 0 0 5px #21474088}
+#melee .skill-body small{max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#melee.punch-charging b{color:#fff;text-shadow:0 1px 3px #122124}
+@media(max-width:600px){.boss-opening-world{width:122px;padding:4px 5px;font-size:9px}.opening-label,#boss-opening-label{font-size:8px}}

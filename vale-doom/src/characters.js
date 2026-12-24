@@ -1,15 +1,15 @@
-import { NEXUS_SKILLS } from './nexus.js?v=vale-vivo3';
-import { COGUMELA_SKILLS } from './enxerto.js?v=vale-vivo3';
+import { NEXUS_SKILLS } from './nexus.js?v=22';
+import { COGUMELA_SKILLS } from './enxerto.js?v=22';
 import { getCustomSkillForSlot, getHeroEquippedSkills } from './dark-blades.js?v=vale-vivo3';
 
-import {ENERGY_SKILLS} from './energia-kit.js?v=vale-vivo2-fix1';
+import {ENERGY_SKILLS} from './energia-kit.js?v=22';
 export const KEY_MAP = { melee: 'J', spell: 'Q', dash: 'E', exile: 'R', ultimate: 'F' };
 
 
 export const HEROES = {
   energia:{
     name:'Maga de Energia',type:'Selos Arcanos',
-    bio:'Conjure selos mágicos de energia ou encadeie quatro golpes com a lança em combate próximo.',
+    bio:'Conjure selos mágicos de energia ou encadeie nove golpes de mãos livres em combate próximo.',
     skills:ENERGY_SKILLS,
   },
   nexus: {
@@ -20,9 +20,9 @@ export const HEROES = {
   mage: {
     name: 'Mago',
     type: 'Magia espacial',
-    bio: 'Aproxime o alvo com Rasura. Use o cajado para abrir rachaduras e detone as marcas com Colapso.',
+    bio: 'Aproxime o alvo com Rasura. Use socos para abrir rachaduras e detone as marcas com Colapso.',
     skills: {
-      melee: { name: 'Golpe', fullName: 'Golpe de cajado', description: 'Segure para atacar de perto. O terceiro acerto seguido abre uma rachadura.' },
+      melee: { name: 'Soco', fullName: 'Combo de mãos livres', description: 'Toque para avançar os nove golpes. Segure e solte para carregar. O terceiro acerto abre uma rachadura.' },
       spell: { name: 'Rasura', description: 'Corta a distância até o alvo e deixa uma marca de Rachadura.' },
       dash: { name: 'Avanço', description: 'Atravesse inimigos para acelerar a recarga das magias. Tem cinco cargas.' },
       exile: { name: 'Exílio', description: 'Arremessa o alvo. Impactos contra obstáculos quebram a casca do Golem.' },
@@ -63,6 +63,7 @@ const glyphs = {
 };
 
 function glyph(hero, id) {
+  if(id==='melee')return '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 15V8a3 3 0 0 1 6 0v5-8a3 3 0 0 1 6 0v8-6a3 3 0 0 1 6 0v11q0 7-7 10H11L5 21q-3-4 1-6l5 3"/></svg>';
   return `<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.5"
     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${(glyphs[hero] || glyphs.mage)[id]}"/></svg>`;
 }
@@ -252,7 +253,7 @@ export function createActionBar() {
       const label = release ? 'Liberar' : portal?'Voltar':fold?.captured.length?'Devolver':(custom ? custom.name : info.skills[id].name);
       let extra = '';
       if (id === 'dash' && !isCogumela && !singular && !cd) extra = mage.dashCharges + '/5';
-      if (id === 'melee' && !isCogumela && !singular && mage.combo) extra = mage.combo + '/3';
+
       if (id === 'dash' && isCogumela) extra = graft.reboteCharges ? graft.reboteCharges + (graft.reboteCharges===1 ? ' carga' : ' cargas') : 'Use Enxerto';
       button.classList.toggle('needs-enxerto',isCogumela && id==='dash' && !graft.reboteCharges);
       if (release) extra = garden.remaining.toFixed(1) + 's';

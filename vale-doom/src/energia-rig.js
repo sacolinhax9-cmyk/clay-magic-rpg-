@@ -1,7 +1,9 @@
+import {samplePunchV6Rotations,punchV6Lift} from './hero-punch-v6.mjs';
+import {createRig} from './cogumela.js?v=22';
 import {castPosePacket,energyCastVisual,withCastPose} from './conjuracao.mjs?v=vale-vivo2-fix1';
 import { mat, mul, clamp, smooth } from './math.js';
 import { blank, triCols } from './gl.js?v=vale-vivo2-fix1';
-import { loadNewHero } from './herois-rig.mjs?v=vale-vivo3';
+import { loadNewHero } from './herois-rig.mjs?v=22';
 
 const I=mat(), NEUTRAL_R=[0,0,0,1],ZERO=[0,0,0],ONE=[1,1,1];
 const A=(f)=>new URL('../assets/energia-'+f+'?v=grimorio168',import.meta.url);
@@ -54,6 +56,8 @@ export function makeEnergySampler(meta,bin){
     ['LeftArm',-1,.37],['RightArm',1,.37],['LeftForeArm',-1,.19],['RightForeArm',1,.19],
   ];
   const rest=nodes.map(n=>n.matrix??trs(n.translation??ZERO,n.rotation??NEUTRAL_R,n.scale??ONE));
+  const punchRig=createRig({nodes,scenes:[{nodes:parents.map((par,i)=>par<0?i:-1).filter(i=>i>=0)}]}, {joints:meta.joints}, bind);
+  const punchToWorld=mat(0,0,0,-Math.PI/2),worldToPunch=mat(0,0,0,Math.PI/2);
   function pose(clip,t,p={},previous=null,previousT=0,blend=1){
     const vals=[], prev=[];
     for(const ch of clips[clip]?.channels??[])(vals[ch.node]??={})[ch.path]=channelAt(ch,t);
@@ -99,6 +103,17 @@ export function makeEnergySampler(meta,bin){
       const parent=parents[i];return parent<0?local:mul(world(parent),local);
     })();
     meta.joints.forEach((i,j)=>matrices.set(mul(world(i),bind.subarray(j*16,j*16+16)),j*16));
+    let punchPalette=null;
+    if(p.punchV6){
+      const v=p.punchV6,rot=samplePunchV6Rotations(v.index,v.charging?v.power:v.progress,{charging:v.charging});
+      const mapped={};
+      for(const [name,m] of Object.entries(rot))if(punchRig.bones[name]!==undefined)mapped[punchRig.bones[name]]=mul(worldToPunch,mul(m,punchToWorld));
+      punchPalette=punchRig.animate(mapped).map(m=>mul(punchToWorld,m));
+      for(const [name,i] of Object.entries(punchRig.bones)){
+       if(walk>.12&&/^(Hips|(?:Left|Right)(?:UpLeg|Leg|Foot|Toe))/.test(name))continue;
+       matrices.set(punchPalette[i],i*16);
+      }
+    }
     let floor=Infinity,top=-Infinity;
     for(let i=0,k=0;i<m.p.length;i+=3,k+=4){
       const x=m.p[i],y=m.p[i+1],z=m.p[i+2],nx=m.n[i],ny=m.n[i+1],nz=m.n[i+2];
@@ -118,7 +133,10 @@ export function makeEnergySampler(meta,bin){
       floor=Math.min(floor,Y);top=Math.max(top,Y);
     }
     const weaponMatrix=world(meta.weaponNode);
-    const palms=['RightHandMiddle1','LeftHandMiddle1'].map(name=>world(jointNames[name]??jointNames[name.replace('Middle1','')]));
+    const palms=['RightHandMiddle1','LeftHandMiddle1'].map(name=>{
+      if(punchPalette){const i=punchRig.bones[name]??punchRig.bones[name.replace('Middle1','')];if(i!==undefined)return mul(punchPalette[i],mat(...punchRig.pivots[i]));}
+      return world(jointNames[name]??jointNames[name.replace('Middle1','')]);
+    });
     return {floor,top,weaponMatrix,palms,hip:world(jointNames.Hips),toe:world(jointNames.LeftToeBase),foot:world(jointNames.LeftFoot)};
   }
   const pelvisToForward=mat(0,0,0,-Math.PI/2), back=mat(0,0,0,Math.PI/2);
@@ -190,18 +208,22 @@ export async function loadEnergyRig(renderer,{signal}={}){
     }finally{gl.depthMask(depth);gl.blendFuncSeparate(src,dst,srcA,dstA);if(!enabled)gl.disable(gl.BLEND);}
   }
   function draw(player,act,time=0,portrait=false){
-    const clip=act?.clip;
+    const punching=!!player.punchV6&&!(player.evadeProgress>0);
+    const clip=punching?null:(act?.clip);
     let wm;
     if(replacement&&player.evadeProgress>0&&!portrait){
       lastOccluder=replacement.draw(player,time,'dash',player.evadeProgress,{portrait});lastHands=null;
+    }else if(replacement&&punching){
+      lastOccluder=replacement.draw(player,time,'melee',player.punchV6.progress,{portrait});lastHands=null;
     }else if(replacement&&!clip){
       lastOccluder=replacement.draw(player,time,null,0,{portrait});
       lastHands=null;
     }else{
-      const {floor,weaponMatrix,palms}=pose(clip,act?.sample??0,player,act?.previous,act?.previousT,act?.blend);
-      const model=mat(player.x,player.y-(clip?rest.floor:floor)*scale,player.z,player.rot,scale);
+      const {floor,weaponMatrix,palms}=pose(clip,act?.sample??0,player,punching?null:act?.previous,act?.previousT,act?.blend);
+      const model=mat(player.x,player.y-(clip?rest.floor:floor)*scale+(punching?punchV6Lift(player)*scale:0),player.z,player.rot,scale);
       lastOccluder={model,positions:pp,indices:mesh.indices,base:[player.x,player.y,player.z]};
-      lastHands=act?.field?{
+      if(punching&&!portrait){const hand=mul(model,palms[0]);renderer.punchHandWorld=[hand[12],hand[13],hand[14]];}
+      lastHands=!punching&&act?.field?{
         base:[player.x,player.y,player.z],
         points:palms.map(p=>{const a=mul(model,p);return [a[12],a[13],a[14]];})
       }:null;
@@ -224,7 +246,7 @@ export async function loadEnergyRig(renderer,{signal}={}){
         wm=mul(model,weaponMatrix);
       }
     }
-    if(act?.id==='energyLance'&&wm){
+    if(!punching&&act?.id==='energyLance'&&wm){
       renderer.draw(w,wm,{glow:.96});
       drawRibbon(wm,act);
     }else if(history.length){history.length=0;prevStep=prevSample=-1;}

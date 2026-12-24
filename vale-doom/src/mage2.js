@@ -1,3 +1,4 @@
+import {samplePunchV6Rotations,punchV6Lift} from './hero-punch-v6.mjs';
 import {decodeRiggedCharacter,createWeightedSkin} from './ninja-hero.js?v=ritmo-original'
 import {mat,matTRS,mul,smooth,clamp} from './math.js'
 import {blank,branch,crystal,ellipsoid} from './gl.js?v=vale-vivo2-fix1'
@@ -39,12 +40,6 @@ export async function loadWizard(renderer,{signal}={}){
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,raw.pic)
  for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.LINEAR)
  for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE)
- const staff=blank()
- branch(staff,[0,-.5,0],[0,.7,0],.023,.036,'643456',9)
- for(const y of [-.46,.45,.53])ellipsoid(staff,0,y,0,.05,.035,.05,'ffc271',0,9,5)
- for(const s of [-1,1])branch(staff,[0,.55,0],[s*.125,.766,0],.046,.023,'e89a4e',8)
- crystal(staff,0,.66,0,.105,'b673ff')
- const staffMesh=renderer.mesh(staff)
  const slots=Object.fromEntries(rig.map(([name],i)=>[name,i]))
  const joints=Object.entries(labJointNames).map(([id,name])=>[+id,slots[name]])
  if(joints.some(([,i])=>i===undefined))throw Error('Esqueleto do Mago incompatível')
@@ -53,16 +48,17 @@ export async function loadWizard(renderer,{signal}={}){
    // Retain the shorter wizard’s balance beneath the oversized hood.
    const angles=[]
    for(const [key,i] of joints)angles[i]=rot.get(key)
-   const pose=p.ninja?.isStaff?p.ninja.rotations:null
+   const punch=p.punchV6?samplePunchV6Rotations(p.punchV6.index,p.punchV6.charging?p.punchV6.power:p.punchV6.progress,{charging:p.punchV6.charging}):null;
+   const pose=punch||(p.ninja?.isStaff?p.ninja.rotations:null)
    const bones=[]
    for(let i=0;i<rig.length;i++){
      const [name,parent,x,y,z]=rig[i]
      let local=angles[i]||ident
      const arm=name==='LeftArm'||name==='RightArm'
-     if(pose?.[name])local=pose[name].length===16?pose[name]:matTRS(0,0,0,...pose[name])
-     if(arm&&!p.ninja?.dualStaff)local=mul(local,matTRS(0,0,0,0,0,name==='LeftArm'?-.36:.42))
-     if(name==='LeftForeArm'&&!p.ninja?.dualStaff)local=mul(local,matTRS(0,0,0,-.58,0,0))
-     if(name==='Spine'&&!p.ninja?.dualStaff)local=mul(local,matTRS(0,0,0,.022*Math.sin(3*time)-.14*(p.gaitRun||0),0,0))
+     if(pose?.[name]&&(!punch||!(p.moving>.10&&/^(Hips|(?:Left|Right)(?:UpLeg|Leg|Foot|Toe))/.test(name))))local=pose[name].length===16?pose[name]:matTRS(0,0,0,...pose[name])
+     if(arm&&!punch&&!p.ninja?.dualStaff)local=mul(local,matTRS(0,0,0,0,0,name==='LeftArm'?-.36:.42))
+     if(name==='LeftForeArm'&&!punch&&!p.ninja?.dualStaff)local=mul(local,matTRS(0,0,0,-.58,0,0))
+     if(name==='Spine'&&!punch&&!p.ninja?.dualStaff)local=mul(local,matTRS(0,0,0,.022*Math.sin(3*time)-.14*(p.gaitRun||0),0,0))
      const m=mul(mat(x,y,z),local)
      bones[i]=parent<0?m:mul(bones[parent],m)
    }
@@ -70,15 +66,14 @@ export async function loadWizard(renderer,{signal}={}){
    let floor=Infinity
    for(let i=1;i<skin.pp.length;i+=3)floor=Math.min(floor,skin.pp[i])
    const off=p.gaitAir?-floor*(1-smooth(0,.12,p.gaitAirAge||0)): -floor
-   const model=mat(p.x,p.y+off,p.z,p.rot)
+   const model=mat(p.x,p.y+off+(punch?punchV6Lift(p)*scale:0),p.z,p.rot)
    for(const [key,arr] of [['p',skin.pp],['n',skin.nn]]){
      gl.bindBuffer(gl.ARRAY_BUFFER,mesh[key]);gl.bufferSubData(gl.ARRAY_BUFFER,0,arr)
    }
    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex)
    renderer.draw(mesh,model,{textured:1,tint:[1,.35,.28],tintAmt:p.hitFlash>0?.65:0,glow:Math.max(a.flare,p.invuln>.15?.25:0)})
-   const hand=bones[slots.LeftHandMiddle1]
-   const bone=name=>{const i=slots[name];return i===undefined?null:mul(model,bones[i]);};
-   if(!renderer.importedStaff?.draw(bone,'mage',p,a.flare,tex))renderer.draw(staffMesh,mul(model,matTRS(hand[12],hand[13]+.022,hand[14],.12+a.hit*.96-a.load*.46,-a.yaw*.42,-.19-.32*a.hit)),{glow:a.flare})
+   if(punch&&!p.heroPortrait){const i=slots.RightHandMiddle1??slots.RightHand;if(i!==undefined){const hand=mul(model,bones[i]);renderer.punchHandWorld=[hand[12],hand[13],hand[14]];}}
+
  }
  draw.texture=tex
  return draw

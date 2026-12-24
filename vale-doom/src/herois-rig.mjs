@@ -1,10 +1,11 @@
+import {punchV6Pose,preservePunchV6Gait,punchV6Lift} from './hero-punch-v6.mjs';
 import {dodgeMeshFloor} from './vale-dodge-contact.mjs?v=vale-vivo3';
 import {heroEvading,sampleHeroEvade} from './vale-dodge-pose.mjs?v=vale-vivo3';
 import {createBakedLegCloth,applyBakedLegCloth} from './hero-leg-cloth-runtime.mjs?v=vale-vivo2-fix1';
 import {patchMageCape,createClothRun} from './hero-cloth-fix.mjs?v=roupas1';
 import {rpgJumpActive,sampleRpgJump} from './rpg-motion.mjs?v=vale-vivo2-fix1';
 import {castBasePalette,composeCastPalette} from './conjuracao.mjs?v=vale-vivo2-fix1';
-import {createRig,pose,skinMesh} from './cogumela.js?v=vale-vivo3';
+import {createRig,pose,skinMesh} from './cogumela.js?v=22';
 import {sampleStaffCompatibleLocomotion,overlayStaffOnAuthoredGait,preserveStaffLowerDuringFade,selectStaffGaitKey} from './hero-staff-transfer.js?v=vale-vivo2-fix1';
 import {createCogumelaClips} from './cogumela-clips.js?v=vale-vivo2';
 import {parseGLB} from './glb.js?v=duelo3';
@@ -54,18 +55,18 @@ export async function loadNewHero(renderer,hero){
    for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.LINEAR);
    for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
  }finally{img?.close?.();if(url)URL.revokeObjectURL(url);}
- const staff=hero==='mage'?makeStaff(renderer):null;
  const kit={palette:null,skinFloor:min[1],state:null,start:0,last:-Infinity,frame:-1,out:null};
  function draw(player,time=0,id=null,progress=0,options={}){
    const dodge=heroEvading(player,id,options.portrait);
-   const staffEligible=hero!=='energia';
-   const conjuration=!dodge&&!options.portrait?player.ninja?.conjuration:null;
+   const punching=!dodge&&!!player.punchV6;
+   const staffEligible=hero!=='energia'&&!punching;
+   const conjuration=!dodge&&!punching&&!options.portrait?player.ninja?.conjuration:null;
    const staffGait=!dodge&&staffEligible&&id==='melee'&&player.ninja?.dualStaff?player.ninja.gaitLayer:null;
    const rpgAir=rpgJumpActive(authored,player);
-   const authoredKey=!dodge&&!id?(rpgAir?'jump':!player.gaitAir&&!(player.land>0&&player.landAge<.18)?selectClip(player):null):null;
+   const authoredKey=!dodge&&!punching&&!id?(rpgAir?'jump':!player.gaitAir&&!(player.land>0&&player.landAge<.18)?selectClip(player):null):null;
    const key=options.portrait?'menu:':'play:';
    const cache=options.portrait?(kit.menu??={palette:null,skinFloor:min[1],state:null,start:0,last:-Infinity,frame:-1,out:null}):kit;
-   const state=key+(dodge?'evade':conjuration?'conjure:'+conjuration.id:(authoredKey??id??'air'));
+   const state=key+(dodge?'evade':punching?'punch-v6:'+player.punchV6.index+':'+!!player.punchV6.charging:conjuration?'conjure:'+conjuration.id:(authoredKey??id??'air'));
    const fps=authoredKey==='look_around'?24:60;
    const frame=Math.floor(time*fps);
    // Both views use the same GPU buffer; upload when returning from the menu too.
@@ -77,10 +78,13 @@ export async function loadNewHero(renderer,hero){
      }
      const t=Math.max(0,time-cache.start);
      authored.clothPose=null;
-     let palette,gaitPalette=null;
+     let palette,gaitPalette=null,punchResult=null;
      const castingBase=conjuration?castBasePalette(authored,player,t):null;
      if(dodge){
        palette=sampleHeroEvade(rig,hero,player.evadeProgress??progress);
+     }else if(punching){
+       punchResult=punchV6Pose(rig,authored,player,t);
+       palette=punchResult.palette;
      }else if(castingBase){
        gaitPalette=castingBase;
        palette=composeCastPalette(rig,castingBase,conjuration);
@@ -109,9 +113,10 @@ export async function loadNewHero(renderer,hero){
      if(cache.out&&fade<1){
        palette=palette.map((m,i)=>m.map((v,j)=>cache.out[i][j]+(v-cache.out[i][j])*fade));
        if(gaitPalette)palette=preserveStaffLowerDuringFade(rig,palette,gaitPalette,staffGait?.weight??1);
+       if(punchResult)palette=preservePunchV6Gait(rig,palette,punchResult);
      }
      else cache.out=null;
-     cache.wasMovingStaff=!!staffGait||!!(castingBase&&player.moving>.045);
+     cache.wasMovingStaff=!!punchResult?.gait||!!staffGait||!!(castingBase&&player.moving>.045);
      cache.palette=palette;
      cache.skinFloor=skinMesh(p,n,j,w,palette,positions,normals,min[1]+(max[1]-min[1])*.13);
      if(dodge)cache.skinFloor=dodgeMeshFloor(positions,scale);
@@ -126,25 +131,15 @@ export async function loadNewHero(renderer,hero){
    const sole=Number.isFinite(cache.skinFloor)?cache.skinFloor:min[1];
    // Correct penetration but keep both boots off the ground during flight.
    const floor=authoredKey==='run'?Math.min(sole,min[1]):sole;
-   const model=mat(player.x,player.y-(floor+(min[1]-floor)*aerial)*scale,player.z,player.rot,scale);
+   const model=mat(player.x,player.y-(floor+(min[1]-floor)*aerial)*scale+(punching?punchV6Lift(player)*scale:0),player.z,player.rot,scale);
    const bone=(name)=>{const i=rig.bones[name];return i===undefined||!cache.palette[i]?null:mul(model,mul(cache.palette[i],mat(...rig.pivots[i])));};
    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(U.uTex,0);
    renderer.draw(mesh,model,{textured:1,heroToon:version==='4.0',tint:[1,.35,.28],tintAmt:player.hitFlash>0?.65:0,glow:Math.max(options.flare||0,player.invuln>.15?.25:0)});
-   const usedImported=hero!=='energia'&&renderer.importedStaff?.draw(bone,hero,player,options.flare||0,texture);
-   if(staff&&!usedImported){
-     const left=bone('LeftHandMiddle1'), {hit=0,load=0,yaw=0}=options;
-     if(left)renderer.draw(staff,matTRS(left[12],left[13],left[14],.12+hit*.96-load*.46,player.rot-yaw*.42,-.19-.32*hit),{glow:options.flare||0});
+   if(punching&&!options.portrait){
+     const hand=bone('RightHandMiddle1')??bone('RightHand');
+     if(hand)renderer.punchHandWorld=[hand[12],hand[13],hand[14]];
    }
    return {model,positions,indices,bone,base:[player.x,player.y,player.z],clip:authoredKey};
  }
  return {draw,texture,version};
-}
-
-function makeStaff(renderer){
- const staff=blank();
- branch(staff,[0,-.5,0],[0,.7,0],.023,.036,'643456',9);
- for(const y of [-.46,.45,.53])ellipsoid(staff,0,y,0,.05,.035,.05,'ffc271',0,9,5);
- for(const s of [-1,1])branch(staff,[0,.55,0],[s*.125,.766,0],.046,.023,'e89a4e',8);
- crystal(staff,0,.66,0,.105,'b673ff');
- return renderer.mesh(staff);
 }

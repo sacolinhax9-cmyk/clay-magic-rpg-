@@ -1,3 +1,5 @@
+import {bossOpeningActive,tickBossOpening,resetBossOpening,extendBossOpening} from './boss-opening-v6.mjs';
+import {startV6BossReaction,tickV6BossReaction,clearV6BossReaction,v6StrongStunDuration} from './boss-hit-v6.mjs?v=22';
 import {SLIME_HP,SLIME_DAMAGE,SLIME_COIN,slimeSpawns,slimeInsideForest,advanceSlime,cancelSlimeHop,SLIME_HOP,SLIME_LAUNCH,SLIME_LAND} from './slime-enemy.mjs?v=duelo3';
 import {valeEncounterLimit,valeEncounterSpawn} from './vale-encounters.js?v=vale10';
 import {valeHome} from './vale-layout.js?v=pizza02';
@@ -387,6 +389,11 @@ export function createEnemySystem(world, progression, callbacks) {
 
   function applyDamage(enemy, rawAmount, opts = {}) {
     if (!enemy || !enemy.alive || (enemy.doomHeld&&!opts.allowDoom) || enemy.allyTime > 0 || (enemy.farmGolem && (enemy.titanReturning || (!enemy.titanEngaged&&!opts.allowDoom)))) return 0;
+    // Unarmed hits can only pass a boss's guard during its announced opening.
+    if(enemy.isBoss&&opts.directMelee&&!bossOpeningActive(enemy)){
+      callbacks.onFloatingText?.(enemy.x,H(enemy.x,enemy.z)+enemy.scale*1.18,enemy.z,'DEFESA','#ded3bb');
+      return 0;
+    }
     let dmg = rawAmount;
     let resisted = false;
     // A direct close-range hit can interrupt a mage; sustained damage cannot.
@@ -403,10 +410,10 @@ export function createEnemySystem(world, progression, callbacks) {
     if (enemy.isBoss) {
       if (opts.breaksShell && enemy.shellActive) {
         breakBossShell(enemy, opts.shellReason || 'impacto');
-      } else if (enemy.shellActive) {
+      } else if (enemy.shellActive&&!(opts.directMelee&&bossOpeningActive(enemy))) {
         dmg *= 0.35;
         resisted = true;
-      } else {
+      } else if(!enemy.shellActive) {
         dmg *= 1.4;
       }
     }
@@ -414,6 +421,14 @@ export function createEnemySystem(world, progression, callbacks) {
     const finalDmg = Math.max(1, Math.round(dmg));
     enemy.hp = Math.max(0, enemy.hp - finalDmg);
     enemy.hitFlash = 0.45;
+    if(opts.punchV6&&enemy.hp>0){
+      const {index,strong,power=0}=opts.punchV6;
+      if(enemy.isBoss){
+        if(strong){const stun=v6StrongStunDuration(power);extendBossOpening(enemy,stun);interrupt(enemy,stun);}
+        startV6BossReaction(enemy,index,strong,power);
+      }else if(strong)interrupt(enemy,.8+Math.max(0,Math.min(1,power))*.35);
+      else if(!counter)enemy.stun=Math.max(enemy.stun,.09);
+    }
 
     if (opts.addCrack && enemy.hp > 0) {
       enemy.cracks = Math.min(3, enemy.cracks + opts.addCrack);
@@ -431,7 +446,7 @@ export function createEnemySystem(world, progression, callbacks) {
     );
 
     if (enemy.hp <= 0) {
-      enemy.alive = false;
+      enemy.alive = false;resetBossOpening(enemy);clearV6BossReaction(enemy);
       if(enemy.farmGolem)titan.clear(enemy);
       enemy.familyCast = null;
       if(enemy.bossCombat)clearBossCombat(enemy,telegraphs);
@@ -642,7 +657,7 @@ export function createEnemySystem(world, progression, callbacks) {
             e.bossCombat=null;resetCombatCadence(e);
             e.familyTurn = 0;
             e.familyRecovery=0;
-            e.alive = true;
+            e.alive = true;resetBossOpening(e);clearV6BossReaction(e);
             e.hp = e.maxHp;
             e.x = e.homeX;
             e.z = e.homeZ;
@@ -675,6 +690,7 @@ export function createEnemySystem(world, progression, callbacks) {
       }
       e.gaitPrevX=e.x;e.gaitPrevZ=e.z;
       e.hitFlash = Math.max(0, e.hitFlash - dt);
+      if(e.isBoss)tickV6BossReaction(e,dt);
       e.stun = Math.max(0, e.stun - dt);
       e.attackCD = Math.max(0, e.attackCD - dt);
       if(e.mobComboTTL>0){
@@ -701,6 +717,13 @@ export function createEnemySystem(world, progression, callbacks) {
       e.attackBlend = mix(e.attackBlend, targetAttack, Math.min(1, dt * 8));
       e.strikeBlend = mix(e.strikeBlend, targetStrike, Math.min(1, dt * 14));
 
+      // Advance the random opening clock only while the boss is engaged.
+      // For the Titan respect arena leash before any vulnerability pause.
+      let opening={open:false,started:false};
+      if(e.isBoss){
+        if(e.farmGolem&&!titan.valid(e,player))resetBossOpening(e);
+        else opening=tickBossOpening(e,player,dt,{rng:callbacks.openingRandom??Math.random,telegraphs});
+      }
       if (e.darkBladePin) {
         if(e.kind==='slime')cancelSlimeHop(e);
         if(e.bossCombat)clearBossCombat(e,telegraphs);
@@ -720,6 +743,16 @@ export function createEnemySystem(world, progression, callbacks) {
         for(let i=telegraphs.length-1;i>=0;i--)if(telegraphs[i].owner===e)telegraphs.splice(i,1);
         e.aiState='chase';e.aiTimer=0;
         e.moving=0;e.attackBlend*=Math.exp(-dt*11);e.strikeBlend=0;e.phase+=dt*5.8;
+        continue;
+      }
+      if(opening.open){
+        // Brecha begins after the full committed sequence: no instant cancellation.
+        e.aiState='chase';e.attackBlend=0;e.strikeBlend=0;
+        e.moving=mix(e.moving,0,Math.min(1,dt*12));
+        e.hopY=mix(e.hopY,0,Math.min(1,dt*12));
+        e.attackCD=Math.max(e.attackCD,.20);e.phase+=dt*3;
+        idleCue(e);
+        if(opening.started)callbacks.onBossOpening?.(e);
         continue;
       }
       if (e.farmGolem && (e.stun<=0 || e.titanReturning || !titan.valid(e,player))) {

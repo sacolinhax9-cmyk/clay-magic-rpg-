@@ -1,9 +1,10 @@
+import {bossOpeningView} from './boss-opening-v6.mjs?v=22';
 import { PLAYER_STATS } from './player-xp.js?v=034';
 import { projectToScreen } from './math.js';
 import { LINE_CUT_PRICE, DARK_BLADES_PRICE } from './progression.js?v=vale-vivo3';
 import { FRAGMENT_DEFS, H } from './world.js?v=vale-vivo3';
 import { getElderDialogue, getQuestStatus } from './story.js?v=vale-vivo3';
-import { createActionBar, HEROES, KEY_MAP } from './characters.js?v=vale-vivo3';
+import { createActionBar, HEROES, KEY_MAP } from './characters.js?v=22';
 import { CUSTOM_SKILLS } from './dark-blades.js?v=vale-vivo3';
 import { sfx } from './audio.js';
 import { questBearing, selectQuestTarget } from './quest-navigation.js?v=vale-vivo3';
@@ -29,6 +30,7 @@ export function createUI(progression, callbacks) {
   const floatingTexts = [];
   const floatingLayer = $('floating-layer');
   const enemyBarsLayer = $('enemy-bars');
+  const bossOpeningEls=new Map();
   const updateActions = createActionBar();
   let noticeTimer = null;
   let activeModal = null; // 'altar' | 'elder' | null
@@ -178,11 +180,13 @@ export function createUI(progression, callbacks) {
       const skill=boss.bossCombat?.move.skill;
       const finalGap=boss.biomeBoss&&boss.combatPhase==='recovery'&&boss.comboStep+1===boss.comboLength;
       const tell=finalGap?'BRECHA · CONTRA-ATAQUE':skill&&boss.combatPhase!=='recovery'?skill.name.toUpperCase()+' · '+skill.hint:'';
-      const label=tell||alternate||golemShellBadge(progression.state.character,boss.shellActive,boss.shellBrokenTimer);
+      const opening=bossOpeningView(boss);
+      const bar=$('boss-opening-hud');if(bar){bar.hidden=!opening;bar.classList.toggle('open',!!opening?.open);if(opening){$('boss-opening-label').textContent=opening.label;$('boss-opening-fill').style.width=(100*opening.fraction).toFixed(1)+'%';}}
+      const label=(opening?.open?'BRECHA · ATAQUE CORPO A CORPO':'')||tell||alternate||golemShellBadge(progression.state.character,boss.shellActive,boss.shellBrokenTimer);
       if(badge.textContent!==label)badge.textContent=label;
       badge.className = boss.shellActive ? 'shell-badge hardened' : 'shell-badge broken';
     } else {
-      bossPanel.classList.add('hidden');
+      bossPanel.classList.add('hidden');const bar=$('boss-opening-hud');if(bar)bar.hidden=true;
     }
 
     // Biome Climate Survival Gauge & Screen-Edge Vignette
@@ -252,6 +256,25 @@ export function createUI(progression, callbacks) {
         ft.el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
       }
     }
+
+    // Always show the physical vulnerability meter above an engaged boss,
+    // even at full HP. Separate it from normal enemy nameplates/placement.
+    const bossIds=new Set();
+    for(const e of enemySys.enemies){
+      const view=e.alive&&e.isBoss?bossOpeningView(e):null;
+      if(!view)continue;
+      bossIds.add(e.id);
+      let el=bossOpeningEls.get(e.id);
+      if(!el){el=document.createElement('div');el.className='boss-opening-world';el.innerHTML='<div class="opening-name"></div><div class="opening-label"></div><div class="opening-track"><div class="opening-fill"></div></div>';enemyBarsLayer.appendChild(el);el._name=el.querySelector('.opening-name');el._label=el.querySelector('.opening-label');el._fill=el.querySelector('.opening-fill');bossOpeningEls.set(e.id,el);}
+      const p=projectToScreen(e.x,H(e.x,e.z)+(e.gravityLift||0)+(e.hopY||0)+e.scale*1.32+.20,e.z,vp,w,h);
+      if(!p||p.depth>28||p.x<56||p.x>w-56||p.y<42||p.y>h-70){el.hidden=true;continue;}
+      el.hidden=false;el.classList.toggle('open',view.open);
+      if(el._name.textContent!==e.name)el._name.textContent=e.name;
+      if(el._label.textContent!==view.label)el._label.textContent=view.label;
+      el._fill.style.width=(100*view.fraction).toFixed(1)+'%';
+      el.style.transform=`translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
+    }
+    for(const [id,el] of bossOpeningEls){if(!bossIds.has(id)){el.remove();bossOpeningEls.delete(id);}}
 
     // Prioritize the target and enemies actively telegraphing. When Nexus
     // bunches several enemies together, one compact bar wins instead of a pile.

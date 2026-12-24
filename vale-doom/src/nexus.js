@@ -7,7 +7,7 @@ import { H } from './world.js?v=vale-vivo3';
 import { sfx } from './audio.js';
 
 export const NEXUS_SKILLS = {
-  melee: { name: 'Cajado', fullName: 'Golpe do Vazio', description: 'Encadeie três golpes: varrida, volta e pancada de cima.' },
+  melee: { name: 'Soco', fullName: 'Combo de mãos livres', description: 'Toque para avançar os nove golpes; segure e solte para carregar. Acertos geram densidade.' },
   spell: { name: 'Abismo', fullName: 'Meteoro do Abismo', description: 'Puxa os objetos ao redor, monta um meteoro e o lança sobre o inimigo mirado.', cooldown: 8 },
   dash: { name: 'Órbita', fullName: 'Órbita: Buraco de Minhoca', description: 'Abre um atalho à frente. Toque de novo em até 2 s para voltar.', cooldown: 4 },
   exile: { name: 'Dobra', fullName: 'Dobra Gravitacional', description: 'Mantém projéteis hostis em órbita até você tocar em Devolver.', cooldown: 12 },
